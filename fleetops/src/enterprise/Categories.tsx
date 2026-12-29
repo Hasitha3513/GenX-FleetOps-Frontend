@@ -4,7 +4,8 @@ import { uid, type Db } from '../domain'
 import { setBranch, groups, pathOf, type Branch, type Group, available } from './catalog'
 import type { PlantType } from './plants'
 import './categories.css'
-export type Filter = { group: string; category: string; family: string }
+import { Levels } from './Models'
+export type Filter = { steps?: string[]; group: string; category: string; family: string }
 export const blank: Filter = { group: '', category: '', family: '' }
 export function selection(d: Db, t?: PlantType): Filter {
   if (!t) return blank
@@ -15,7 +16,8 @@ export function matches(d: Db, t: PlantType, f: Filter) {
   return (
     (!f.group || t.group === f.group) &&
     (!f.category || pathOf(d, t).category?.id === f.category) &&
-    (!f.family || f.family === t.family)
+    (!f.family || f.family === t.family) &&
+    (d.levels?.[f.family] || []).every((l, i) => !f.steps?.[i] || f.steps[i] === l.values[t.id])
   )
 }
 export function Cascade({
@@ -24,12 +26,14 @@ export function Cascade({
   required = false,
   active = false,
   locked = false,
+  deep = false,
 }: {
   value: Filter
   onChange: (x: Filter) => void
   required?: boolean
   active?: boolean
   locked?: boolean
+  deep?: boolean
 }) {
   const { db } = useApp()
   const nodes = db.categories!.filter((n) => !active || n.enabled)
@@ -52,8 +56,8 @@ export function Cascade({
             key === 'group'
               ? { ...blank, group: id }
               : key === 'category'
-                ? { ...value, category: id, family: '' }
-                : { ...value, family: id },
+                ? { ...value, category: id, family: '', steps: [] }
+                : { ...value, family: id, steps: [] },
           )
         }}
       >
@@ -88,6 +92,40 @@ export function Cascade({
         nodes.filter((n) => n.parent && n.parent === value.category),
         !value.category,
       )}
+      {deep &&
+        (db.levels?.[value.family] || []).map((l, i) => {
+          const options = Array.from(
+            new Set(
+              db
+                .plantTypes!.filter(
+                  (t) =>
+                    matches(db, t, { ...value, steps: value.steps?.slice(0, i) }) &&
+                    (!active || available(db, t)),
+                )
+                .map((t) => l.values[t.id]),
+            ),
+          )
+          return (
+            <Field key={i} label={l.label}>
+              <Select
+                label={l.label}
+                required={required}
+                disabled={locked || !!(i && !value.steps?.[i - 1])}
+                value={value.steps?.[i] || ''}
+                onChange={(e) =>
+                  onChange({ ...value, steps: [...(value.steps || []).slice(0, i), e.target.value] })
+                }
+              >
+                <option value="">
+                  {required ? 'Choose' : 'All'} {l.label}
+                </option>
+                {options.map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </Select>
+            </Field>
+          )
+        })}
     </>
   )
 }
@@ -110,7 +148,15 @@ export function Categories({
   const rows = db.plantTypes!.filter(
     (t) =>
       matches(db, t, f) &&
-      [t.name, t.prefix, pathOf(db, t).category?.name, pathOf(db, t).family?.name]
+      [
+        t.name,
+        t.prefix,
+        pathOf(db, t).category?.name,
+        pathOf(db, t).family?.name,
+        ...db
+          .makes!.filter((b) => b.type === t.id)
+          .flatMap((b) => b.models.map((m) => b.name + ' ' + m.name)),
+      ]
         .join(' ')
         .toLowerCase()
         .includes(q.toLowerCase().trim()),
@@ -118,6 +164,17 @@ export function Categories({
   return (
     <section id="catalog" className="card block">
       <h2>Vehicle & plant categories</h2>
+      <div className="catalogActions">
+        <button className="primary" onClick={() => document.getElementById('makes')?.scrollIntoView()}>
+          Brands & models
+        </button>
+        <button
+          className="outline"
+          onClick={() => document.getElementById('patterns')?.scrollIntoView()}
+        >
+          Numbering patterns
+        </button>
+      </div>
       <p className="muted">
         Choose an asset group, category and family to explore types. Pausing a branch stops new
         registrations and keeps its records.
@@ -165,6 +222,19 @@ export function Categories({
           </button>
         )}
       </div>
+      {family && (
+        <Levels
+          key={
+            family.id +
+            JSON.stringify(db.levels![family.id]) +
+            db
+              .plantTypes!.filter((t) => t.family === family.id)
+              .map((t) => t.id)
+              .join(',')
+          }
+          family={family.id}
+        />
+      )}
       {mode && (
         <form
           className="catalogActions"
@@ -205,7 +275,7 @@ export function Categories({
         <input
           aria-label="Search category types"
           type="search"
-          placeholder="Search type or prefix"
+          placeholder="Type, prefix, brand or model"
           value={q}
           onChange={(e) => search(e.target.value)}
         />
@@ -221,7 +291,7 @@ export function Categories({
               key={t.id}
               onClick={() => {
                 edit(t.id)
-                document.getElementById('patterns')?.scrollIntoView({ block: 'start' })
+                document.getElementById('makes')?.scrollIntoView({ block: 'start' })
               }}
             >
               <strong>{t.name}</strong>

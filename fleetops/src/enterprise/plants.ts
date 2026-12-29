@@ -1,5 +1,6 @@
 import type { Db, Vehicle } from '../domain.ts'
 import { available, migrateCatalog, setBranch } from './catalog.ts'
+import { prepareMakes, resolveModel } from './makes.ts'
 export type PlantType = {
   family?: string
   id: string
@@ -92,6 +93,10 @@ export function prepare(d: Db) {
     d.plantTypes = defaults()
     for (const v of d.vehicles) assign(v, d.plantTypes[v.img] || d.plantTypes[9])
   }
+  if (!d.categories) {
+    delete d.makes
+    delete d.levels
+  }
   migrateCatalog(d)
   const branches = d.categories!
   d.categories = []
@@ -114,15 +119,16 @@ export function prepare(d: Db) {
     }
     v.assetLabel = v.plantNo + ' · ' + v.plate
   }
+  prepareMakes(d)
   return d
 }
 export function register(d: Db, type: string, asset: Omit<Vehicle, 'img' | 'project' | 'id'>) {
   const t = d.plantTypes?.find((x) => x.id === type && available(d, x))
   if (!t) throw Error('Choose an active plant type and category.')
+  const model = resolveModel(d, type, asset.brandId, asset.modelId)
   const plate = asset.plate.trim().toUpperCase()
   if (
     !plate ||
-    !asset.model.trim() ||
     !['HR', 'KM'].includes(asset.unit) ||
     ![asset.charge, asset.hire, asset.meter].every((x) => Number.isFinite(x) && x >= 0)
   )
@@ -136,7 +142,7 @@ export function register(d: Db, type: string, asset: Omit<Vehicle, 'img' | 'proj
     )
   )
     throw Error('Duplicate registration, serial or plant number. Check sequence settings.')
-  const v: Vehicle = { ...asset, plate, id: crypto.randomUUID(), project: '', img: t.img }
+  const v: Vehicle = { ...asset, ...model, plate, id: crypto.randomUUID(), project: '', img: t.img }
   assign(v, t)
   d.vehicles.push(v)
   return v

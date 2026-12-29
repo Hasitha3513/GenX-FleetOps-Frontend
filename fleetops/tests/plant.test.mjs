@@ -4,10 +4,20 @@ import { demo, empty } from '../src/seed.ts'
 import { register, configure, prepare } from '../src/enterprise/plants.ts'
 import { allocate, resolveCode, startRun, fuelEntry, beginJob } from '../src/domain.ts'
 import { mergeRows } from '../src/enterprise/restore.ts'
-const asset = (plate) => ({ plate, model: 'Model', meter: 0, owner: '', charge: 0, hire: 0, unit: 'HR' })
+const asset = (plate, type = 'type1') => ({
+  plate,
+  brandId: type + '-make0',
+  modelId: type + '-make0-0',
+  model: 'Model',
+  meter: 0,
+  owner: '',
+  charge: 0,
+  hire: 0,
+  unit: 'HR',
+})
 test('plant numbering is independent, stable across patterns and never bypassed by vehicle CSV', () => {
   const d = prepare(empty()),
-    add = (i, p) => register(d, 'type' + i, asset(p))
+    add = (i, p) => register(d, 'type' + i, asset(p, 'type' + i))
   const a = add(2, 'ABC')
   assert.equal(a.plantNo, 'DT 001')
   assert.equal(add(1, 'B').plantNo, 'TE 001')
@@ -59,7 +69,7 @@ test('category migration preserves numbers and custom prefixes and is repeatable
 test('pause, rename and invalid category assignments', () => {
   const d = prepare(empty()),
     t = d.plantTypes.find((t) => t.prefix === 'WE')
-  const a = register(d, t.id, asset('E1'))
+  const a = register(d, t.id, asset('E1', t.id))
   const { category, family } = pathOf(d, t)
   assert.equal(category.name, 'Earthmoving')
   assert.equal(family.name, 'Excavator')
@@ -67,8 +77,8 @@ test('pause, rename and invalid category assignments', () => {
   assert.throws(() => configure(d, { ...t, family: d.plantTypes[0].family }))
   setBranch(d, { ...category, enabled: false, name: 'Earthworks' })
   assert.equal(available(d, t), false)
-  assert.throws(() => register(d, t.id, asset('E2')))
+  assert.throws(() => register(d, t.id, asset('E2', t.id)))
   assert.equal(prepare(d).vehicles[0].plantNo, a.plantNo)
   setBranch(d, { ...category, enabled: true })
-  assert.equal(register(d, t.id, asset('E2')).plantNo, 'WE 002')
+  assert.equal(register(d, t.id, asset('E2', t.id)).plantNo, 'WE 002')
 })

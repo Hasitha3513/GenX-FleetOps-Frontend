@@ -5,6 +5,10 @@ export type Project = { id: string; name: string; site: string; cap: number; lev
 export type Person = { qr?: string; id: string; name: string; phone: string; details: string }
 export type Vehicle = {
   plantNo?: string
+  brandId?: string
+  modelId?: string
+  variant?: string
+  modelYear?: string
   typeId?: string
   assetLabel?: string
   qr?: string
@@ -92,6 +96,8 @@ export type Movement = {
 }
 export type Db = {
   categories?: import('./enterprise/catalog.ts').Branch[]
+  makes?: import('./enterprise/makes.ts').Make[]
+  levels?: Record<string, import('./enterprise/makes.ts').Level[]>
   plantTypes?: PlantType[]
   office?: import('./enterprise/access').Office
   projects: Project[]

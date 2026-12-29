@@ -1,3 +1,5 @@
+import { ModelFields, none } from './enterprise/Models'
+import { resolveModel } from './enterprise/makes'
 import { Cascade, selection, matches } from './enterprise/Categories'
 import { available } from './enterprise/catalog'
 import { numberFor, register } from './enterprise/plants'
@@ -232,6 +234,7 @@ export function VehicleDetail({ v }: { v: Vehicle }) {
 export function VehicleForm({ id }: { id?: string }) {
   const { db, save } = useApp(),
     v = get(db.vehicles, id || '')
+  const [choice, pick] = useState({ brand: v?.brandId || '', model: v?.modelId || '' })
   const [type, choose] = useState(v?.typeId || '')
   const [branch, change] = useState(
     selection(
@@ -258,7 +261,11 @@ export function VehicleForm({ id }: { id?: string }) {
             throw Error('Registration already in use.')
           const base = {
             plate,
-            model: s.model,
+            ...(v && !v.modelId && !choice.brand
+              ? { model: v.model }
+              : resolveModel(d, type, choice.brand, choice.model, !!v && v.modelId === choice.model)),
+            variant: s.variant,
+            modelYear: s.modelYear,
             img: current!.img,
             charge: +s.charge,
             hire: owner ? +s.hire : 0,
@@ -284,13 +291,15 @@ export function VehicleForm({ id }: { id?: string }) {
         placeholder="WP CAB-1234"
         maxLength={24}
       />
-      <Input label="Make & model" name="model" defaultValue={v?.model} />
+
       <Cascade
         value={branch}
         onChange={(x) => {
           change(x)
+          pick(none)
           choose('')
         }}
+        deep={!v}
         active={!v}
         required
         locked={!!v}
@@ -299,10 +308,13 @@ export function VehicleForm({ id }: { id?: string }) {
         <Select
           label="Plant type"
           required
-          disabled={!!v || !branch.family}
+          disabled={
+            !!v || !branch.family || (db.levels![branch.family] || []).some((_, i) => !branch.steps?.[i])
+          }
           value={type}
           onChange={(e) => {
             choose(e.target.value)
+            pick(none)
             setUnit(branch.group === 'Vehicle' ? 'KM' : 'HR')
           }}
         >
@@ -318,6 +330,23 @@ export function VehicleForm({ id }: { id?: string }) {
             ))}
         </Select>
       </Field>
+      <ModelFields type={type} asset={v} value={choice} change={pick} />
+      <Input
+        name="variant"
+        label="Variant / trim (optional)"
+        required={false}
+        defaultValue={v?.variant}
+      />
+      <Input
+        name="modelYear"
+        label="Model year (optional)"
+        type="number"
+        step="1"
+        min="1800"
+        max={new Date().getFullYear() + 2}
+        required={false}
+        defaultValue={v?.modelYear}
+      />
       <div className="info" role="status">
         Plant no. <b>{v?.plantNo || (current ? numberFor(current) : 'Choose a type')}</b>
       </div>

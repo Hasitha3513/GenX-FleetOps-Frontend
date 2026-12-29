@@ -57,3 +57,44 @@
 #catalog h2 {
   margin-bottom: 6px;
 }
+#makes,
+#catalog {
+  scroll-margin-top: 85px;
+}
+#makes details,
+.levelPanel {
+  margin: 16px 0;
+  padding: 14px;
+  border: 1px solid #dbe4ea;
+  border-radius: 10px;
+}
+#makes summary,
+.levelPanel summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#makes > label,
+.catalogTrail {
+  display: block;
+  margin: 14px 0;
+  overflow-wrap: anywhere;
+}
+.catalogTrail {
+  color: #106c63;
+  background: #ecfaf6;
+  border-radius: 8px;
+  padding: 12px;
+}
+#makes textarea {
+  resize: vertical;
+  border: 1px solid #bdcbd4;
+  border-radius: 8px;
+  padding: 12px;
+}
+.levelPanel section {
+  border-top: 1px solid #dbe4ea;
+  padding-bottom: 12px;
+}
+#makes .catalogActions label {
+  max-width: 100%;
+}

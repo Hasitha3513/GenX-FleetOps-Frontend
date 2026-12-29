@@ -5,6 +5,8 @@ import { configure, numberFor, type PlantType } from './plants'
 import { vehicleClasses } from './clearance'
 import { Categories, Cascade, blank, matches, selection } from './Categories'
 import { pathOf, available } from './catalog'
+import { ModelAdmin, ModelFields, none } from './Models'
+import { makeInfo } from './makes'
 export function Patterns() {
   const { db, save } = useApp()
   const [id, setId] = useState('')
@@ -29,6 +31,7 @@ export function Patterns() {
           change(x)
         }}
       />
+      <ModelAdmin type={id} select={select} />
       <section className="card block" id="patterns">
         <h2>Plant types & numbering patterns</h2>
         <p className="muted">
@@ -51,21 +54,24 @@ export function Patterns() {
             const values = Object.fromEntries(new FormData(ev.currentTarget)) as Record<string, string>
             const key = id || uid()
             if (
-              save(
-                (d) =>
-                  configure(d, {
-                    id: key,
-                    name: values.name,
-                    group: values.group as PlantType['group'],
-                    img: +values.img,
-                    prefix: values.prefix,
-                    digits: +values.digits,
-                    next: +values.next,
-                    enabled: !!values.enabled,
-                    family: filter.family,
-                  }),
-                'Plant type saved',
-              )
+              save((d) => {
+                const previous = d.plantTypes!.find((x) => x.id === key)?.family
+                if (previous && previous !== filter.family)
+                  for (const level of d.levels![previous] || []) delete level.values[key]
+                for (const [i, level] of (d.levels![filter.family] || []).entries())
+                  level.values[key] = values['step' + i].trim()
+                configure(d, {
+                  id: key,
+                  name: values.name,
+                  group: values.group as PlantType['group'],
+                  img: +values.img,
+                  prefix: values.prefix,
+                  digits: +values.digits,
+                  next: +values.next,
+                  enabled: !!values.enabled,
+                  family: filter.family,
+                })
+              }, 'Plant type saved')
             )
               setId(key)
           }}
@@ -73,6 +79,14 @@ export function Patterns() {
           <div className="checks">
             <Input label="Type name" name="name" defaultValue={t?.name} />
             <Cascade value={filter} onChange={change} required />
+            {(db.levels![filter.family] || []).map((l, i) => (
+              <Input
+                key={filter.family + l.label + i + l.values[id]}
+                label={l.label}
+                name={'step' + i}
+                defaultValue={l.values[id] || ''}
+              />
+            ))}
             <Field label="Inspection class">
               <Select name="img" label="Inspection class" defaultValue={t?.img ?? 9}>
                 {vehicleClasses.map((x, i) => (
@@ -114,6 +128,10 @@ export function Plant() {
   const { db, go, open } = useApp()
   const [query, set] = useState(''),
     [filters, filter] = useState(blank)
+  const [type, choose] = useState(''),
+    [choice, pick] = useState(none)
+  const levels = (t: PlantType) =>
+    (db.levels![t.family!] || []).map((l) => l.label + ' · ' + l.values[t.id]).join(' / ')
   const rows = db.vehicles
     .map((v) => ({
       v,
@@ -122,11 +140,17 @@ export function Plant() {
     }))
     .filter(
       ({ v, t, site }) =>
+        (!type || t.id === type) &&
+        (!choice.brand || v.brandId === choice.brand) &&
+        (!choice.model || v.modelId === choice.model) &&
         matches(db, t, filters) &&
         hit(
           query,
           v.plantNo!,
           v.model,
+          v.variant || '',
+          v.modelYear || '',
+          levels(t),
           v.plate,
           t.name,
           site,
@@ -140,9 +164,13 @@ export function Plant() {
     'Group',
     'Category',
     'Family',
+    'Levels',
     'Type',
+    'Brand',
     'Registration / serial',
     'Model',
+    'Variant',
+    'Year',
     'Project',
     'Status',
   ]
@@ -156,7 +184,7 @@ export function Plant() {
           Tool checkout
         </button>
         <button className="outline" onClick={() => go('settings')}>
-          Categories & patterns
+          Categories, brands & models
         </button>
         <button className="primary" onClick={() => open('vehicle')}>
           Register asset
@@ -164,7 +192,35 @@ export function Plant() {
       </Heading>
       <div className="card">
         <div className="taxonomy" style={{ padding: 16 }}>
-          <Cascade value={filters} onChange={filter} />
+          <Cascade
+            deep
+            value={filters}
+            onChange={(x) => {
+              filter(x)
+              choose('')
+              pick(none)
+            }}
+          />
+          <Field label="Plant type">
+            <Select
+              label="Filter plant type"
+              value={type}
+              onChange={(e) => {
+                choose(e.target.value)
+                pick(none)
+              }}
+            >
+              <option value="">All types</option>
+              {db
+                .plantTypes!.filter((t) => matches(db, t, filters))
+                .map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+            </Select>
+          </Field>
+          <ModelFields report type={type} value={choice} change={pick} />
         </div>
         <div className="tools">
           <SearchBox hint="Plant no., type, serial or project" q={query} set={set} />
@@ -178,9 +234,13 @@ export function Plant() {
                   t.group,
                   pathOf(db, t).category!.name,
                   pathOf(db, t).family!.name,
+                  levels(t),
                   t.name,
+                  makeInfo(db, v)[0],
                   v.plate,
-                  v.model,
+                  makeInfo(db, v)[1],
+                  v.variant,
+                  v.modelYear,
                   site,
                   status(db, v),
                 ]),
@@ -201,9 +261,13 @@ export function Plant() {
               <td>{t.group}</td>
               <td>{pathOf(db, t).category!.name}</td>
               <td>{pathOf(db, t).family!.name}</td>
+              <td>{levels(t) || '—'}</td>
               <td>{t.name}</td>
+              <td>{makeInfo(db, v)[0]}</td>
               <td>{v.plate}</td>
-              <td>{v.model}</td>
+              <td>{makeInfo(db, v)[1]}</td>
+              <td>{v.variant}</td>
+              <td>{v.modelYear}</td>
               <td>{site}</td>
               <td>{status(db, v)}</td>
               <td>
