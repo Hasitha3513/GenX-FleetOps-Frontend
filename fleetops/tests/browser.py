@@ -102,6 +102,49 @@ with sync_playwright() as pw:
     visit('runs')
     assert p.get_by_label('Project', exact=True).first.locator('option').count() <= 2
     profile('Administrator')
+    visit('access')
+    p.fill('input[name=name]', 'Site inventory')
+    p.select_option('select[name=role]', 'Storekeeper')
+    p.select_option('select[name=project]', 'p0')
+    click('Create profile')
+    local_store = state("d.office.accounts.at(-1).id")
+    profile(local_store)
+    visit('inventory')
+    expect(p.get_by_label('Store', exact=True).locator('option')).to_have_count(2)
+    expect(p.locator('main')).to_contain_text('Main Store')
+    expect(p.locator('main')).not_to_contain_text('Site Store')
+    with p.expect_download() as result:
+        click('Export CSV')
+    import csv
+    with open(result.value.path(), encoding='utf-8-sig') as stream:
+        rows = list(csv.reader(stream))
+    assert len(rows)==8 and all(row[2]=='Main Store' for row in rows[1:]),rows
+    assert rows[1][4]=='7',rows
+    visit('boards/Inventory')
+    expect(p.locator('main')).to_contain_text('Main Store')
+    expect(p.locator('main')).not_to_contain_text('Site Store')
+    profile('Administrator')
+    visit('access')
+    p.get_by_label('Edit role').select_option('Storekeeper')
+    for action in ['Post or edit','Approve or advance','Export and print']:
+        p.get_by_label(action, exact=True).uncheck()
+    profile(local_store)
+    visit('supply/count')
+    click('Open')
+    expect(p.locator('main')).to_contain_text('Inventory check')
+    for action in ['New record','Print','Export CSV','Approved']:
+        expect(p.get_by_role('button', name=action, exact=True)).to_have_count(0)
+    visit('inventory')
+    expect(p.locator('main')).to_contain_text('Export restricted')
+    expect(p.get_by_role('button', name='Stock movement')).to_have_count(0)
+    profile('Administrator')
+    visit('settings')
+    p.get_by_label('Daily pre-start check').check()
+    click('Save requirements')
+    assert state("d.office.entries.find(x=>x.kind==='clearance').prestart")=='Yes'
+    p.fill('input[name=limit]', '25000')
+    click('Save advance limit')
+    assert state("Number(d.office.entries.find(x=>x.kind==='advanceLimit').amount)")==25000
     visit('field')
     p.get_by_label('Language').select_option('සිංහල')
     click('කේතය කියවන්න')
@@ -113,4 +156,4 @@ with sync_playwright() as pw:
     p.keyboard.press('Escape')
     assert not errors,errors
     browser.close()
-    print("PASS · two role handoffs, offline start/end and retry, next day approval, independent stock count, owner isolation and separate workspaces")
+    print("PASS · two role handoffs, offline start/end and retry, next day approval, independent stock count, owner isolation, project inventory CSV, read-only access, P0 settings and separate workspaces")

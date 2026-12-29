@@ -11,7 +11,8 @@ import { ChevronDown, X, Inbox, Search, ChevronLeft, ChevronRight, Download } fr
 import { get, type Vehicle, type Db } from './domain'
 
 export type Popup = { name: string; id?: string; sub?: string }
-export type Commit = (fn: (db: Db) => void, message: string) => boolean
+import { canAct } from './enterprise/access'
+export type Commit = (fn: (db: Db) => void, message: string, intent?: 'post' | 'approve') => boolean
 export const Ctx = createContext<{
   db: Db
   actor: import('./enterprise/access').Actor
@@ -58,6 +59,8 @@ export function Export({
   label?: string
   compact?: boolean
 }) {
+  const { actor, db } = useApp()
+  if (!canAct(actor, db, 'export')) return <span className="muted">Export restricted</span>
   return (
     <button className="outline" aria-label={label} title={label} onClick={onClick}>
       <Download />

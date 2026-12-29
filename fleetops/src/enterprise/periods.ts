@@ -51,7 +51,8 @@ export function openForEntry(d: Db, e: Entry) {
     job?.project ||
     (run && run.project) ||
     (original && original.project) ||
-    entry(d, e.grn)?.project
+    entry(d, e.grn)?.project ||
+    d.stores.find((s) => s.id === e.store)?.project
   const month =
     e.month || (run && ['timecard', 'cert'].includes(e.kind) ? day(run.start) : e.date).slice(0, 7)
   const sites = ['payment', 'statement'].includes(e.kind) ? ownerSites(d, e.owner) : new Set([project])
@@ -87,7 +88,11 @@ export function protectPostings(old: Db, d: Db) {
         'Period closed. Reopen before posting this cost.',
       )
   }
-  compare(old.moves, d.moves, (m) => open(m.day, m.project))
+  compare(old.moves, d.moves, (m) => {
+    open(m.day, m.project)
+    for (const s of d.stores)
+      if (s.project && (m.store === s.id || m.target === s.id)) open(m.day, s.project)
+  })
   compare(old.fuel, d.fuel, (f) => open(f.day, f.project))
   compare(old.jobs, d.jobs, (j) => open(j.done || '', j.project))
   compare(old.office?.entries || [], d.office?.entries || [], (e) => openForEntry(old, e))

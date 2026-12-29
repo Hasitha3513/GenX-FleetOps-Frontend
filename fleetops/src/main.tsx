@@ -66,7 +66,7 @@ import {
 } from './resources'
 import './style.css'
 import './enterprise/style.css'
-import { actors, can, scoped, setup, track, ensure } from './enterprise/access'
+import { actors, can, canAct, scoped, setup, track, ensure } from './enterprise/access'
 import { Access } from './enterprise/Access'
 const groups: { name: string; links: [string, string, typeof Truck][] }[] = [
   {
@@ -187,14 +187,16 @@ function App({ initial }: { initial: Db }) {
   function open(name: string, id?: string, sub?: string) {
     setError('')
     if (
-      actor.role !== 'Administrator' &&
-      !(['scan', 'run', 'code'].includes(name)
-        ? allowed('scan')
-        : name === 'review'
-          ? allowed('approvals')
-          : ['alerts', 'search'].includes(name)
-            ? false
-            : allowed(current) && ['fuel', 'inventory', 'stores', 'maintenance'].includes(current))
+      (name !== 'review' && !canAct(actor, raw, 'post')) ||
+      (name === 'part' && !!actor.project) ||
+      (actor.role !== 'Administrator' &&
+        !(['scan', 'run', 'code'].includes(name)
+          ? allowed('scan')
+          : name === 'review'
+            ? allowed('approvals') || allowed('runs')
+            : ['alerts', 'search'].includes(name)
+              ? false
+              : allowed(current) && ['fuel', 'inventory', 'stores', 'maintenance'].includes(current)))
     ) {
       setError('This action is unavailable for your profile.')
       return
@@ -251,16 +253,17 @@ function App({ initial }: { initial: Db }) {
     setDb(d)
     close()
   }
-  const save: Commit = (fn, message) => {
+  const save: Commit = (fn, message, intent = 'post') => {
     try {
       const d = structuredClone(raw)
+      ensure(canAct(actor, raw, intent), 'Action permission denied')
       ensure(allowed(current) || (modal?.name === 'run' && allowed('scan')), 'Permission denied')
       fn(d)
       checkFree(d)
       if (message !== 'Backup restored') {
         control(raw, d, actor, !navigator.onLine)
         if (navigator.onLine && actor.role === 'Administrator') flush(d)
-        track(raw, d, actor, message)
+        track(raw, d, actor, message, intent)
       }
       write(d)
       notify(message)
@@ -437,7 +440,7 @@ function App({ initial }: { initial: Db }) {
                 </button>
               )}
               <span className="divider" />
-              {allowed('scan') && (
+              {allowed('scan') && canAct(actor, raw, 'post') && (
                 <button className="primary" onClick={() => open('scan')}>
                   <ScanLine />
                   Scan QR

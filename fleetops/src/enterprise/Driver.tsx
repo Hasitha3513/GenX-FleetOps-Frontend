@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ScanLine } from 'lucide-react'
 import { useApp, Select } from '../ui'
+import { canAct, can } from './access'
 import { flush } from './running'
 export function Driver() {
   const { save, open, actor, db } = useApp(),
@@ -31,28 +32,30 @@ export function Driver() {
       <p className="muted">
         {actor.name} · {navigator.onLine ? 'Online' : 'Offline'} · Browser only
       </p>
-      <div className="actions">
-        <button className="primary" style={{ minHeight: 52 }} onClick={() => open('scan')}>
-          <ScanLine />
-          {msg[1]}
-        </button>
-        <button
-          className="outline"
-          onClick={() =>
-            save((d) => {
-              if (!navigator.onLine) throw Error('Reconnect to retry')
-              flush(d, actor)
-            }, 'Queue checked locally')
-          }
-        >
-          {msg[2]}
-        </button>
-        {actor.person && (
-          <button className="outline" onClick={() => open('code', actor.person, 'driver')}>
-            My QR
+      {canAct(actor, db, 'post') && can(actor, db, 'scan') && (
+        <div className="actions">
+          <button className="primary" style={{ minHeight: 52 }} onClick={() => open('scan')}>
+            <ScanLine />
+            {msg[1]}
           </button>
-        )}
-      </div>
+          <button
+            className="outline"
+            onClick={() =>
+              save((d) => {
+                if (!navigator.onLine) throw Error('Reconnect to retry')
+                flush(d, actor)
+              }, 'Queue checked locally')
+            }
+          >
+            {msg[2]}
+          </button>
+          {actor.person && (
+            <button className="outline" onClick={() => open('code', actor.person, 'driver')}>
+              My QR
+            </button>
+          )}
+        </div>
+      )}
       <p>
         {db.runs
           .filter((r) => r.state === 'Running')

@@ -22,6 +22,8 @@ export function validate(d: Db) {
       'Bad or duplicate ' + k,
     )
   }
+  delete d.stockLedger
+  for (const s of d.stores) ensure(!s.project || get(d.projects, s.project), 'Invalid store project')
   for (const p of d.projects)
     ensure(
       Number.isFinite(p.cap) &&
@@ -49,6 +51,11 @@ export function validate(d: Db) {
         Number.isFinite(r.from) &&
         (!r.end || (Number.isFinite(Date.parse(r.end)) && Number(r.to) > r.from)),
       'Invalid running log',
+    )
+  for (const rights of Object.values(d.office?.actions ?? {}))
+    ensure(
+      Array.isArray(rights) && rights.every((k) => ['post', 'approve', 'export'].includes(k)),
+      'Invalid action permissions',
     )
   for (const m of d.moves)
     ensure(get(d.parts, m.part) && get(d.stores, m.store) && Number.isFinite(m.qty), 'Invalid movement')

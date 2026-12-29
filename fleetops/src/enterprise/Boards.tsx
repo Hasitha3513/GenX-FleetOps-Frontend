@@ -114,8 +114,7 @@ export function Boards({ arg }: { arg: string }) {
   const [month, setM] = useState(() => sessionStorage.getItem('board-month') || day().slice(0, 7)),
     [site, setSite] = useState(() => sessionStorage.getItem('board-project') || ''),
     [chosen, select] = useState(params.get('vehicle') || '')
-  const project =
-    ['Inventory', 'Hire'].includes(name) || !db.projects.some((p) => p.id === site) ? '' : site
+  const project = ['Hire'].includes(name) || !db.projects.some((p) => p.id === site) ? '' : site
   const fleet = db.vehicles.filter((x) => !project || project === x.project)
   const id = fleet.find((v) => v.id === chosen)?.id || fleet[0]?.id || ''
   const board = useMemo(() => model(db, name, project, month, id), [db, name, project, month, id])
@@ -145,7 +144,16 @@ export function Boards({ arg }: { arg: string }) {
           (label) => [label, recent.filter((x) => x.state === label).length] as const,
         )
       : name === 'Inventory'
-        ? db.stores.map((x) => [x.name, db.moves.filter((m) => m.store === x.id).length] as const)
+        ? db.stores
+            .filter((s) => !project || s.project === project)
+            .map(
+              (x) =>
+                [
+                  x.name,
+                  (db.stockLedger ?? db.moves).filter((m) => m.store === x.id || m.target === x.id)
+                    .length,
+                ] as const,
+            )
         : name === 'Live tracking'
           ? ['Inside', 'Outside', 'Unconfigured'].map(
               (zone) =>
@@ -180,7 +188,7 @@ export function Boards({ arg }: { arg: string }) {
           <h1>{name} dashboard</h1>
         </div>
         <div className="actions">
-          {!['Inventory', 'Hire'].includes(name) && (
+          {!['Hire'].includes(name) && (
             <Select
               label="Dashboard project"
               value={project}

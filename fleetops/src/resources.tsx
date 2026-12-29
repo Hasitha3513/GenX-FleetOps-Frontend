@@ -1,3 +1,4 @@
+import { canAct } from './enterprise/access'
 import { Photo } from './enterprise/attachment'
 import { requireReceipt } from './enterprise/sites'
 import { useState } from 'react'
@@ -54,7 +55,8 @@ const sources = {
   Refill: 'Tank refill',
 }
 export function FuelPage() {
-  const { db, open } = useApp(),
+  const { db, open, actor } = useApp(),
+    writable = canAct(actor, db, 'post'),
     [project, pick] = useState(''),
     [month, set] = useState(day().slice(0, 7)),
     [source, filter] = useState('')
@@ -89,14 +91,18 @@ export function FuelPage() {
   return (
     <>
       <Heading title="Fuel management">
-        <button className="outline" onClick={() => open('refill', project)}>
-          <Droplets />
-          Refill tank
-        </button>
-        <button className="primary" onClick={() => open('issueFuel', project)}>
-          <Pump />
-          Record fuel
-        </button>
+        {writable && (
+          <button className="outline" onClick={() => open('refill', project)}>
+            <Droplets />
+            Refill tank
+          </button>
+        )}
+        {writable && (
+          <button className="primary" onClick={() => open('issueFuel', project)}>
+            <Pump />
+            Record fuel
+          </button>
+        )}
       </Heading>
       <div className="tiles tanks">
         {db.projects.map((p) => (
@@ -104,14 +110,16 @@ export function FuelPage() {
             <div className="tankhead">
               <Pump />
               <h3>{p.name}</h3>
-              <button
-                className="icon"
-                title="Edit capacity"
-                aria-label={'Edit capacity ' + p.name}
-                onClick={() => open('project', p.id)}
-              >
-                <Settings2 />
-              </button>
+              {writable && (
+                <button
+                  className="icon"
+                  title="Edit capacity"
+                  aria-label={'Edit capacity ' + p.name}
+                  onClick={() => open('project', p.id)}
+                >
+                  <Settings2 />
+                </button>
+              )}
             </div>
             <strong>{num(p.level)} L</strong>
             <p>Capacity • {num(p.cap)} L</p>
@@ -125,9 +133,11 @@ export function FuelPage() {
             </div>
             <div className="actions">
               <span>{Math.round((p.level / p.cap) * 100)}% full</span>
-              <button className="link" onClick={() => open('refill', p.id)}>
-                Refill
-              </button>
+              {writable && (
+                <button className="link" onClick={() => open('refill', p.id)}>
+                  Refill
+                </button>
+              )}
             </div>
           </div>
         ))}
@@ -289,7 +299,8 @@ export function FuelForm({ refill, id }: { refill: boolean; id?: string }) {
   )
 }
 export function Maintenance() {
-  const { db, open, save } = useApp(),
+  const { db, open, save, actor } = useApp(),
+    writable = canAct(actor, db, 'post'),
     [q, set] = useState(''),
     [filter, choose] = useState('')
   const jobs = db.jobs.filter(
@@ -298,10 +309,12 @@ export function Maintenance() {
   return (
     <>
       <Heading title="Maintenance">
-        <button className="primary" onClick={() => open('job')}>
-          <Plus />
-          Schedule service
-        </button>
+        {writable && (
+          <button className="primary" onClick={() => open('job')}>
+            <Plus />
+            Schedule service
+          </button>
+        )}
       </Heading>
       <Metrics
         items={[
@@ -338,6 +351,8 @@ export function Maintenance() {
               <td>
                 {j.done ? (
                   nice(j.done)
+                ) : !writable ? (
+                  'View only'
                 ) : j.status === 'Scheduled' ? (
                   <button
                     className="link"
@@ -404,14 +419,17 @@ export function JobForm({ id, finish }: { id?: string; finish: boolean }) {
   )
 }
 export function Stores() {
-  const { db, open, go } = useApp()
+  const { db, open, go, actor } = useApp(),
+    writable = canAct(actor, db, 'post')
   return (
     <>
       <Heading title="Stores">
-        <button className="primary" onClick={() => open('store')}>
-          <Plus />
-          Add store
-        </button>
+        {writable && (
+          <button className="primary" onClick={() => open('store')}>
+            <Plus />
+            Add store
+          </button>
+        )}
       </Heading>
       <div className="tiles">
         {db.stores.map((s) => {
@@ -422,7 +440,7 @@ export function Stores() {
               <h2>{s.name}</h2>
               <p>
                 <MapPin />
-                {s.site}
+                {s.site} · {get(db.projects, s.project || '')?.name || 'Assign a project'}
               </p>
               <div className="details">
                 <div>
@@ -439,10 +457,12 @@ export function Stores() {
                 <button className="link" onClick={() => go('inventory', s.id)}>
                   View inventory
                 </button>
-                <button className="outline" onClick={() => open('store', s.id)}>
-                  <Pencil />
-                  Edit
-                </button>
+                {writable && (
+                  <button className="outline" onClick={() => open('store', s.id)}>
+                    <Pencil />
+                    Edit
+                  </button>
+                )}
               </div>
             </section>
           )
@@ -453,7 +473,8 @@ export function Stores() {
   )
 }
 export function Inventory({ id }: { id: string }) {
-  const { db, open } = useApp(),
+  const { db, open, actor } = useApp(),
+    writable = canAct(actor, db, 'post'),
     [q, set] = useState(''),
     [store, pick] = useState(id),
     [view, choose] = useState('Stock')
@@ -462,7 +483,7 @@ export function Inventory({ id }: { id: string }) {
     .filter((s) => !store || s.id === store)
     .flatMap((s) => db.parts.map((p) => ({ s, p, qty: stock(db, p.id, s.id) })))
     .filter((x) => hit(q, x.p.sku, x.p.name))
-  const moves = db.moves.filter(
+  const moves = (db.stockLedger ?? db.moves).filter(
     (m) =>
       (!store || m.store === store || m.target === store) &&
       hit(q, get(db.parts, m.part).sku, get(db.parts, m.part).name),
@@ -470,14 +491,49 @@ export function Inventory({ id }: { id: string }) {
   return (
     <>
       <Heading title="Inventory">
-        <button className="outline" onClick={() => open('part')}>
-          <Plus />
-          Add item
-        </button>
-        <button className="primary" onClick={() => open('move', '', store)}>
-          <Package />
-          Stock movement
-        </button>
+        <Export
+          compact
+          onClick={() =>
+            view === 'Stock'
+              ? csv('Stock', [
+                  ['SKU', 'Item', 'Store', 'Project', 'On hand', 'Minimum', 'Unit cost', 'Value'],
+                  ...rows.map(({ p, s, qty }) => [
+                    p.sku,
+                    p.name,
+                    s.name,
+                    get(db.projects, s.project || '')?.name || 'Unassigned',
+                    qty,
+                    p.min,
+                    p.price,
+                    round(qty * p.price),
+                  ]),
+                ])
+              : csv('Stock movements', [
+                  ['Date', 'Item', 'Store', 'Movement', 'Destination', 'Quantity', 'Value'],
+                  ...moves.map((m) => [
+                    m.day,
+                    get(db.parts, m.part).name,
+                    st(m.store),
+                    m.action,
+                    get(db.vehicles, m.vehicle)?.plate || st(m.target),
+                    m.qty,
+                    round(m.qty * m.price),
+                  ]),
+                ])
+          }
+        />
+        {writable && !actor.project ? (
+          <button className="outline" onClick={() => open('part')}>
+            <Plus />
+            Add item
+          </button>
+        ) : null}
+        {writable && (
+          <button className="primary" onClick={() => open('move', '', store)}>
+            <Package />
+            Stock movement
+          </button>
+        )}
       </Heading>
       <Metrics
         items={[
@@ -508,9 +564,13 @@ export function Inventory({ id }: { id: string }) {
             row={({ s, p, qty }) => (
               <tr key={s.id + p.id}>
                 <td>
-                  <button className="link" onClick={() => open('part', p.id)}>
-                    {p.name}
-                  </button>
+                  {writable && !actor.project ? (
+                    <button className="link" onClick={() => open('part', p.id)}>
+                      {p.name}
+                    </button>
+                  ) : (
+                    p.name
+                  )}
                   <small>{p.sku}</small>
                 </td>
                 <td>{s.name}</td>
@@ -521,9 +581,11 @@ export function Inventory({ id }: { id: string }) {
                   <Pill s={qty <= p.min ? 'Low stock' : 'In stock'} />
                 </td>
                 <td>
-                  <button className="link" onClick={() => open('move', p.id, s.id)}>
-                    Move stock
-                  </button>
+                  {writable && (
+                    <button className="link" onClick={() => open('move', p.id, s.id)}>
+                      Move stock
+                    </button>
+                  )}
                 </td>
               </tr>
             )}
@@ -550,7 +612,7 @@ export function Inventory({ id }: { id: string }) {
   )
 }
 export function StoreForm({ id, part }: { id?: string; part: boolean }) {
-  const { db, save } = useApp(),
+  const { db, save, actor } = useApp(),
     p = get(db.parts, id || ''),
     x = get(db.stores, id || '')
   if (part)
@@ -581,14 +643,37 @@ export function StoreForm({ id, part }: { id?: string; part: boolean }) {
       button={x ? 'Save changes' : 'Add store'}
       submit={(s) =>
         save((d) => {
-          const { name, site, keeper } = s
+          const { name, site, keeper, project } = s
+          if (!get(d.projects, project)) throw Error('Choose a project.')
+          if (
+            x?.project &&
+            x.project !== project &&
+            (d.moves.some((m) => m.store === id || m.target === id) ||
+              d.office?.entries.some(
+                (e) => e.store === id || (e.kind === 'shipment' && e.target === id),
+              ))
+          )
+            throw Error(
+              'This store has activity. Transfer stock to a new store to preserve project history.',
+            )
           if (d.stores.some((t) => t.id !== id && t.name.toLowerCase() === name.toLowerCase()))
             throw Error('Store name already exists.')
-          if (x) Object.assign(get(d.stores, x.id), { name, site, keeper })
-          else d.stores.push({ id: uid(), name, site, keeper })
+          if (x) Object.assign(get(d.stores, x.id), { name, site, keeper, project })
+          else d.stores.push({ id: uid(), name, site, keeper, project })
         }, 'Store saved')
       }
     >
+      <Field full label="Project">
+        <Select
+          label="Store project"
+          name="project"
+          defaultValue={x?.project || actor.project || ''}
+          required
+        >
+          <option value="">Choose project</option>
+          <Options rows={db.projects} />
+        </Select>
+      </Field>
       <Input full label="Store name" name="name" defaultValue={x?.name} />
       <Input label="Location" name="site" defaultValue={x?.site} />
       <Input label="Storekeeper" name="keeper" defaultValue={x?.keeper} />

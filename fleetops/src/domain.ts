@@ -63,7 +63,7 @@ export type Job = {
   done?: string
   cost: number
 }
-export type Store = { id: string; name: string; site: string; keeper: string }
+export type Store = { project?: string; id: string; name: string; site: string; keeper: string }
 export type Part = { id: string; sku: string; name: string; price: number; min: number }
 export type Movement = {
   job?: string
@@ -90,6 +90,8 @@ export type Db = {
   stores: Store[]
   parts: Part[]
   moves: Movement[]
+  // Derived for scoped views only. A vehicle may cost one project and draw stock from another.
+  stockLedger?: Movement[]
   manager: string
 }
 export const uid = () => crypto.randomUUID()
@@ -126,7 +128,7 @@ export const nice = (s: string) =>
 export const amount = (r: Run) => round((r.to ?? r.from) - r.from)
 export const value = (f: Fuel) => round(f.qty * f.price)
 export const stock = (db: Db, p: string, s: string) =>
-  db.moves.reduce(
+  (db.stockLedger ?? db.moves).reduce(
     (n, m) =>
       m.part !== p
         ? n
@@ -338,7 +340,7 @@ export function move(
     price: item.price,
     target: action === 'Transfer' ? target : '',
     vehicle: action === 'Issue' ? vehicle : '',
-    project: action === 'Issue' ? v.project : '',
+    project: action === 'Issue' ? v.project : get(db.stores, store).project || '',
   })
 }
 export function beginJob(db: Db, id: string) {

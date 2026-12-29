@@ -26,7 +26,7 @@ function adjust(d: Db, e: Entry, qty: number, store = e.store, vehicle = '', pri
     action: vehicle ? 'Issue' : 'Adjustment',
     vehicle,
     price: price || get(d.parts, e.part).price,
-    project: vehicle ? get(d.vehicles, vehicle).project : e.project,
+    project: vehicle ? get(d.vehicles, vehicle).project : get(d.stores, store)?.project || e.project,
     target: '',
     job,
   })
@@ -133,7 +133,7 @@ export const supplyFeatures = [
         d.stores.flatMap((s) =>
           d.parts.map((p) => {
             const qty = free(d, p.id, s.id),
-              use = d.moves
+              use = (d.stockLedger ?? d.moves)
                 .filter(
                   (m) =>
                     m.action === 'Issue' &&

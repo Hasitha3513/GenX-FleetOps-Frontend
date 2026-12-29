@@ -30,6 +30,21 @@ The display name **Super Admin** uses the existing unrestricted FleetOps `Admini
 - Create a hire agreement for a hired vehicle. Use Fuel control for vouchers linked to runs and secondary tanks. Owner statements, special adjustments and payments are under Hire accounts. Switch to the owner to review the account and raise a dispute. No external payment is executed.
 - **Settings** offers local checks, CSV staging and JSON recovery. The sandbox and initially empty field preview have separate keys. Export before a reset or replacement. To see fresh sample device records on an existing installation use a new browser profile, or back up before using Reload sample data. The preview is not suitable for personal or production records.
 
+## P0 frontend controls
+
+| Report IDs | How to check the change |
+| --- | --- |
+| G01, G04 | In **Settings → Dispatch requirements**, choose a vehicle type and save its required documents and daily pre-start check. New requirements start unchecked. Recorded rest, shift, expiry and critical defect blocks still apply. A future booking does not require a daily check in advance. |
+| G02, G03 | Replace a meter between runs and check the service interval. Correct a work card with a reason and verify that only its current version contributes to the active time split. |
+| G07, G08 | Attach a receipt for station and owner fills. Submit an over-capacity fill through **Fuel vouchers**. A separate reviewer must approve it before stock or owner balances change. Cancel it through the correction workflow. |
+| G10, G11 | Match the same purchase order twice to check the remaining units. Issue a part after a quote and check the refreshed cost before signing off. |
+| G13, G14 | Change an owner balance after submitting a statement. Refresh and recheck it before approval. Partial and final postings use the available balance on an approved statement. **Settings → Owner advance limits** starts at zero per owner per month. |
+| G15 | Close a project period, try to post a related cost, then test reopening with another reviewer. Inspect the earlier totals and the new close. |
+| G31 | In **Stores**, assign a project to each legacy store before using project-specific profiles. Unassigned stores stay hidden from those profiles. Store activity preserves its assigned project. Use an all-project profile for cross-site transfers and the shared parts catalogue. Physical stock follows store location while operating costs follow the charged vehicle. |
+| G32 | In **Access & identity**, select the workspaces a role can view. Set post, approve and export separately across those workspaces. Executive starts read-only. Approval covers workflow transitions. Export includes app print and QR downloads. Use the simulator and a project-specific test profile to verify the result. |
+
+The controls operate in the active browser workspace. They do not prevent browser-level printing, inspection of local storage or switching demo identities. Server enforcement, durable evidence and shared transactions remain deferred.
+
 ## Calculation conventions
 
 Approved metered use multiplies the rate captured at start. KM uses actual entered readings. HR suggests elapsed time and allows a corrected meter. Secondary readings and time splits are supporting evidence. The base operating calculation uses the primary meter.

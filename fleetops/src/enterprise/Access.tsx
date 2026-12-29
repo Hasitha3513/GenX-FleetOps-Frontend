@@ -1,6 +1,17 @@
 import { administrator, roleName } from './admin'
 import { useState } from 'react'
-import { permissions, resources, setup, can, ensure, type Actor } from './access'
+import {
+  permissions,
+  resources,
+  setup,
+  can,
+  canAct,
+  actions,
+  roleActions,
+  type Action,
+  ensure,
+  type Actor,
+} from './access'
 import { Heading, useApp, Table, Select, Options, Input, Field } from '../ui'
 export function Access({ change, list }: { list: Actor[]; change: (id: string) => void }) {
   const { db, actor, save } = useApp(),
@@ -8,6 +19,7 @@ export function Access({ change, list }: { list: Actor[]; change: (id: string) =
   const [role, setRole] = useState('Supervisor'),
     [probe, setProbe] = useState('Supervisor'),
     [test, resource] = useState('approvals'),
+    [intent, setIntent] = useState<Action | 'view'>('view'),
     [site, setSite] = useState(db.projects[0]?.id || '')
   const p = list.find((x) => x.id === probe) || actor
   const admin = actor.role === 'Administrator'
@@ -55,6 +67,35 @@ export function Access({ change, list }: { list: Actor[]; change: (id: string) =
                   <option key={k}>{k}</option>
                 ))}
             </Select>
+            <h3>Actions across selected workspaces</h3>
+            <p className="muted">
+              Clear all three actions for read-only access. Export also controls print and QR downloads.
+            </p>
+            <div className="checks">
+              {actions.map((k) => (
+                <label key={k}>
+                  <input
+                    type="checkbox"
+                    checked={roleActions(db, role).includes(k)}
+                    onChange={(e) =>
+                      save((d) => {
+                        const current = roleActions(d, role)
+                        const rights = (setup(d).actions ??= {})
+                        rights[role] = e.target.checked
+                          ? [...current, k]
+                          : current.filter((i) => i !== k)
+                      }, 'Action permissions updated')
+                    }
+                  />
+                  {
+                    { post: 'Post or edit', approve: 'Approve or advance', export: 'Export and print' }[
+                      k
+                    ]
+                  }
+                </label>
+              ))}
+            </div>
+            <h3>Visible workspaces</h3>
             <div className="checks">
               {resources
                 .filter((k) => k !== 'portal')
@@ -133,6 +174,15 @@ export function Access({ change, list }: { list: Actor[]; change: (id: string) =
                   <option key={k}>{k}</option>
                 ))}
               </Select>
+              <Select
+                label="Test action"
+                value={intent}
+                onChange={(e) => setIntent(e.target.value as typeof intent)}
+              >
+                {['view', ...actions].map((k) => (
+                  <option key={k}>{k}</option>
+                ))}
+              </Select>
               <Select label="Test project" value={site} onChange={(e) => setSite(e.target.value)}>
                 <Options rows={db.projects} />
               </Select>
@@ -140,11 +190,13 @@ export function Access({ change, list }: { list: Actor[]; change: (id: string) =
             <p className="info">
               {!can(p, db, test)
                 ? 'Denied by role'
-                : p.project && p.project !== site
-                  ? 'Denied by project'
-                  : p.person
-                    ? 'Personal records only'
-                    : 'Allowed for this role and project'}{' '}
+                : intent !== 'view' && !canAct(p, db, intent)
+                  ? 'Denied by action policy'
+                  : p.project && p.project !== site
+                    ? 'Denied by project'
+                    : p.person
+                      ? 'Personal records only'
+                      : 'Allowed for this role and project'}{' '}
               · {roleName(p)} · {p.company}
             </p>
           </div>

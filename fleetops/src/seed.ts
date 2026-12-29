@@ -123,6 +123,7 @@ export function demo(): Db {
   })
   db.stores = ['Main Store', 'Site Store', 'Workshop'].map((name, i) => ({
     id: 's' + i,
+    project: ['p0', 'p2', 'p3'][i],
     name,
     site: ['Colombo', 'Kandy', 'Galle'][i],
     keeper: names[21 + i],

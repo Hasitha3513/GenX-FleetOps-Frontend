@@ -9,8 +9,8 @@ The phone, identity, database, telemetry and delivery integrations remain discon
 | A001 | One vehicle and driver register | `#vehicles` | Shared service | Shared FleetOps identities and duplicate detection during CSV staging. No migration from a connected VMS database. |
 | A002 | Shared transactions across devices | `#settings` | Shared service | Storage events between tabs on one origin. No replication across devices. |
 | A003 | Named accounts for field staff | `#access` | Shared service | Preview profiles. Real authentication awaits backend. |
-| A004 | Project and company permissions | `#access` | Shared service | Role grants and site, company and personal record filters. Single preview company. |
-| A005 | Independent approval | `#approvals` | Shared service | Creator checks on selected approvals. Browser controls only. |
+| A004 | Project and company permissions | `#access` | Shared service | Assign projects to stores and staff. Project filters apply to physical balances, inventory dashboards and CSVs. |
+| A005 | Independent approval | `#approvals` | Shared service | View access plus separate post, approve and export grants. Selected review steps require a different profile. |
 | A006 | Change history and reversals | `#access` | Shared service | Before/after records and fuel reversal. Local, mutable history. |
 | A007 | API coverage and integration tests | `#settings` | Shared service | Browser-side service contract checks. Live backend compatibility remains unverified. |
 | A008 | Separate demo and live data | `#settings` | Shared service | Isolated field preview and sandbox. Both run locally. |
@@ -18,20 +18,20 @@ The phone, identity, database, telemetry and delivery integrations remain discon
 | A010 | Concurrent scan protection | `#field` | Shared service | Local active-run guard, stale tab checks and integration tests. Server concurrency pending. |
 | A011 | Offline queue and conflict review | `#field/queue` | Shared service | Offline after page load. Local replay and conflict review only. |
 | A012 | Meter photos and exceptions | `#runs` | Shared service | Photos on QR start and end. Review exceptions in Daily control. |
-| A013 | Meter replacement history | `#field/meter` | Shared service | Replace between runs. Lifetime figure includes retired meter readings. |
+| A013 | Meter replacement history | `#field/meter` | Shared service | Retired readings preserve lifetime distance and service intervals. |
 | A014 | Dual KM and engine-hour readings | `#field/timecard` | Shared service | Secondary readings on work cards. Primary vehicle unit determines metered hire. |
-| A015 | Working, waiting and idle time | `#field/timecard` | Shared service | Local workflow and calculations. |
+| A015 | Working, waiting and idle time | `#field/timecard` | Shared service | One active time split per approved run. Replacements retain the earlier version and correction reason. |
 | A016 | Driver mode in three languages | `#field` | Frontend | Trilingual driver actions and primary scan labels. Admin forms remain English. |
 | A017 | Missing and open run checklist | `#review/exception` | Shared service | Local workflow and calculations. |
 | A018 | Supervisor assignment and cover | `#review/cover` | Shared service | Date-based coverage routing preview. No account delegation on a server. |
 | A019 | Approval deadlines and reminders | `#review/cover` | Shared service | Review counts and overdue indicators. Notification delivery simulated. |
 | A020 | Exception-first review | `#review/exception` | Frontend | Local workflow and calculations. |
 | A021 | Overnight and month-cutoff policy | `#review/period` | Shared service | Start day for runs, issue day for fuel. Review month boundaries before close. |
-| A022 | Period lock and controlled reopening | `#review/period` | Shared service | Lock applies to running records, new fuel postings and selected adjustments. |
+| A022 | Period lock and controlled reopening | `#review/period` | Shared service | Close a project month across related ledgers. Reopening requires another reviewer and records reconciliation totals. |
 | A023 | Signed daily and monthly sheets | `#runs` | Frontend | Printable sheet with signature fields. No identity-backed digital signature. |
 | A024 | Daily totals reconciliation | `#review/period` | Shared service | Approved run and hire totals per month. Owner statement checking also under Hire accounts. |
 | A025 | Vehicle requests and approval | `#dispatch/request` | Shared service | Local workflow and calculations. |
-| A026 | Booking calendar | `#dispatch/booking` | Shared service | Chronological site schedule and conflict checks. |
+| A026 | Booking calendar | `#dispatch/booking` | Shared service | Bookings and manual or QR starts share driver eligibility and vehicle checks. |
 | A027 | Shift roster and driver eligibility | `#dispatch/shift` | Shared service | Local workflow and calculations. |
 | A028 | Dispatch and arrival handover | `#dispatch/handover` | Shared service | Two-step handover with receipt evidence. |
 | A029 | Load tickets and site quantities | `#dispatch/load` | Shared service | Local workflow and calculations. |
@@ -42,8 +42,8 @@ The phone, identity, database, telemetry and delivery integrations remain discon
 | A034 | Minimums and special rates | `#contracts/special` | Shared service | Separate approved adjustments apply to owner settlement, outside base operating chart. |
 | A035 | Fuel linked to contract and run | `#energy/voucher` | Shared service | Local workflow and calculations. |
 | A036 | Statement approval and disputes | `#portal/dispute` | Shared service | Statement dispute and amount separation. Administrator or accountant resolves. |
-| A037 | Payment register and rolling balance | `#contracts/payment` | Shared service | Payment records represent postings only. No money movement. |
-| A038 | Invoice matching | `#contracts/statement` | Shared service | Local workflow and calculations. |
+| A037 | Payment register and rolling balance | `#contracts/payment` | Shared service | Partial and final settlements require an approved statement and available balance. Advances need a configured monthly owner limit. No money moves. |
+| A038 | Invoice matching | `#contracts/statement` | Shared service | Refresh a changed balance and review again before approving the statement. |
 | A039 | Owner self-service | `#portal/dispute` | Shared service | Switch to an Owner profile under Access & identity. |
 | A040 | Hire versus own comparison | `#finance/scenario` | Frontend | Local workflow and calculations. |
 | A041 | Multiple tanks and fuel grades | `#energy/tank` | Shared service | Local workflow and calculations. |
@@ -51,7 +51,7 @@ The phone, identity, database, telemetry and delivery integrations remain discon
 | A043 | Tanker receipt verification | `#energy/receipt` | Shared service | Local workflow and calculations. |
 | A044 | Tank-to-tank transfers | `#energy/tankMove` | Shared service | Local workflow and calculations. |
 | A045 | Pump readings and calibration | `#energy/dip` | Shared service | Local workflow and calculations. |
-| A046 | Station vouchers and receipts | `#energy/voucher` | Shared service | Structured voucher and optional receipt image. |
+| A046 | Station vouchers and receipts | `#energy/voucher` | Shared service | Station and owner fills require a receipt. Above-capacity vouchers await independent review before posting. |
 | A047 | Fuel valuation and corrections | `#energy/reverse` | Shared service | Weighted cost on extra tanks. Project tank uses manual price. Reverse vouchers before reposting. |
 | A048 | Refill forecast | `#energy/tank` | Frontend | 30-day average for original project tanks and seven-day reorder estimate. |
 | A049 | KM/L and L/HR baselines | `#energy/voucher` | Frontend | Local workflow and calculations. |
@@ -75,13 +75,13 @@ The phone, identity, database, telemetry and delivery integrations remain discon
 | A067 | Spending limits | `#supply/limit` | Shared service | Site-level spending threshold with administrator escalation. |
 | A068 | Purchase orders | `#supply/order` | Shared service | Local workflow and calculations. |
 | A069 | Goods received notes | `#supply/receiptNote` | Shared service | Local workflow and calculations. |
-| A070 | Three-way invoice check | `#supply/match` | Shared service | PO and cumulative accepted units less supplier returns compared with invoice. |
+| A070 | Three-way invoice check | `#supply/match` | Shared service | Remaining accepted units exclude supplier returns and earlier matches. Delivery is charged once per order. |
 | A071 | Supplier returns and credits | `#supply/vendorReturn` | Shared service | Local workflow and calculations. |
 | A072 | Supplier scorecard | `#supply/quote` | Frontend | Local workflow and calculations. |
-| A073 | Automatic service due dates | `#workshop/plan` | Shared service | Service recommendation on first threshold. Operator schedules work. |
+| A073 | Automatic service due dates | `#workshop/plan` | Shared service | The lifetime meter preserves remaining usage after replacement. Operators schedule work. |
 | A074 | Inspection to work order | `#safety/inspection` | Shared service | Local workflow and calculations. |
 | A075 | Workshop capacity calendar | `#workshop/bay` | Shared service | Bay and technician time windows. No external calendar. |
-| A076 | Job card costing | `#workshop/card` | Shared service | Local workflow and calculations. |
+| A076 | Job card costing | `#workshop/card` | Shared service | Recalculate parts and external costs at sign-off. Changed totals require review again. |
 | A077 | Estimate and overrun approval | `#workshop/card` | Shared service | All costed cards require a second approval, including overruns. |
 | A078 | Outside garage workflow | `#workshop/garage` | Shared service | Local workflow and calculations. |
 | A079 | Release after inspection | `#safety/inspection` | Shared service | Local workflow and calculations. |
@@ -94,8 +94,8 @@ The phone, identity, database, telemetry and delivery integrations remain discon
 | A086 | Roadside recovery | `#workshop/rescue` | Shared service | Local workflow and calculations. |
 | A087 | Repeat repair analysis | `#workshop/card` | Frontend | Local workflow and calculations. |
 | A088 | Condition monitoring | `#workshop/condition` | Shared service | Configurable temperature thresholds and oil observations. |
-| A089 | Pre-start and end-of-shift checks | `#safety/inspection` | Shared service | Critical recorded defects block new starts. Optional checklist unless operating policy requires it. |
-| A090 | Document validity at dispatch | `#safety/document` | Shared service | Recorded expired documents block dispatch. Missing document policy is not automatic. |
+| A089 | Pre-start and end-of-shift checks | `#safety/inspection` | Shared service | Critical defects block new starts. Settings can require a daily pre-start check for each vehicle type. |
+| A090 | Document validity at dispatch | `#safety/document` | Shared service | Expired records block dispatch. Super Admin can configure mandatory documents per vehicle type. |
 | A091 | Renewal calendar | `#safety/document` | Shared service | Renewal calendar is in-app. |
 | A092 | Incident and near-miss file | `#safety/incident` | Shared service | Local workflow and calculations. |
 | A093 | Insurance claim tracking | `#safety/claim` | Shared service | Local workflow and calculations. |

@@ -1,3 +1,4 @@
+import { can, canAct } from './enterprise/access'
 import { tr } from './enterprise/lang'
 import jsQR from 'jsqr'
 import { Photo } from './enterprise/attachment'
@@ -48,7 +49,7 @@ import {
 } from './domain'
 
 export function Code({ id, kind }: { id: string; kind: 'driver' | 'vehicle' }) {
-  const { db, open } = useApp(),
+  const { db, open, actor } = useApp(),
     name = kind === 'vehicle' ? get(db.vehicles, id).plate : get(db.drivers, id).name
   const code = qrText(kind, (kind === 'vehicle' ? get(db.vehicles, id) : get(db.drivers, id)).qr || id)
   const qr = useRef<HTMLCanvasElement>(null)
@@ -81,14 +82,18 @@ export function Code({ id, kind }: { id: string; kind: 'driver' | 'vehicle' }) {
         <code>{code}</code>
       </section>
       <div className="footer">
-        <button className="outline" onClick={download}>
-          <Download />
-          PNG
-        </button>
-        <button className="outline" onClick={() => window.print()}>
-          <Printer />
-          Print
-        </button>
+        {canAct(actor, db, 'export') && (
+          <button className="outline" onClick={download}>
+            <Download />
+            PNG
+          </button>
+        )}
+        {canAct(actor, db, 'export') && (
+          <button className="outline" onClick={() => window.print()}>
+            <Printer />
+            Print
+          </button>
+        )}
         <button
           className="primary"
           onClick={() => open('run', kind === 'vehicle' ? id : '', kind === 'driver' ? id : '')}
@@ -360,7 +365,7 @@ export function RunForm({ id = '', driver = '' }: { id?: string; driver?: string
   )
 }
 export function RunTable({ runs, limit = 10 }: { runs: Run[]; limit?: number }) {
-  const { db, open } = useApp()
+  const { db, open, actor } = useApp()
   return (
     <Table
       list={runs}
@@ -392,6 +397,7 @@ export function RunTable({ runs, limit = 10 }: { runs: Run[]; limit?: number }) 
           <td>
             <button
               className="link"
+              disabled={!r.end && (!canAct(actor, db, 'post') || !can(actor, db, 'scan'))}
               onClick={() => (r.end ? open('review', r.id) : open('run', r.vehicle))}
             >
               {!r.end
@@ -409,7 +415,7 @@ export function RunTable({ runs, limit = 10 }: { runs: Run[]; limit?: number }) 
   )
 }
 export function Running({ id, approvals = false }: { id: string; approvals?: boolean }) {
-  const { db, open } = useApp()
+  const { db, open, actor } = useApp()
   const [mode, setMode] = useState('Monthly'),
     [date, setDate] = useState(day()),
     [q, set] = useState(''),
@@ -453,10 +459,12 @@ export function Running({ id, approvals = false }: { id: string; approvals?: boo
                 e.target.value && setDate(e.target.value + (mode === 'Daily' ? '' : '-01'))
               }
             />
-            <button className="primary" onClick={() => open('scan')}>
-              <ScanLine />
-              Scan QR
-            </button>
+            {canAct(actor, db, 'post') && can(actor, db, 'scan') && (
+              <button className="primary" onClick={() => open('scan')}>
+                <ScanLine />
+                Scan QR
+              </button>
+            )}
           </>
         )}
       </Heading>
@@ -530,9 +538,11 @@ export function Running({ id, approvals = false }: { id: string; approvals?: boo
             }
           />
         </div>
-        <button className="outline" onClick={() => window.print()}>
-          Print running sheet
-        </button>
+        {canAct(actor, db, 'export') && (
+          <button className="outline" onClick={() => window.print()}>
+            Print running sheet
+          </button>
+        )}
         <RunTable runs={runs} limit={Math.max(runs.length, 1)} />
         <p className="block">
           Driver signature ____________________　 Supervisor signature ____________________
@@ -542,10 +552,11 @@ export function Running({ id, approvals = false }: { id: string; approvals?: boo
   )
 }
 export function Review({ id }: { id: string }) {
-  const { db, save } = useApp(),
+  const { db, save, actor } = useApp(),
     r = get(db.runs, id),
     [reason, set] = useState('')
-  if (r.state === 'Returned')
+  const approve = can(actor, db, 'approvals') && canAct(actor, db, 'approve')
+  if (r.state === 'Returned' && canAct(actor, db, 'post') && can(actor, db, 'approvals'))
     return (
       <Form
         title="Correct returned run"
@@ -560,7 +571,7 @@ export function Review({ id }: { id: string }) {
       </Form>
     )
   return (
-    <Modal title={eligible(r) ? 'Supervisor review' : 'Run details'}>
+    <Modal title={eligible(r) && approve ? 'Supervisor review' : 'Run details'}>
       <CardHead title={get(db.vehicles, r.vehicle).plate}>
         <Pill s={r.state} />
       </CardHead>
@@ -585,7 +596,7 @@ export function Review({ id }: { id: string }) {
       {[r.startPhoto, r.endPhoto].map(
         (img, i) => img && <img key={i} width="160" src={img} alt="Meter evidence" />,
       )}
-      {eligible(r) ? (
+      {eligible(r) && approve ? (
         <>
           <p>Reviewing as {db.manager}</p>
           <Input
@@ -598,14 +609,14 @@ export function Review({ id }: { id: string }) {
             <button
               className="outline"
               onClick={() =>
-                save((d) => review(d, id, 'Returned', reason), 'Run returned for correction')
+                save((d) => review(d, id, 'Returned', reason), 'Run returned for correction', 'approve')
               }
             >
               Return
             </button>
             <button
               className="primary"
-              onClick={() => save((d) => review(d, id, 'Approved', ''), 'Run approved')}
+              onClick={() => save((d) => review(d, id, 'Approved', ''), 'Run approved', 'approve')}
             >
               <Check />
               Approve run
@@ -614,9 +625,13 @@ export function Review({ id }: { id: string }) {
         </>
       ) : (
         <p className="info">
-          {r.state === 'Pending'
-            ? 'Review from ' + nice(shift(day(r.end!), 1))
-            : 'Approved by ' + r.review + ' • ' + nice(day(r.reviewed!))}
+          {r.state === 'Returned'
+            ? r.reason
+            : eligible(r)
+              ? 'Awaiting supervisor review'
+              : r.state === 'Pending'
+                ? 'Review from ' + nice(shift(day(r.end!), 1))
+                : 'Approved by ' + r.review + ' • ' + nice(day(r.reviewed!))}
         </p>
       )}
     </Modal>

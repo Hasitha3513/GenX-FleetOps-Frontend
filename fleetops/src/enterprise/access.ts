@@ -23,7 +23,10 @@ export interface Change {
   after: string
   id: string
 }
+export const actions = ['post', 'approve', 'export'] as const
+export type Action = (typeof actions)[number]
 export interface Office {
+  actions?: Record<string, Action[]>
   entries: Entry[]
   accounts: Actor[]
   log: Change[]
@@ -121,6 +124,18 @@ export function actors(d: Db): Actor[] {
 export const can = (a: Actor, d: Db, k: string) =>
   a.company === 'FleetOps' &&
   (a.role === 'Administrator' || (d.office?.grants[a.role] ?? permissions[a.role] ?? []).includes(k))
+export const roleActions = (d: Db, role: string): readonly Action[] =>
+  role === 'Administrator'
+    ? actions
+    : (d.office?.actions?.[role] ?? (role === 'Executive' ? [] : actions))
+export function canAct(a: Actor, d: Db, k: Action) {
+  if (a.company !== 'FleetOps' || !roleActions(d, a.role).includes(k)) return false
+  if (k !== 'export' || a.role === 'Administrator') return true
+  return !['Location', 'Document'].some(
+    (resource) =>
+      d.office?.entries.find((e) => e.kind === 'privacy' && e.resource === resource)?.export === 'Deny',
+  )
+}
 export const allowed = (
   a: Actor,
   x: { project?: string; company?: string; owner?: string; driver?: string },
@@ -131,7 +146,7 @@ export const allowed = (
   (a.role !== 'Driver' || (!!a.person && x.driver === a.person))
 export function scoped(d: Db, a: Actor): Db {
   const o = setup(d)
-  if (a.role === 'Administrator') return d
+  if (a.role === 'Administrator' && a.company === 'FleetOps') return d
   const privacy = (x: Entry) => {
     const k = x.kind === 'position' ? 'Location' : x.kind === 'document' ? 'Document' : ''
     if (!k) return true
@@ -148,8 +163,24 @@ export function scoped(d: Db, a: Actor): Db {
   for (const v of d.vehicles)
     if (used.has(v.id) && !vehicles.includes(v))
       vehicles.push({ ...v, project: '', hire: 0, charge: 0, meter: 0 })
+  const stores = d.stores.filter(visible)
+  const ids = new Set(stores.map((s) => s.id))
+  const localStore = (s: string) => !s || ids.has(s)
+  // Keep only the visible leg of a transfer. The financial ledger still follows the vehicle.
+  const stockLedger = d.moves
+    .filter((m) => ids.has(m.store) || ids.has(m.target))
+    .map((m) => {
+      if (!ids.has(m.store))
+        return { ...m, store: m.target, action: 'Receive' as const, target: '', project: a.project }
+      if (!localStore(m.target)) return { ...m, target: '' }
+      return a.project && m.project && m.project !== a.project
+        ? { ...m, vehicle: '', job: '', project: a.project }
+        : m
+    })
   return {
     ...d,
+    stores,
+    stockLedger,
     manager: a.name,
     projects: d.projects.filter((p) => !a.project || p.id === a.project),
     vehicles,
@@ -157,19 +188,37 @@ export function scoped(d: Db, a: Actor): Db {
     owners: d.owners.filter((x) => !owns || a.person === x.id),
     drivers: d.drivers.filter((x) => !drives || a.person === x.id),
     jobs: d.jobs.filter(visible),
-    moves: d.moves.filter(visible),
+    moves: d.moves.filter(visible).map((m) => ({
+      ...m,
+      store: localStore(m.store) ? m.store : '',
+      target: localStore(m.target) ? m.target : '',
+    })),
     fuel: d.fuel.filter(visible),
     office: {
       ...o,
       accounts: [],
       log: [],
-      entries: o.entries
-        .filter(privacy)
-        .filter((x) => visible({ project: x.project, owner: x.owner, driver: x.driver })),
+      entries: o.entries.filter(privacy).filter((x) => {
+        if (x.kind === 'privacy') return !drives && !owns
+        if (x.store && (!localStore(x.store) || (x.kind === 'shipment' && !localStore(x.target))))
+          return false
+        return visible({
+          project: x.project || (x.store && stores.find((s) => s.id === x.store)?.project),
+          owner: x.owner,
+          driver: x.driver,
+        })
+      }),
     },
   }
 }
-export function track(old: Db, next: Db, a: Actor, action: string) {
+export function track(
+  old: Db,
+  next: Db,
+  a: Actor,
+  action: string,
+  intent: Exclude<Action, 'export'> = 'post',
+) {
+  ensure(canAct(a, old, intent), 'Action permission denied')
   const office = setup(next)
   const add = (resource: string, b: unknown, c: unknown) => {
     const clean = (v: unknown) =>
@@ -207,6 +256,22 @@ export function track(old: Db, next: Db, a: Actor, action: string) {
       const was = prev.get(x.id)
       if (JSON.stringify(was) === JSON.stringify(x)) continue
       if (a.role !== 'Administrator') {
+        if (a.project) {
+          if (key === 'parts')
+            throw Error('Only all-project profiles can change the shared parts catalogue')
+          if (key === 'stores' && was)
+            ensure(
+              old.stores.find((s) => s.id === x.id)?.project === a.project,
+              'Outside the assigned site',
+            )
+          if (key === 'moves' && 'store' in x) {
+            for (const id of [x.store, x.target].filter(Boolean))
+              ensure(
+                next.stores.some((s) => s.id === id && s.project === a.project),
+                'Store outside the assigned site',
+              )
+          }
+        }
         const k = key === 'runs' ? 'driver' : key === 'vehicles' ? 'vehicle' : ''
         if ('project' in x && k !== 'vehicle')
           ensure(!a.project || x.project === a.project, 'Outside the assigned site')
@@ -222,13 +287,15 @@ export function track(old: Db, next: Db, a: Actor, action: string) {
       }
       if (key === 'runs' && 'state' in x && ['Approved', 'Returned'].includes(x.state)) {
         ensure(
-          can(a, next, 'approvals') && (!('maker' in x) || x.maker !== a.id),
+          canAct(a, old, 'approve') && can(a, old, 'approvals') && (!('maker' in x) || x.maker !== a.id),
           'An independent supervisor must review this run',
         )
       }
       add(key + '/' + x.id, was, x)
     }
   }
+  if (JSON.stringify(setup(old).actions) !== JSON.stringify(office.actions))
+    add('Action permissions', setup(old).actions, office.actions)
   if (JSON.stringify(setup(old).grants) !== JSON.stringify(office.grants))
     add('Role grants', setup(old).grants, office.grants)
   if (setup(old).mode !== office.mode) add('Workspace', setup(old).mode, office.mode)

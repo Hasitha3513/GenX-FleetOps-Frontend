@@ -5,21 +5,10 @@ import { useState } from 'react'
 import { Plus, Printer, ArrowRight, ChevronRight } from 'lucide-react'
 import { useApp, Heading, Input, Field, Select, Table, Export, csv, SearchBox, num } from '../ui'
 import { day } from '../domain'
-import { records, type Entry } from './access'
+import { records, canAct, type Entry } from './access'
 import { choices, post, advance, specs, type Sheet } from './workflow'
 import { features, areas } from './registry'
 import { Photo } from './attachment'
-function ExportPolicy(props: React.ComponentProps<typeof Export>) {
-  const { actor, db } = useApp()
-  if (
-    actor.role !== 'Administrator' &&
-    ['Location', 'Document'].some(
-      (key) => records(db, 'privacy').find((x) => x.resource === key)?.export === 'Deny',
-    )
-  )
-    return <span className="muted">Export restricted</span>
-  return <Export {...props} />
-}
 export function Sheets({ sheets }: { sheets: Sheet[] }) {
   return (
     <>
@@ -27,7 +16,7 @@ export function Sheets({ sheets }: { sheets: Sheet[] }) {
         <section className="card report" key={s.title}>
           <div className="cardhead">
             <h2>{s.title}</h2>
-            <ExportPolicy compact onClick={() => csv(s.title, [s.columns.split('|'), ...s.rows])} />
+            <Export compact onClick={() => csv(s.title, [s.columns.split('|'), ...s.rows])} />
           </div>
           <Table
             heads={s.columns.split('|')}
@@ -75,10 +64,12 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
   return (
     <>
       <Heading title={areas[area]} sub={db.office?.mode + ' · ' + roleName(actor) + ' · Local records'}>
-        <button className="outline" onClick={() => window.print()}>
-          <Printer />
-          Print
-        </button>
+        {canAct(actor, db, 'export') && (
+          <button className="outline" onClick={() => window.print()}>
+            <Printer />
+            Print
+          </button>
+        )}
       </Heading>
       <div className="desk">
         <section className="card menu">
@@ -88,7 +79,7 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
           <section className="card block">
             <div className="workspaceTitle">
               <h2>{f.title}</h2>
-              {f.fields && (
+              {f.fields && canAct(actor, db, 'post') && (
                 <button
                   className="primary"
                   onClick={() => {
@@ -102,7 +93,7 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
               )}
             </div>
             <p className="muted">{f.help}</p>
-            {adding && (
+            {adding && canAct(actor, db, 'post') && (
               <form
                 onSubmit={(e) => {
                   e.preventDefault()
@@ -208,7 +199,7 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
                       </div>
                     ))}
                 </dl>
-                {next && (
+                {next && canAct(actor, db, 'approve') && (
                   <form
                     className="checks"
                     onSubmit={(e) => {
@@ -223,6 +214,7 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
                               : changed
                                 ? ' · Quote refreshed. Approval required.'
                                 : ' · ' + next),
+                          'approve',
                         )
                       )
                         set('')
@@ -246,7 +238,7 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
             <section className="card">
               <div className="cardhead">
                 <SearchBox q={q} set={search} hint="Find records" />
-                <ExportPolicy
+                <Export
                   compact
                   onClick={() =>
                     csv(f.title, [

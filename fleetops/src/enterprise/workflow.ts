@@ -1,6 +1,6 @@
 import { openForEntry } from './periods.ts'
 import { day, get, type Db } from '../domain.ts'
-import { can, ensure, entry, record, records, type Actor, type Entry } from './access.ts'
+import { can, canAct, scoped, ensure, entry, record, records, type Actor, type Entry } from './access.ts'
 export type Event = (db: Db, e: Entry, a: Actor) => void
 export type Sheet = { title: string; columns: string; rows: (number | string)[][] }
 export type Feature = {
@@ -114,18 +114,29 @@ export const sheet = (title: string, columns: string, rows: Sheet['rows']): Shee
 })
 function permit(d: Db, f: Feature, a: Actor, e: Entry) {
   ensure(can(a, d, f.area), 'Permission denied')
-  if (a.project) ensure(e.project === a.project, 'Choose a record from your site')
+  if (a.project) {
+    const project = e.project || (f.area === 'supply' && get(d.stores, e.store)?.project)
+    ensure(project === a.project, 'Choose a record from your site')
+    if (f.area === 'supply')
+      for (const id of [e.store, e.kind === 'shipment' && e.target].filter(Boolean))
+        ensure(
+          d.stores.some((s) => s.id === id && s.project === a.project),
+          'Store outside the assigned site',
+        )
+  }
   if (a.role === 'Driver') ensure(!e.driver || e.driver === a.person, 'Not your driver record')
   if (a.role === 'Owner') ensure(e.owner === a.person, 'Outside owner account')
 }
 export function post(d: Db, f: Feature, values: Record<string, string>, a: Actor) {
   ensure(can(a, d, f.area), 'Permission denied')
+  ensure(canAct(a, d, 'post'), 'Posting permission denied')
+  const view = a.project ? scoped(d, a) : d
   const data: Record<string, string> = {}
   for (const { key, kind, required, label } of specs(f)) {
     const v = values[key]?.trim() || ''
     ensure(!required || v, 'Enter ' + label)
     if (!v) continue
-    const opts = choices(d, kind)
+    const opts = choices(view, kind)
     if (opts)
       ensure(
         opts.some(([id]) => id === v),
@@ -154,7 +165,13 @@ export function post(d: Db, f: Feature, values: Record<string, string>, a: Actor
     f.key,
     {
       ...data,
-      project: data.project || prev?.project || v?.project || a.project,
+      project:
+        data.project ||
+        prev?.project ||
+        v?.project ||
+        get(d.jobs, data.job)?.project ||
+        get(d.stores, data.store)?.project ||
+        a.project,
       owner: data.owner || prev?.owner || v?.owner || (a.role === 'Owner' ? a.person : ''),
       driver: data.driver || (a.role === 'Driver' ? a.person : ''),
     },
@@ -173,6 +190,7 @@ export function post(d: Db, f: Feature, values: Record<string, string>, a: Actor
   }
 }
 export function advance(d: Db, f: Feature, id: string, a: Actor, reason: string) {
+  ensure(canAct(a, d, 'approve'), 'Approval permission denied')
   const e = entry(d, id)
   ensure(e && e.kind === f.key, 'Missing record')
   permit(d, f, a, e)
@@ -184,6 +202,7 @@ export function advance(d: Db, f: Feature, id: string, a: Actor, reason: string)
   ensure(reason.trim(), 'Enter a reason or evidence')
   openForEntry(d, e)
   const prior = { ...e }
+  if (!e.project && f.area === 'supply' && e.store) e.project = get(d.stores, e.store)?.project || ''
   e.state = next
   e.decision = reason.trim()
   e.reviewer = a.id

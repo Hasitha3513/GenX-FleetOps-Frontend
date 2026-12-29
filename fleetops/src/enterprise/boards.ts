@@ -212,20 +212,26 @@ export function model(db: Db, name: Name, project: string, month: string, vehicl
         series: [1, 2],
       }
     case 'Inventory': {
-      const rows = db.stores.flatMap((s) =>
+      const stores = db.stores.filter((s) => !project || s.project === project)
+      const rows = stores.flatMap((s) =>
         db.parts.map((p) => {
           const n = stock(db, p.id, s.id)
           return { s, p, n, value: round(n * p.price), available: free(db, p.id, s.id) }
         }),
       )
       return {
-        title: 'Stock value now · all stores',
+        title: 'Stock value now · visible stores',
         link: 'inventory',
         metrics: [
-          ['Stores', db.stores.length],
+          ['Stores', stores.length],
           ['Stock value', fmt(rows.reduce((n, x) => n + x.value, 0))],
           ['Low lines', rows.filter((x) => x.available <= x.p.min).length],
-          ['Outstanding POs', records(db, 'order').filter((x) => x.state === 'Pending').length],
+          [
+            'Outstanding POs',
+            records(db, 'order').filter(
+              (x) => x.state === 'Pending' && stores.some((s) => s.id === x.store),
+            ).length,
+          ],
         ],
         columns: ['Store / part', 'Value', 'Free units', 'Reserved', 'Minimum'],
         rows: rows.map((x) => [
