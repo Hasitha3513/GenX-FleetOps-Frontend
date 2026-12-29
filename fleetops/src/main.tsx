@@ -1,3 +1,4 @@
+import { Backup } from './enterprise/Backup'
 import { checkFree } from './enterprise/supply'
 import { Desk } from './enterprise/Desk'
 import { areas } from './enterprise/registry'
@@ -84,6 +85,8 @@ const groups: { name: string; links: [string, string, typeof Truck][] }[] = [
   {
     name: 'Resources',
     links: [
+      ['reports', 'Reports', ClipboardList],
+      ['signals', 'Telematics', ScanLine],
       ['finance', 'Finance', ClipboardList],
       ['safety', 'Safety', ListChecks],
       ['workshop', 'Workshop', Wrench],
@@ -97,20 +100,22 @@ const groups: { name: string; links: [string, string, typeof Truck][] }[] = [
     ],
   },
 ]
-const dbKey = 'fleetops.lk.v1'
+const field = localStorage.getItem('fleetops-mode') === 'field'
+const dbKey = field ? 'fleetops.lk.field.v1' : 'fleetops.lk.v1'
 let version: string | null = null
 function load() {
   try {
     version = localStorage.getItem(dbKey)
     if (version) return JSON.parse(version) as Db
-    const db = demo()
+    const db = field ? empty() : demo()
+    if (field) setup(db).mode = 'Field preview'
     const s = JSON.stringify(db)
     localStorage.setItem(dbKey, s)
     version = s
     return db
   } catch {
     version = null
-    return demo()
+    return field ? empty() : demo()
   }
 }
 function App() {
@@ -216,7 +221,7 @@ function App() {
       checkFree(d)
       control(raw, d, actor, !navigator.onLine)
       if (navigator.onLine) flush(d)
-      track(raw, d, actor, message)
+      if (message !== 'Backup restored') track(raw, d, actor, message)
       write(d)
       notify(message)
       return true
@@ -240,7 +245,7 @@ function App() {
   }
   const v = get(db.vehicles, arg)
   const content = () => {
-    if (page === 'access') return <Access change={change} />
+    if (page === 'access') return <Access list={actors(raw)} change={change} />
     if (!allowed(current))
       return (
         <div className="card block">
@@ -581,6 +586,7 @@ function Preferences() {
   return (
     <>
       <Heading title="Settings" />
+      <Backup />
       <div className="card">
         <CardHead title="Workspace" />
         <div className="details">
@@ -616,12 +622,16 @@ function Preferences() {
             <Download />
             Export JSON
           </button>
-          <button className="outline" onClick={() => open('reset', 'demo')}>
-            Reload sample data
-          </button>
-          <button className="outline" onClick={() => open('reset', 'blank')}>
-            Start empty
-          </button>
+          {!field && (
+            <>
+              <button className="outline" onClick={() => open('reset', 'demo')}>
+                Reload sample data
+              </button>
+              <button className="outline" onClick={() => open('reset', 'blank')}>
+                Start empty
+              </button>
+            </>
+          )}
         </div>
       </div>
     </>

@@ -1,10 +1,9 @@
 import { useState } from 'react'
-import { actors, permissions, resources, setup, can, ensure, type Actor } from './access'
+import { permissions, resources, setup, can, ensure, type Actor } from './access'
 import { Heading, useApp, Table, Select, Options, Input, Field } from '../ui'
-export function Access({ change }: { change: (id: string) => void }) {
+export function Access({ change, list }: { list: Actor[]; change: (id: string) => void }) {
   const { db, actor, save } = useApp(),
-    o = setup(db),
-    list = actors(db)
+    o = setup(db)
   const [role, setRole] = useState('Supervisor'),
     [probe, setProbe] = useState('Supervisor'),
     [test, resource] = useState('approvals'),

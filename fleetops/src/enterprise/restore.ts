@@ -1,0 +1,119 @@
+import { ensure, setup } from './access.ts'
+import { get, uid, type Db } from '../domain.ts'
+export function validate(d: Db) {
+  ensure(d && typeof d === 'object' && typeof d.manager === 'string', 'Not a FleetOps backup')
+  for (const k of [
+    'vehicles',
+    'projects',
+    'drivers',
+    'owners',
+    'parts',
+    'stores',
+    'jobs',
+    'fuel',
+    'runs',
+    'moves',
+  ] as const) {
+    const list = d[k]
+    ensure(
+      Array.isArray(list) &&
+        list.every((x) => x && typeof x.id === 'string' && x.id) &&
+        new Set(list.map((x) => x.id)).size === list.length,
+      'Bad or duplicate ' + k,
+    )
+  }
+  for (const p of d.projects)
+    ensure(
+      Number.isFinite(p.cap) &&
+        Number.isFinite(p.level) &&
+        p.level >= 0 &&
+        p.level <= p.cap &&
+        p.cap > 0,
+      'Invalid tank',
+    )
+  for (const v of d.vehicles)
+    ensure(
+      v.plate &&
+        ['HR', 'KM'].includes(v.unit) &&
+        Number.isFinite(v.meter) &&
+        (!v.owner || get(d.owners, v.owner)) &&
+        (!v.project || get(d.projects, v.project)),
+      'Invalid vehicle reference',
+    )
+  for (const r of d.runs)
+    ensure(
+      get(d.vehicles, r.vehicle) &&
+        get(d.drivers, r.driver) &&
+        get(d.projects, r.project) &&
+        Number.isFinite(Date.parse(r.start)) &&
+        Number.isFinite(r.from) &&
+        (!r.end || (Number.isFinite(Date.parse(r.end)) && Number(r.to) > r.from)),
+      'Invalid running log',
+    )
+  for (const m of d.moves)
+    ensure(get(d.parts, m.part) && get(d.stores, m.store) && Number.isFinite(m.qty), 'Invalid movement')
+  for (const row of [...d.fuel, ...d.jobs])
+    ensure(!row.vehicle || get(d.vehicles, row.vehicle), 'Missing vehicle')
+  const o = setup(d)
+  ensure(
+    Array.isArray(o.accounts) &&
+      o.accounts.some((x) => x.role === 'Administrator') &&
+      Array.isArray(o.log) &&
+      Array.isArray(o.entries) &&
+      o.grants,
+    'Invalid office',
+  )
+  return d
+}
+export function importRows(d: Db, text: string) {
+  const rows = text
+      .replace(/^\uFEFF/, '')
+      .trim()
+      .split(/\r?\n/),
+    h = rows.shift()?.trim()
+  ensure(
+    h === 'plate,model,unit,meter,project' || h === 'name,phone,reference',
+    'Use the exact column headers below',
+  )
+  const driver = h.startsWith('name')
+  const seen = new Set(
+    driver
+      ? d.drivers.map((x) => x.details.toLowerCase())
+      : d.vehicles.map((x) => x.plate.toLowerCase()),
+  )
+  return rows.map((r, i) => {
+    const cells = r.split(',').map((x) => x.trim()),
+      key = (driver ? cells[2] : cells[0])?.toLowerCase()
+    const problem =
+      cells.length !== (driver ? 3 : 5) || cells.some((x) => !x)
+        ? 'Missing or extra column'
+        : seen.has(key)
+          ? 'Duplicate identity'
+          : !driver && (!['KM', 'HR'].includes(cells[2]) || !Number.isFinite(+cells[3]) || +cells[3] < 0)
+            ? 'Check meter'
+            : !driver && !d.projects.some((x) => x.name === cells[4])
+              ? 'Unknown project'
+              : ''
+    seen.add(key)
+    return { cells, problem, driver, row: i + 2 }
+  })
+}
+export function mergeRows(d: Db, text: string) {
+  const rows = importRows(d, text)
+  ensure(rows.length > 0 && !rows.some((x) => x.problem), 'Resolve all input errors first')
+  for (const { driver, cells } of rows)
+    if (driver) d.drivers.push({ id: uid(), name: cells[0], phone: cells[1], details: cells[2] })
+    else
+      d.vehicles.push({
+        id: uid(),
+        plate: cells[0],
+        model: cells[1],
+        unit: cells[2] as 'KM' | 'HR',
+        meter: +cells[3],
+        project: d.projects.find((x) => x.name === cells[4])!.id,
+        owner: '',
+        charge: 0,
+        hire: 0,
+        img: 9,
+      })
+}

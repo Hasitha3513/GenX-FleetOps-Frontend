@@ -1,3 +1,4 @@
+import { observationFeatures } from './observations.ts'
 import { financeFeatures } from './finance.ts'
 import { workshopFeatures } from './workshop.ts'
 import { supplyFeatures } from './supply.ts'
@@ -5,6 +6,7 @@ import { sitesFeatures } from './sites.ts'
 import { fieldFeatures } from './running.ts'
 import type { Feature } from './workflow.ts'
 export const features: Feature[] = [
+  ...observationFeatures,
   ...financeFeatures,
   ...workshopFeatures,
   ...supplyFeatures,
@@ -12,6 +14,8 @@ export const features: Feature[] = [
   ...fieldFeatures,
 ]
 export const areas: Record<string, string> = {
+  reports: 'Reports',
+  signals: 'Telematics',
   finance: 'Finance',
   safety: 'Safety',
   workshop: 'Workshop',

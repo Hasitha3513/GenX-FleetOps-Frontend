@@ -6,6 +6,17 @@ import { records, type Entry } from './access'
 import { choices, post, advance, specs, type Sheet } from './workflow'
 import { features, areas } from './registry'
 import { Photo } from './attachment'
+function ExportPolicy(props: React.ComponentProps<typeof Export>) {
+  const { actor, db } = useApp()
+  if (
+    actor.role !== 'Administrator' &&
+    ['Location', 'Document'].some(
+      (key) => records(db, 'privacy').find((x) => x.resource === key)?.export === 'Deny',
+    )
+  )
+    return <span className="muted">Export restricted</span>
+  return <Export {...props} />
+}
 export function Sheets({ sheets }: { sheets: Sheet[] }) {
   return (
     <>
@@ -13,7 +24,7 @@ export function Sheets({ sheets }: { sheets: Sheet[] }) {
         <section className="card report" key={s.title}>
           <div className="cardhead">
             <h2>{s.title}</h2>
-            <Export compact onClick={() => csv(s.title, [s.columns.split('|'), ...s.rows])} />
+            <ExportPolicy compact onClick={() => csv(s.title, [s.columns.split('|'), ...s.rows])} />
           </div>
           <Table
             heads={s.columns.split('|')}
@@ -192,7 +203,7 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
             <section className="card">
               <div className="cardhead">
                 <SearchBox q={q} set={search} hint="Find records" />
-                <Export
+                <ExportPolicy
                   compact
                   onClick={() =>
                     csv(f.title, [

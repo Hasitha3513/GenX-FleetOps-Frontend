@@ -1,4 +1,4 @@
-import { day, uid, type Db } from '../domain.ts'
+import { day, shift, uid, type Db } from '../domain.ts'
 export type Entry = Record<string, string> & {
   id: string
   kind: string
@@ -133,6 +133,12 @@ export const allowed = (
 export function scoped(d: Db, a: Actor): Db {
   const o = setup(d)
   if (a.role === 'Administrator') return d
+  const privacy = (x: Entry) => {
+    const k = x.kind === 'position' ? 'Location' : x.kind === 'document' ? 'Document' : ''
+    if (!k) return true
+    const rule = o.entries.find((r) => r.kind === 'privacy' && r.resource === k)
+    return !rule || (rule.audience === a.role && x.date >= shift(day(), -Number(rule.retention)))
+  }
   const owns = a.role === 'Owner',
     drives = a.role === 'Driver'
   const visible = (x: { project?: string; driver?: string; owner?: string }) => allowed(a, x)
@@ -153,9 +159,9 @@ export function scoped(d: Db, a: Actor): Db {
       ...o,
       accounts: [],
       log: [],
-      entries: o.entries.filter((x) =>
-        visible({ project: x.project, owner: x.owner, driver: x.driver }),
-      ),
+      entries: o.entries
+        .filter(privacy)
+        .filter((x) => visible({ project: x.project, owner: x.owner, driver: x.driver })),
     },
   }
 }
