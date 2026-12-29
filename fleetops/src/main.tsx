@@ -1,0 +1,531 @@
+import { useState, useEffect, useRef } from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  Bell,
+  Search,
+  PanelLeft,
+  LayoutDashboard,
+  Truck,
+  UsersRound,
+  Contact,
+  FolderClosed,
+  ClipboardList,
+  ListChecks,
+  Wrench,
+  Fuel,
+  Boxes,
+  Warehouse,
+  Settings,
+  ScanLine,
+  Download,
+  Check,
+  X,
+  ChevronDown,
+  Database,
+  CalendarDays,
+} from 'lucide-react'
+import '@fontsource-variable/dm-sans'
+import { get, day, eligible, stock, type Db } from './domain'
+import { demo, empty } from './seed'
+import { Ctx, useApp, Heading, CardHead, Modal, Form, Input, hit, type Popup, type Commit } from './ui'
+import { Dashboard } from './charts'
+import { RunForm, Code, Scan, Running, Review } from './running'
+import {
+  Fleet,
+  VehicleForm,
+  ProjectForm,
+  PersonForm,
+  Projects,
+  Assign,
+  People,
+  VehicleDetail,
+} from './fleet'
+import {
+  FuelPage,
+  FuelForm,
+  Inventory,
+  MoveForm,
+  Stores,
+  StoreForm,
+  Maintenance,
+  JobForm,
+} from './resources'
+import './style.css'
+const groups = [
+  {
+    name: 'Workspace',
+    links: [
+      ['dashboard', 'Dashboard', LayoutDashboard],
+      ['vehicles', 'Vehicles', Truck],
+      ['projects', 'Projects', FolderClosed],
+      ['drivers', 'Drivers', UsersRound],
+      ['owners', 'Hire owners', Contact],
+    ],
+  },
+  {
+    name: 'Operations',
+    links: [
+      ['runs', 'Running charts', ClipboardList],
+      ['approvals', 'Approvals', ListChecks],
+      ['maintenance', 'Maintenance', Wrench],
+      ['fuel', 'Fuel management', Fuel],
+    ],
+  },
+  {
+    name: 'Resources',
+    links: [
+      ['inventory', 'Inventory', Boxes],
+      ['stores', 'Stores', Warehouse],
+    ],
+  },
+] as const
+const dbKey = 'fleetops.lk.v1'
+let version: string | null = null
+function load() {
+  try {
+    version = localStorage.getItem(dbKey)
+    if (version) return JSON.parse(version) as Db
+    const db = demo()
+    const s = JSON.stringify(db)
+    localStorage.setItem(dbKey, s)
+    version = s
+    return db
+  } catch {
+    version = null
+    return demo()
+  }
+}
+function App() {
+  const [db, setDb] = useState<Db>(load),
+    [route, setRoute] = useState(location.hash),
+    [modal, setModal] = useState<Popup | null>(null),
+    [sidebar, toggle] = useState(false)
+  const [error, setError] = useState(''),
+    [notice, show] = useState(''),
+    [now, tick] = useState(day())
+  const timer = useRef(0)
+  const [page, arg = ''] = route.slice(1).split('/'),
+    current = page || 'dashboard'
+  const count = db.runs.filter((r) => eligible(r, now)).length
+  function notify(message: string) {
+    show(message)
+    clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => show(''), 3500)
+  }
+  function open(name: string, id?: string, sub?: string) {
+    setError('')
+    setModal({ name, id, sub })
+  }
+  function close() {
+    setError('')
+    setModal(null)
+  }
+  function go(page: string, id = '') {
+    close()
+    if (innerWidth <= 960) toggle(false)
+    location.hash = page + (id ? '/' + id : '')
+    window.scrollTo(0, 0)
+  }
+  useEffect(() => {
+    const hash = () => {
+      setRoute(location.hash)
+      close()
+      window.scrollTo(0, 0)
+    }
+    function keys(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        open('search')
+      }
+      if (e.key === 'Escape' && innerWidth <= 960) toggle(false)
+    }
+    function sync(e: StorageEvent) {
+      if (e.key === dbKey) {
+        setDb(load())
+        close()
+        notify('Updated from another tab')
+      }
+    }
+    window.addEventListener('hashchange', hash)
+    window.addEventListener('keydown', keys)
+    window.addEventListener('storage', sync)
+    const interval = setInterval(() => tick(day()), 15000)
+    return () => {
+      window.removeEventListener('hashchange', hash)
+      window.removeEventListener('keydown', keys)
+      window.removeEventListener('storage', sync)
+      clearInterval(interval)
+    }
+  }, [])
+  function write(d: Db) {
+    const data = JSON.stringify(d)
+    if (localStorage.getItem(dbKey) !== version)
+      throw Error('Data changed in another tab. Reload to continue.')
+    localStorage.setItem(dbKey, data)
+    version = data
+    setDb(d)
+    close()
+  }
+  const save: Commit = (fn, message) => {
+    try {
+      const d = structuredClone(db)
+      fn(d)
+      write(d)
+      notify(message)
+      return true
+    } catch (e) {
+      setError((e as Error).message)
+      return false
+    }
+  }
+  function reset(useDemo: boolean) {
+    try {
+      write(useDemo ? demo() : empty())
+      go('dashboard')
+      notify('Workspace updated')
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+  const v = get(db.vehicles, arg)
+  const content = () => {
+    switch (page) {
+      case 'vehicles':
+        return v ? <VehicleDetail v={v} /> : <Fleet arg={arg} />
+      case 'owners':
+      case 'drivers':
+        return <People owners={page === 'owners'} id={arg} />
+      case 'projects':
+        return <Projects id={arg} />
+      case 'runs':
+      case 'approvals':
+        return <Running id={arg} approvals={page === 'approvals'} />
+      case 'maintenance':
+        return <Maintenance />
+      case 'fuel':
+        return <FuelPage />
+      case 'inventory':
+        return <Inventory id={arg} />
+      case 'stores':
+        return <Stores />
+      case 'settings':
+        return <Preferences />
+      default:
+        return <Dashboard />
+    }
+  }
+  return (
+    <Ctx.Provider value={{ db, open, close, save, go, error, setError, reset }}>
+      <div className={'app ' + (sidebar ? 'toggled' : '')}>
+        {sidebar && <button className="shade" onClick={() => toggle(false)} aria-label="Close menu" />}
+        <aside>
+          <button className="brand" onClick={() => go('dashboard')}>
+            <img src="/fleetops/mark.svg" alt="" />
+            FleetOps
+          </button>
+          <nav>
+            {groups.map((g) => (
+              <div key={g.name}>
+                <h4>{g.name}</h4>
+                {g.links.map(([key, name, Icon]) => (
+                  <button
+                    key={key}
+                    className={current === key ? 'active' : ''}
+                    aria-current={current === key ? 'page' : undefined}
+                    onClick={() => go(key)}
+                  >
+                    <Icon />
+                    {name}
+                    {key === 'approvals' && count > 0 && <em>{count}</em>}
+                  </button>
+                ))}
+              </div>
+            ))}
+          </nav>
+          <div className="bottom">
+            <button className={current === 'settings' ? 'active' : ''} onClick={() => go('settings')}>
+              <Settings />
+              Settings
+            </button>
+            <button className="user" onClick={() => open('manager')}>
+              <span>
+                {db.manager
+                  .split(' ')
+                  .map((n) => n[0])
+                  .join('')
+                  .slice(0, 2)
+                  .toUpperCase()}
+              </span>
+              <div>
+                {db.manager}
+                <small>Fleet manager</small>
+              </div>
+              <ChevronDown />
+            </button>
+          </div>
+        </aside>
+        <div className="shell">
+          <header>
+            <button
+              className="icon"
+              title="Toggle menu"
+              aria-label="Toggle menu"
+              onClick={() => toggle(!sidebar)}
+            >
+              <PanelLeft />
+            </button>
+            <span className="mobileBrand">
+              <img src="/fleetops/mark.svg" alt="" />
+              FleetOps
+            </span>
+            <span className="divider" />
+            <button className="find" aria-label="Search workspace" onClick={() => open('search')}>
+              <Search />
+              <span>Search vehicles, projects, drivers...</span>
+              <kbd>Ctrl K</kbd>
+            </button>
+            <div className="right">
+              <button className="icon bell" aria-label="Notifications" onClick={() => open('alerts')}>
+                <Bell />
+                {(count > 0 ||
+                  db.jobs.some((x) => !x.done && x.due <= now) ||
+                  db.stores.some((x) => db.parts.some((p) => stock(db, p.id, x.id) <= p.min))) && <i />}
+              </button>
+              <span className="divider" />
+              <button className="primary" onClick={() => open('scan')}>
+                <ScanLine />
+                Scan QR
+              </button>
+            </div>
+          </header>
+          <main key={route}>
+            {!version && (
+              <div className="error">
+                Browser storage unavailable or invalid. No changes saved. Check storage permissions and
+                reload.
+              </div>
+            )}
+            {!modal && error && (
+              <div className="error" role="alert">
+                {error}
+                <button onClick={() => setError('')}>
+                  <X />
+                </button>
+              </div>
+            )}
+            {content()}
+          </main>
+        </div>
+      </div>
+      {modal && <Dialogs key={modal.name + (modal.id || '')} {...modal} />}
+      {notice && (
+        <div className="toast" role="status">
+          <Check />
+          {notice}
+        </div>
+      )}
+    </Ctx.Provider>
+  )
+}
+function Dialogs({ name, id, sub }: Popup) {
+  const { db, go, save, reset } = useApp()
+  switch (name) {
+    case 'scan':
+      return <Scan />
+    case 'code':
+      return <Code id={id!} kind={sub === 'driver' ? 'driver' : 'vehicle'} />
+    case 'run':
+      return <RunForm id={id} driver={sub} />
+    case 'review':
+      return <Review id={id!} />
+    case 'vehicle':
+      return <VehicleForm id={id} />
+    case 'project':
+      return <ProjectForm id={id} />
+    case 'assign':
+      return <Assign id={id} project={sub} />
+    case 'owners':
+    case 'drivers':
+      return <PersonForm id={id} owners={name === 'owners'} />
+    case 'job':
+    case 'finish':
+      return <JobForm id={id} finish={name === 'finish'} />
+    case 'refill':
+    case 'issueFuel':
+      return <FuelForm id={id} refill={name === 'refill'} />
+    case 'store':
+    case 'part':
+      return <StoreForm id={id} part={name === 'part'} />
+    case 'move':
+      return <MoveForm id={id} sub={sub} />
+    case 'search':
+      return <Finder />
+    case 'manager':
+      return (
+        <Form
+          title="Supervisor profile"
+          submit={(s) => save((d) => (d.manager = s.name), 'Supervisor updated')}
+        >
+          <Input full label="Supervisor name" name="name" defaultValue={db.manager} />
+          <p className="muted full">
+            This name appears on future reviews. This browser demo has no authentication.
+          </p>
+        </Form>
+      )
+    case 'reset':
+      return (
+        <Form title="Replace browser data?" button="Replace data" submit={() => reset(id === 'demo')}>
+          <p className="full">
+            This permanently replaces all data in this browser with{' '}
+            {id === 'demo' ? 'sample records' : 'an empty workspace'}. Export your records first.
+          </p>
+          <Input full label="Type RESET to continue" pattern="RESET" />
+        </Form>
+      )
+    case 'formula':
+      return (
+        <Modal title="How ROI is calculated">
+          <div className="explain">
+            <b>Operating ROI = net profit ÷ operating costs × 100</b>
+            <p>
+              Revenue is the approved distance or engine hours multiplied by the revenue rate saved when
+              each run began.
+            </p>
+            <p>
+              Costs include company fuel, hire after company fuel deductions, completed service and stock
+              issued to vehicles. Tank deliveries and owner-paid fuel are excluded.
+            </p>
+            <p>
+              Net profit is revenue less these costs. ROI is blank when costs are zero. Comparisons use
+              the preceding period of the same number of months or days.
+            </p>
+            <p>
+              All amounts are in Sri Lankan rupees. Current fleet status is independent of the financial
+              period.
+            </p>
+          </div>
+        </Modal>
+      )
+    case 'alerts':
+      return (
+        <Modal title="Notifications">
+          <div className="results">
+            <button onClick={() => go('approvals')}>
+              <ListChecks />
+              {db.runs.filter((x) => eligible(x)).length} runs ready for approval
+            </button>
+            <button onClick={() => go('maintenance')}>
+              <Wrench />
+              {db.jobs.filter((x) => !x.done && x.due <= day()).length} services due
+            </button>
+            <button onClick={() => go('inventory')}>
+              <Boxes />
+              {db.stores.reduce(
+                (n, x) => n + db.parts.filter((p) => stock(db, p.id, x.id) <= p.min).length,
+                0,
+              )}{' '}
+              items at or below minimum
+            </button>
+            <button onClick={() => go('fuel')}>
+              <Fuel />
+              {db.projects.filter((x) => x.level / x.cap < 0.2).length} tanks below 20%
+            </button>
+          </div>
+        </Modal>
+      )
+    default:
+      return null
+  }
+}
+function Finder() {
+  const { db, go } = useApp(),
+    [q, set] = useState('')
+  const rows = [
+    ...db.vehicles.map((v) => ['vehicles', v.id, v.plate + ' • ' + v.model]),
+    ...db.drivers.map((d) => ['drivers', d.id, d.name]),
+    ...db.projects.map((p) => ['projects', p.id, p.name]),
+    ...db.owners.map((o) => ['owners', o.id, o.name]),
+    ...db.stores.map((s) => ['inventory', s.id, s.name]),
+  ]
+  const matches = rows.filter((x) => hit(q, x[2], x[0]))
+  return (
+    <Modal title="Search workspace">
+      <input
+        aria-label="Search"
+        autoFocus
+        type="search"
+        placeholder="Vehicle, project, driver, owner or store"
+        value={q}
+        onChange={(e) => set(e.target.value)}
+      />
+      <div className="results">
+        {matches.slice(0, 12).map(([page, id, name]) => (
+          <button key={id} onClick={() => go(page, id)}>
+            {name}
+            <small>{page}</small>
+          </button>
+        ))}
+        {!matches.length && <p>No results found</p>}
+      </div>
+    </Modal>
+  )
+}
+function Preferences() {
+  const { db, open } = useApp()
+  function backup() {
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(db)], { type: 'application/json' }))
+    a.download = 'FleetOps-' + day() + '.json'
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 500)
+  }
+  return (
+    <>
+      <Heading title="Settings" />
+      <div className="card">
+        <CardHead title="Workspace" />
+        <div className="details">
+          <div>
+            Supervisor
+            <button className="link" onClick={() => open('manager')}>
+              {db.manager}
+            </button>
+          </div>
+          <div>
+            <CalendarDays /> Time zone<b>Asia / Colombo</b>
+          </div>
+          <div>
+            Currency<b>LKR</b>
+          </div>
+          <div>
+            Calculation method
+            <button className="link" onClick={() => open('formula')}>
+              Operating ROI
+            </button>
+          </div>
+        </div>
+      </div>
+      <div className="card tile">
+        <Database />
+        <h2>Browser data</h2>
+        <p>
+          FleetOps starts with sample data. Changes stay in this browser profile on this site. Export
+          before clearing data or changing devices.
+        </p>
+        <div className="actions">
+          <button className="primary" onClick={backup}>
+            <Download />
+            Export JSON
+          </button>
+          <button className="outline" onClick={() => open('reset', 'demo')}>
+            Reload sample data
+          </button>
+          <button className="outline" onClick={() => open('reset', 'blank')}>
+            Start empty
+          </button>
+        </div>
+      </div>
+    </>
+  )
+}
+createRoot(document.getElementById('root')!).render(<App />)
