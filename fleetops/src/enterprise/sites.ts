@@ -22,7 +22,10 @@ function noOverlap(d: Db, e: Entry) {
   ensure(e.start < e.end, 'End must follow start')
   ensure(
     !records(d, e.kind).some(
-      (x) => overlap(e, x) && (x.driver === e.driver || (!!e.vehicle && e.vehicle === x.vehicle)),
+      (x) =>
+        !x.unused &&
+        overlap(e, x) &&
+        (x.driver === e.driver || (!!e.vehicle && e.vehicle === x.vehicle)),
     ),
     'Overlapping driver or vehicle assignment',
   )
@@ -146,8 +149,19 @@ export const sitesFeatures = [
     'request',
     'Vehicle requests',
     'Authorize the work and duration before allocating a vehicle.',
-    'project:project type task start:datetime-local end:datetime-local',
-    (d, e) => ensure(e.start < e.end, 'Check dates'),
+    'project:project type task start:datetime-local end:datetime-local previous?:@request',
+    (d, e, a) => {
+      ensure(e.start < e.end, 'Check dates')
+      if (e.previous) {
+        const old = entry(d, e.previous)!
+        ensure(
+          old.id !== e.id && old.by === a.id && old.project === e.project && old.state === 'Returned',
+          'Select your returned request',
+        )
+        old.state = 'Superseded'
+        e.previousDecision = old.reason
+      }
+    },
     'Requested>Approved',
   ),
   feature(
@@ -180,7 +194,7 @@ export const sitesFeatures = [
     (d) => [
       sheet(
         'Scheduled assignments',
-        'From|To|Vehicle|Driver|Task',
+        'Planned start|Planned end|Vehicle|Driver|Task|Run ID|Actual start (UTC)|Actual end (UTC)|Outcome',
         records(d, 'booking')
           .sort((a, b) => a.start.localeCompare(b.start))
           .map((x) => [
@@ -189,6 +203,10 @@ export const sitesFeatures = [
             get(d.vehicles, x.vehicle)?.plate || '',
             get(d.drivers, x.driver)?.name || '',
             x.task,
+            x.run || '—',
+            get(d.runs, x.run)?.start || '—',
+            get(d.runs, x.run)?.end || '—',
+            x.unused || get(d.runs, x.run)?.state || 'Scheduled',
           ]),
       ),
     ],

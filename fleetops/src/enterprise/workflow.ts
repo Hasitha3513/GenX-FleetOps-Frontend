@@ -54,6 +54,7 @@ export function choices(d: Db, kind: string): [string, string][] | null {
     return records(d, kind.slice(1))
       .filter((x) => x.state !== 'Superseded')
       .map((x) => [x.id, caption(d, x)])
+  if (kind === 'staff') return (d.office?.accounts ?? []).map((x) => [x.id, x.name + ' · ' + x.role])
   if (kind === 'run')
     return d.runs.map((x) => [
       x.id,
@@ -167,6 +168,7 @@ export function post(d: Db, f: Feature, values: Record<string, string>, a: Actor
       ...data,
       project:
         data.project ||
+        get(d.runs, data.run)?.project ||
         prev?.project ||
         v?.project ||
         get(d.jobs, data.job)?.project ||

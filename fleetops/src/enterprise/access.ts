@@ -144,6 +144,25 @@ export const allowed = (
   (!a.project || a.project === x.project) &&
   (a.role !== 'Owner' || (!!a.person && x.owner === a.person)) &&
   (a.role !== 'Driver' || (!!a.person && x.driver === a.person))
+export function mayReview(a: Actor, d: Db, r: { project: string; maker?: string }, date = day()) {
+  if (
+    !can(a, d, 'approvals') ||
+    !canAct(a, d, 'approve') ||
+    a.id === r.maker ||
+    (a.project && a.project !== r.project)
+  )
+    return false
+  if (a.role === 'Administrator') return true
+  const all = records(d, 'cover').filter(
+    (x) => setup(d).accounts.some((z) => z.id === x.deputy) || x.named === 'Yes',
+  )
+  const active = all.find((x) => x.project === r.project && x.start <= date && date <= x.end)
+  if (active) return active.deputy === a.id
+  return (
+    !all.some((x) => x.deputy === a.id) ||
+    all.some((x) => x.supervisor === a.id && x.project === r.project)
+  )
+}
 export function scoped(d: Db, a: Actor): Db {
   const o = setup(d)
   if (a.role === 'Administrator' && a.company === 'FleetOps') return d
@@ -196,10 +215,14 @@ export function scoped(d: Db, a: Actor): Db {
     fuel: d.fuel.filter(visible),
     office: {
       ...o,
-      accounts: [],
+      accounts:
+        owns || drives
+          ? []
+          : o.accounts.filter((x) => !a.project || !x.project || x.project === a.project),
       log: [],
       entries: o.entries.filter(privacy).filter((x) => {
         if (x.kind === 'privacy') return !drives && !owns
+        if (x.kind === 'cover' && x.deputy === a.id) return true
         if (x.store && (!localStore(x.store) || (x.kind === 'shipment' && !localStore(x.target))))
           return false
         return visible({
@@ -285,9 +308,9 @@ export function track(
         if (a.role === 'Owner')
           ensure(key === 'entries' && 'owner' in x && x.owner === a.person, 'Outside owner scope')
       }
-      if (key === 'runs' && 'state' in x && ['Approved', 'Returned'].includes(x.state)) {
+      if (key === 'runs' && 'state' in x && ['Approved', 'Returned', 'Cancelled'].includes(x.state)) {
         ensure(
-          canAct(a, old, 'approve') && can(a, old, 'approvals') && (!('maker' in x) || x.maker !== a.id),
+          mayReview(a, old, next.runs.find((r) => r.id === x.id)!),
           'An independent supervisor must review this run',
         )
       }

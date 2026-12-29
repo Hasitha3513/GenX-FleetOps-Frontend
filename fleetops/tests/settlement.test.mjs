@@ -94,6 +94,18 @@ test('G15 close guards site, stock, service, payment and adjustment ledgers unti
   setAdvanceLimit(d, a, owner, '500')
   const adjustment = record(d, a, 'special', { month, project, owner, amount: '150' }, 'Pending')
   const close = () => add('period', { month, project, signature: 'signed' }, a)
+  add(
+    'dailySheet',
+    {
+      project,
+      date,
+      count: '1',
+      km: v.unit === 'KM' ? '10' : '0',
+      hr: v.unit === 'HR' ? '10' : '0',
+      note: 'Reviewed',
+    },
+    a,
+  )
   const period = close()
   assert.throws(
     () =>

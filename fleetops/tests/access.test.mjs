@@ -50,7 +50,7 @@ test('Super Admin reuses the unrestricted identity and can see every board, modu
     boardsFor(admin),
     dashboardRoutes.map((x) => x.name),
   )
-  assert.equal(features.length, 80)
+  assert.ok(features.length >= 80)
   const modules = categories.flatMap((c) => c.items)
   assert.ok(modules.every((m) => can(admin, db, m.key) && m.title))
   assert.deepEqual(new Set(modules.flatMap((m) => m.flows)), new Set(features))

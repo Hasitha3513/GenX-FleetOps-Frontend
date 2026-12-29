@@ -1,4 +1,4 @@
-import { can, canAct } from './enterprise/access'
+import { can, canAct, mayReview } from './enterprise/access'
 import { tr } from './enterprise/lang'
 import jsQR from 'jsqr'
 import { Photo } from './enterprise/attachment'
@@ -424,7 +424,9 @@ export function Running({ id, approvals = false }: { id: string; approvals?: boo
     [state, setState] = useState('')
   const runs = db.runs.filter(
     (r) =>
-      (approvals ? eligible(r) : day(r.start).startsWith(date.slice(0, mode === 'Daily' ? 10 : 7))) &&
+      (approvals
+        ? eligible(r) && mayReview(actor, db, r)
+        : day(r.start).startsWith(date.slice(0, mode === 'Daily' ? 10 : 7))) &&
       (!vehicle || vehicle === r.vehicle) &&
       (!p || p === r.project) &&
       (!state || r.state === state) &&
@@ -495,7 +497,7 @@ export function Running({ id, approvals = false }: { id: string; approvals?: boo
           {!approvals && (
             <Select label="Approval status" value={state} onChange={(e) => setState(e.target.value)}>
               <option value="">All statuses</option>
-              {['Running', 'Pending', 'Approved', 'Returned'].map((x) => (
+              {['Running', 'Pending', 'Approved', 'Returned', 'Cancelled'].map((x) => (
                 <option key={x}>{x}</option>
               ))}
             </Select>
@@ -555,7 +557,7 @@ export function Review({ id }: { id: string }) {
   const { db, save, actor } = useApp(),
     r = get(db.runs, id),
     [reason, set] = useState('')
-  const approve = can(actor, db, 'approvals') && canAct(actor, db, 'approve')
+  const approve = mayReview(actor, db, r)
   if (r.state === 'Returned' && canAct(actor, db, 'post') && can(actor, db, 'approvals'))
     return (
       <Form
@@ -625,13 +627,15 @@ export function Review({ id }: { id: string }) {
         </>
       ) : (
         <p className="info">
-          {r.state === 'Returned'
-            ? r.reason
-            : eligible(r)
-              ? 'Awaiting supervisor review'
-              : r.state === 'Pending'
-                ? 'Review from ' + nice(shift(day(r.end!), 1))
-                : 'Approved by ' + r.review + ' • ' + nice(day(r.reviewed!))}
+          {r.state === 'Cancelled'
+            ? 'Cancelled · ' + r.reason
+            : r.state === 'Returned'
+              ? r.reason
+              : eligible(r)
+                ? 'Awaiting supervisor review'
+                : r.state === 'Pending'
+                  ? 'Review from ' + nice(shift(day(r.end!), 1))
+                  : 'Approved by ' + r.review + ' • ' + nice(day(r.reviewed!))}
         </p>
       )}
     </Modal>

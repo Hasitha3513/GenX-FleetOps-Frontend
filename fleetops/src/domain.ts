@@ -15,6 +15,7 @@ export type Vehicle = {
   hire: number
 }
 export type Run = {
+  booking?: string
   contract?: string
   included?: boolean
   maker?: string
@@ -33,7 +34,7 @@ export type Run = {
   charge: number
   hire: number
   note: string
-  state: 'Running' | 'Pending' | 'Approved' | 'Returned'
+  state: 'Running' | 'Pending' | 'Approved' | 'Returned' | 'Cancelled'
   review?: string
   reviewed?: string
   reason?: string
@@ -191,6 +192,20 @@ export function startRun(
     'Start reading cannot be below the last reading.',
   )
   checkClearance(db, v, driver, new Date(+now + 330 * 60000).toISOString().slice(0, 16))
+  const slot = new Date(+now + 330 * 60000).toISOString().slice(0, 16)
+  const booking = db.office?.entries.find(
+    (x) =>
+      x.kind === 'booking' &&
+      !x.run &&
+      !x.unused &&
+      x.start <= slot &&
+      slot < x.end &&
+      (x.vehicle === id || x.driver === driver),
+  )
+  check(
+    !booking || (booking.vehicle === id && booking.driver === driver && booking.project === v.project),
+    'Vehicle or driver reserved for another booking',
+  )
   const { project, owner, charge, unit } = v
   const agreement = db.office?.entries.find(
     (x) => x.kind === 'contract' && x.vehicle === id && x.start <= day(now) && x.end >= day(now),
@@ -209,9 +224,14 @@ export function startRun(
     hire,
     note,
     state: 'Running',
+    booking: booking?.id,
     contract: agreement?.id,
     included: agreement?.fuelPolicy === 'Included',
   })
+  if (booking) {
+    booking.run = db.runs[0].id
+    booking.state = 'Used'
+  }
   v.meter = reading
 }
 export function endRun(
@@ -226,6 +246,8 @@ export function endRun(
   check(r && r.driver === driver, 'Scan the vehicle and select its current driver.')
   check(+now >= +new Date(r.start), 'The end time precedes the start time.')
   check(Number.isFinite(reading) && reading > r.from, 'End reading must exceed the start reading.')
+  for (const x of db.office?.entries ?? [])
+    if (x.kind === 'abort' && x.run === r.id && x.state === 'Requested') x.state = 'Withdrawn'
   r.to = reading
   r.end = now.toISOString()
   r.note = note

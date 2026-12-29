@@ -1,3 +1,4 @@
+import { dailyChecks } from './dispatchOps.ts'
 import { active, day, round, shift, get, stats, amount, eligible, type Db, type Run } from '../domain.ts'
 import { ensure, records, record, type Actor } from './access.ts'
 import { feature, sheet } from './workflow.ts'
@@ -89,7 +90,7 @@ export function flush(d: Db, a?: Actor) {
 }
 export const issues = (d: Db) =>
   d.runs
-    .filter((x) => x.state !== 'Approved')
+    .filter((x) => x.state !== 'Approved' && x.state !== 'Cancelled')
     .map((r) => {
       const hours = (+(r.end ? new Date(r.end) : new Date()) - +new Date(r.start)) / 3600000
       const prev = d.runs.find((x) => x.vehicle === r.vehicle && x.end && x.start < r.start)
@@ -225,8 +226,25 @@ export const fieldFeatures = [
     'cover',
     'Supervisor cover',
     'Assign acting responsibility for a date range.',
-    'project:project supervisor deputy start:date end:date',
-    (d, e) => ensure(e.start <= e.end, 'Check coverage dates'),
+    'project:project supervisor:staff deputy:staff start:date end:date',
+    (d, e, a) => {
+      ensure(a.role === 'Administrator', 'Only Super Admin assigns cover')
+      ensure(e.start <= e.end && e.supervisor !== e.deputy, 'Check coverage dates and people')
+      for (const id of [e.supervisor, e.deputy]) {
+        const actor = d.office!.accounts.find((x) => x.id === id)!
+        ensure(
+          actor.role === 'Supervisor' && (!actor.project || actor.project === e.project),
+          'Choose supervisors eligible for this site',
+        )
+      }
+      ensure(
+        !records(d, 'cover').some(
+          (x) => x.id !== e.id && x.project === e.project && x.start <= e.end && e.start <= x.end,
+        ),
+        'Overlapping cover',
+      )
+      e.named = 'Yes'
+    },
     '',
     undefined,
     (d) => [
@@ -234,11 +252,16 @@ export const fieldFeatures = [
         'Review routing',
         'Project|Responsible|Due|Escalate to manager',
         d.projects.map((p) => {
-          const c = records(d, 'cover').find((x) => x.project === p.id),
+          const c =
+              records(d, 'cover').find(
+                (x) => x.project === p.id && x.start <= day() && day() <= x.end,
+              ) || records(d, 'cover').find((x) => x.project === p.id),
             due = d.runs.filter((r) => r.project === p.id && eligible(r))
           return [
             p.name,
-            c && c.start <= day() && c.end >= day() ? c.deputy : c?.supervisor || d.manager,
+            d.office?.accounts.find(
+              (a) => a.id === (c && c.start <= day() && c.end >= day() ? c.deputy : c?.supervisor),
+            )?.name || d.manager,
             due.length,
             due.filter((x) => day(x.end!) < shift(day(), -1)).length,
           ]
@@ -262,7 +285,20 @@ export const fieldFeatures = [
         'Choose a prior open month',
       )
       const runs = d.runs.filter((x) => x.project === e.project && cutoff(x) === e.month)
-      ensure(!runs.some((x) => x.state !== 'Approved'), 'Resolve outstanding runs before closing')
+      ensure(
+        !runs.some((x) => !['Approved', 'Cancelled'].includes(x.state)),
+        'Resolve outstanding runs before closing',
+      )
+      const checks = dailyChecks(d, e.project, e.month)
+      ensure(
+        checks.every((x) => x.status === 'Balanced'),
+        'Resolve daily sheets before closing · ' +
+          checks
+            .filter((x) => x.status !== 'Balanced')
+            .map((x) => x.date)
+            .join(', '),
+      )
+      e.dailyReview = JSON.stringify(checks.map((x) => [x.date, x.reviewer]))
       const s = periodTotals(d, e.project, e.month)
       const prior = records(d, 'period').find(
         (x) => x.id !== e.id && x.project === e.project && x.month === e.month && x.state === 'Reopened',
