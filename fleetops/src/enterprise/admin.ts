@@ -1,0 +1,49 @@
+import { directory } from './directory.ts'
+import { areas, features } from './registry.ts'
+import { names } from './boards.ts'
+import type { Actor } from './access.ts'
+
+// Use the existing unrestricted identity so old audits and maker/checker rules
+// still refer to the same person after the change in display name.
+export const roleName = (a: Actor) => (a.role === 'Administrator' ? 'Super Admin' : a.role)
+export const administrator = (list: Actor[]) =>
+  list.find((a) => a.role === 'Administrator' && a.company === 'FleetOps' && !a.project && !a.person)
+
+export const dashboardRoutes = names.map((name) => ({ name, path: 'boards/' + name.replace(' ', '-') }))
+const sections = [
+  ['Fleet & projects', 'vehicles', 'projects', 'drivers', 'owners', 'dispatch', 'contracts', 'portal'],
+  ['Daily operations', 'field', 'runs', 'approvals', 'review', 'fuel', 'energy'],
+  ['Workshop & stores', 'maintenance', 'workshop', 'safety', 'inventory', 'stores', 'supply'],
+  ['Business & access', 'finance', 'reports', 'signals', 'access', 'settings'],
+]
+const main: Record<string, string> = {
+  vehicles: 'Vehicles',
+  projects: 'Projects',
+  drivers: 'Drivers',
+  owners: 'Hire owners',
+  runs: 'Running charts',
+  approvals: 'Approvals',
+  fuel: 'Fuel management',
+  inventory: 'Inventory',
+  stores: 'Stores',
+  maintenance: 'Maintenance',
+  access: 'Access & identity',
+  settings: 'Settings',
+}
+export const categories = sections.map(([title, ...keys]) => ({
+  title,
+  items: keys.map((key) => ({
+    key,
+    title: areas[key] || main[key],
+    flows: features.filter((f) => f.area === key),
+  })),
+}))
+export function searchAdmin(input: string) {
+  const q = input.trim().toLowerCase()
+  return [
+    ...dashboardRoutes.map((x) => ({ ...x, name: x.name + ' dashboard', group: 'Analytics' })),
+    ...categories.flatMap((c) => c.items.map((x) => ({ name: x.title, path: x.key, group: c.title }))),
+    ...features.map((f) => ({ name: f.title, path: f.area + '/' + f.key, group: areas[f.area] })),
+    ...directory.map(([id, name, path]) => ({ name, path, group: id })),
+  ].filter(({ group, name }) => (group + ' ' + name).toLowerCase().includes(q))
+}

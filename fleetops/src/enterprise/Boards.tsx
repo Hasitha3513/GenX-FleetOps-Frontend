@@ -1,3 +1,4 @@
+import { roleName } from './admin'
 import { Trace } from './Trace'
 import { useEffect, useMemo, useState } from 'react'
 import {
@@ -386,7 +387,7 @@ export function Boards({ arg }: { arg: string }) {
       )}
       <div className="cardhead">
         <h2>Action queue</h2>
-        <span className="muted">{actor.role} · Today</span>
+        <span className="muted">{roleName(actor)} · Today</span>
       </div>
       <div className="boardTasks">
         {[

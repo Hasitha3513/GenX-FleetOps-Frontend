@@ -13,6 +13,12 @@ npm run dev:fleetops
 
 Open [FleetOps](http://localhost:5173/fleetops/). Use **Analytics · 12** to open the dashboard switcher. **Search** or **Ctrl K** accepts a plate, person, project, workflow name or requirement ID such as A035. The [implementation register](FEATURES.md) maps all 128 requested items to a working area and describes the limits of the demonstration. Several requirements share the same form, report or business rule.
 
+## Super Admin preview
+
+Choose **Open FleetOps Super Admin preview** on the VMS login screen or open [Super Admin locally](http://localhost:5173/fleetops/?preview=super-admin). The Super Admin workspace lists all dashboards and modules. Its search accepts a task, an area or a requirement ID. Use **Access & identity → Open Super Admin preview** to return from a personal or project-scoped view.
+
+The display name **Super Admin** uses the existing unrestricted FleetOps `Administrator` identity. That keeps previous audit entries, saved records and independent approval checks intact. The launch link selects the preview profile in the current tab and clears the two optional dashboard filters. It does not create a server account, grant VMS privileges, reset local data or change workspace mode.
+
 ## First walkthrough
 
 - Start in **Dashboard** for fleet performance. In **Analytics · 12** switch between CEO, Fleet, Vehicle, Project, Fuel, Maintenance, Inventory, Hire, Financial, Driver, Live tracking and Supervisor. Select a project, month or vehicle where applicable. Expand the operating ledger to reconcile source amounts. The tracking page replays sample GPS coordinates, without online map tiles.

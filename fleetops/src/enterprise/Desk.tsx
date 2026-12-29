@@ -1,3 +1,4 @@
+import { roleName } from './admin'
 import { useState } from 'react'
 import { Plus, Printer, ArrowRight, ChevronRight } from 'lucide-react'
 import { useApp, Heading, Input, Field, Select, Table, Export, csv, SearchBox, num } from '../ui'
@@ -66,7 +67,7 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
     selected && f.steps?.includes(selected.state) && f.steps[f.steps.indexOf(selected.state) + 1]
   return (
     <>
-      <Heading title={areas[area]} sub={db.office?.mode + ' · ' + actor.role + ' · Local records'}>
+      <Heading title={areas[area]} sub={db.office?.mode + ' · ' + roleName(actor) + ' · Local records'}>
         <button className="outline" onClick={() => window.print()}>
           <Printer />
           Print

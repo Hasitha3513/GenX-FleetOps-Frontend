@@ -1,3 +1,4 @@
+import { administrator, roleName } from './admin'
 import { useState } from 'react'
 import { permissions, resources, setup, can, ensure, type Actor } from './access'
 import { Heading, useApp, Table, Select, Options, Input, Field } from '../ui'
@@ -10,6 +11,7 @@ export function Access({ change, list }: { list: Actor[]; change: (id: string) =
     [site, setSite] = useState(db.projects[0]?.id || '')
   const p = list.find((x) => x.id === probe) || actor
   const admin = actor.role === 'Administrator'
+  const full = administrator(list)
   return (
     <>
       <Heading
@@ -24,10 +26,19 @@ export function Access({ change, list }: { list: Actor[]; change: (id: string) =
         <Select label="Active profile" value={actor.id} onChange={(e) => change(e.target.value)}>
           {list.map((x) => (
             <option key={x.id} value={x.id}>
-              {x.name} · {x.role}
+              {x.name} · {roleName(x)}
             </option>
           ))}
         </Select>
+        {full && (
+          <button
+            className="primary"
+            style={{ display: 'flex', marginTop: 14 }}
+            onClick={() => change(full.id)}
+          >
+            Open Super Admin preview
+          </button>
+        )}
       </div>
       {admin && (
         <>
@@ -134,7 +145,7 @@ export function Access({ change, list }: { list: Actor[]; change: (id: string) =
                   : p.person
                     ? 'Personal records only'
                     : 'Allowed for this role and project'}{' '}
-              · {p.role} · {p.company}
+              · {roleName(p)} · {p.company}
             </p>
           </div>
           <div className="card">

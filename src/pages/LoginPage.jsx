@@ -143,8 +143,8 @@ export default function LoginPage() {
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2.5, textAlign: 'center', lineHeight: 1.6 }}>
             Enter your assigned login credentials.
           </Typography>
-          <Button href="/fleetops/" fullWidth startIcon={<LocalShippingRoundedIcon />} sx={{ mt: 1 }}>
-            Open FleetOps demo
+          <Button href="/fleetops/?preview=super-admin" fullWidth startIcon={<LocalShippingRoundedIcon />} sx={{ mt: 1 }}>
+            Open FleetOps Super Admin preview
           </Button>
         </CardContent>
       </Card>

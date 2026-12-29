@@ -1,0 +1,224 @@
+.adminHub {
+  max-width: 1520px;
+  margin: 0 auto;
+}
+.adminHero,
+.adminScope,
+.adminLookup,
+.adminTitle,
+.adminHub .adminGroups button,
+.adminHub .adminResults button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.adminHero,
+.adminTitle {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.adminHero {
+  padding: clamp(18px, 2vw, 31px);
+  border-radius: 18px;
+  background: linear-gradient(111deg, #102249, #193e88 75%, #2253ad);
+  color: white;
+}
+.adminHero h1 {
+  color: white;
+  font-size: clamp(26px, 2.3vw, 38px);
+  letter-spacing: -1px;
+  line-height: 1.26;
+  margin: 7px 0;
+}
+.adminScope {
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.65px;
+  color: #bfd9ff;
+  text-transform: uppercase;
+}
+.adminHero p {
+  font-size: 14px;
+  color: #dfebff;
+  line-height: 1.65;
+  margin: 0;
+}
+.adminHero p span {
+  padding: 0 4px;
+}
+.adminHero button.primary {
+  background: white;
+  color: #174899;
+  border-color: white;
+}
+.adminLookup {
+  margin: 18px 0 23px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0 14px;
+  color: #687c98;
+}
+.adminLookup:focus-within {
+  box-shadow: 0 0 0 2px #80aeff;
+}
+.adminLookup input:not([hidden]) {
+  min-width: 0;
+  flex: 1;
+  border: none;
+  box-shadow: none;
+  outline: none;
+  padding: 0;
+  color: #24324c;
+  min-height: 48px;
+}
+.adminTitle {
+  margin: 25px 0 13px;
+}
+.adminTitle > span,
+.adminNote {
+  color: var(--muted);
+  font-size: 13px;
+}
+.adminBoards,
+.adminGroups {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.adminBoards button,
+.adminGroups button,
+.adminResults button {
+  text-align: left;
+  white-space: normal;
+  justify-content: flex-start;
+  line-height: 1.3;
+}
+.adminBoards button {
+  border-radius: 12px;
+  padding: 13px 14px;
+  gap: 11px;
+}
+.adminBoards button span {
+  display: grid;
+  place-items: center;
+  width: 35px;
+  height: 35px;
+  border-radius: 10px;
+  background: #ecf2ff;
+  color: #245bea;
+  flex-shrink: 0;
+}
+.adminBoards button:nth-child(4n + 2) span {
+  background: #e0f8f1;
+  color: #078563;
+}
+.adminBoards button:nth-child(4n + 3) span {
+  background: #fff2df;
+  color: #b45c08;
+}
+.adminBoards button:nth-child(4n + 4) span {
+  background: #f2ebff;
+  color: #6e4add;
+}
+.adminHub button.card:hover,
+.adminGroups button:hover,
+.adminResults button:hover {
+  background: #edf4ff;
+  color: #164cc0;
+}
+.adminHub button:not(.primary) > svg:last-child {
+  color: #8c9cb2;
+  width: 15px;
+  margin-left: auto;
+}
+.adminGroups section {
+  padding: 14px 12px;
+}
+.adminGroups h3 {
+  font-size: 15px;
+  margin: 6px 8px 10px;
+  padding-bottom: 13px;
+  border-bottom: 1px solid var(--line);
+}
+.adminGroups button,
+.adminResults button {
+  width: 100%;
+  padding: 11px 8px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #465673;
+}
+.adminGroups small {
+  background: #f2f5fa;
+  padding: 2px 6px;
+  border-radius: 6px;
+  color: #536782;
+}
+.adminNote {
+  margin-top: 17px;
+}
+.adminResults {
+  margin-top: 10px;
+  padding: 10px;
+}
+.adminResults small {
+  color: #2355c6;
+  flex: 0 0 110px;
+}
+@media (min-width: 1560px) {
+  .adminBoards {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1250px) {
+  .adminBoards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .adminGroups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 740px) {
+  .adminBoards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .adminBoards button {
+    padding: 10px 9px;
+    font-size: 13px;
+    gap: 7px;
+  }
+  .adminBoards button span {
+    width: 29px;
+    height: 29px;
+  }
+  .adminBoards button > svg {
+    display: none;
+  }
+  .adminGroups {
+    grid-template-columns: 1fr;
+  }
+  .adminResults small {
+    flex-basis: 65px;
+  }
+  .adminScope {
+    font-size: 11px;
+  }
+  .adminHero p {
+    font-size: 13px;
+  }
+  .adminTitle {
+    gap: 5px;
+  }
+  .adminTitle span {
+    font-size: 12px;
+  }
+  .adminLookup {
+    margin: 12px 0;
+  }
+  .adminGroups button {
+    font-size: 14px;
+    min-height: 44px;
+  }
+}

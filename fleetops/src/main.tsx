@@ -1,3 +1,5 @@
+import { Overview } from './enterprise/Overview'
+import { administrator, roleName } from './enterprise/admin'
 import { directory } from './enterprise/directory'
 import { Checks } from './enterprise/Trace'
 import { examples } from './enterprise/samples'
@@ -12,6 +14,7 @@ import { useState, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   Bell,
+  ShieldCheck,
   Search,
   PanelLeft,
   LayoutDashboard,
@@ -68,6 +71,7 @@ const groups: { name: string; links: [string, string, typeof Truck][] }[] = [
   {
     name: 'Workspace',
     links: [
+      ['overview', 'Super Admin', ShieldCheck],
       ['dashboard', 'Dashboard', LayoutDashboard],
       ['boards', 'Analytics · 12', PanelLeft],
       ['vehicles', 'Vehicles', Truck],
@@ -123,12 +127,25 @@ function load() {
     return field ? empty() : demo()
   }
 }
-function App() {
+// This launch URL selects a FleetOps simulation profile only. It never changes VMS sessions.
+function launchPreview(raw: Db) {
+  const url = new URL(location.href)
+  const admin = administrator(actors(raw))
+  if (url.searchParams.get('preview') === 'super-admin' && admin) {
+    url.searchParams.delete('preview')
+    url.hash = 'overview'
+    history.replaceState(history.state, '', url)
+    sessionStorage.setItem('fleetops-actor', admin.id)
+    sessionStorage.removeItem('board-project')
+    sessionStorage.removeItem('board-month')
+  }
+}
+function App({ initial }: { initial: Db }) {
+  const [raw, setDb] = useState<Db>(initial)
   const [profile, switchProfile] = useState(
     () => sessionStorage.getItem('fleetops-actor') || 'Administrator',
   )
-  const [raw, setDb] = useState<Db>(load),
-    [route, setRoute] = useState(location.hash),
+  const [route, setRoute] = useState(location.hash),
     [modal, setModal] = useState<Popup | null>(null),
     [sidebar, toggle] = useState(false)
   const [error, setError] = useState(''),
@@ -144,12 +161,18 @@ function App() {
     sessionStorage.setItem('fleetops-actor', id)
     switchProfile(id)
     const a = actors(raw).find((x) => x.id === id)!
+    if (a.role === 'Administrator') {
+      sessionStorage.removeItem('board-project')
+      sessionStorage.removeItem('board-month')
+      go('overview')
+      return
+    }
     go(
       a.role === 'Driver'
         ? 'field'
         : a.role === 'Owner'
           ? 'portal'
-          : can(a, raw, 'boards') && a.role !== 'Administrator'
+          : can(a, raw, 'boards')
             ? 'boards'
             : 'dashboard',
     )
@@ -285,6 +308,7 @@ function App() {
           </div>
         </div>
       )
+    if (current === 'overview') return <Overview />
     if (current === 'boards') return <Boards arg={arg} />
     if (areas[current])
       return (
@@ -372,7 +396,7 @@ function App() {
               </span>
               <div>
                 {actor.name}
-                <small>{actor.role} · Preview</small>
+                <small>{roleName(actor)} · Preview</small>
               </div>
               <ChevronDown />
             </button>
@@ -660,4 +684,6 @@ function Preferences() {
     </>
   )
 }
-createRoot(document.getElementById('root')!).render(<App />)
+const initial = load()
+launchPreview(initial)
+createRoot(document.getElementById('root')!).render(<App initial={initial} />)
