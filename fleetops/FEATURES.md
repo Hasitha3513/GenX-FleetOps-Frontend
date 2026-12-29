@@ -23,7 +23,7 @@ The phone, identity, database, telemetry and delivery integrations remain discon
 | A015 | Working, waiting and idle time | `#field/timecard` | Shared service | One active time split per approved run. Replacements retain the earlier version and correction reason. |
 | A016 | Driver mode in three languages | `#field` | Frontend | Trilingual driver actions and primary scan labels. Admin forms remain English. |
 | A017 | Missing and open run checklist | `#review/exception` | Shared service | Local workflow and calculations. |
-| A018 | Supervisor assignment and cover | `#review/cover` | Shared service | Date-based coverage routing preview. No account delegation on a server. |
+| A018 | Supervisor assignment and cover | `#review/cover` | Shared service | Named acting supervisors receive dated project approvals in this browser. |
 | A019 | Approval deadlines and reminders | `#review/cover` | Shared service | Review counts and overdue indicators. Notification delivery simulated. |
 | A020 | Exception-first review | `#review/exception` | Frontend | Local workflow and calculations. |
 | A021 | Overnight and month-cutoff policy | `#review/period` | Shared service | Start day for runs, issue day for fuel. Review month boundaries before close. |
@@ -134,3 +134,7 @@ The phone, identity, database, telemetry and delivery integrations remain discon
 | A126 | Pilot and regression scenarios | `#access` | Shared service | Browser pilot with separate profiles and tabs. No physical device pair tested. |
 | A127 | Failed transaction monitoring | `#reports/delivery` | Shared service | Offline run queue and report delivery simulation. No server transmission. |
 | A128 | Sensor and connection health | `#signals/position` | Shared service | Age and no-signal indicators on sample readings. |
+
+## P1 operations
+
+See the [P1 guide](P1.md) for the six implementation phases, report IDs, routes, assumptions and integration limits.

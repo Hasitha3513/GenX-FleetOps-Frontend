@@ -132,3 +132,32 @@ test('G28 G29 multi-line PO, partial receipts, reapproval and immutable supplier
   assert.equal(second.cancelled, '10')
   assert.equal(first.qty, '4')
 })
+import { scoped } from '../src/enterprise/access.ts'
+test('G25 the receiving site can select transferred lots without disclosing the original store', () => {
+  const { d, add, b, next } = fixture()
+  const batch = add('batch', {
+    part: 'a0',
+    store: 's0',
+    ref: 'X',
+    bin: 'A',
+    serial: 'L',
+    expiry: shift(day(), 2),
+    unit: 'Unit',
+    packs: '4',
+    packSize: '1',
+    price: '15',
+  })
+  const send = add('shipment', {
+    part: 'a0',
+    store: 's0',
+    target: 's1',
+    ref: 'T',
+    qty: '3',
+    lot: batch.id,
+  })
+  next(send, b, 'Counted', { received: '2' })
+  const view = scoped(d, { ...b, project: 'p2' })
+  const received = records(view, 'batch').find((x) => x.id === batch.id)
+  assert.ok(received && !received.store)
+  assert.equal(lotQuantity(view, 'a0', 's1', received.id), 2)
+})

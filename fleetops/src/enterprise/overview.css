@@ -222,3 +222,70 @@
     min-height: 44px;
   }
 }
+
+.releasePanel {
+  margin-top: 14px;
+  padding: 16px 20px;
+}
+.releasePanel summary {
+  cursor: pointer;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.releasePanel summary span {
+  color: var(--muted);
+  margin-left: 12px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  display: inline-block;
+}
+.phaseFilters {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 16px 0;
+}
+.phaseFilters button {
+  background: #edf2fb;
+  color: #334b74;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  padding: 9px 12px;
+}
+.phaseFilters button[aria-pressed='true'] {
+  color: #fff;
+  background: #2054c6;
+}
+.phaseCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 10px;
+}
+.phaseCards button {
+  height: auto;
+  display: block;
+  text-align: left;
+  white-space: normal;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px;
+  background: #fff;
+}
+.phaseCards button:hover {
+  background: #f6f9ff;
+  border-color: #6686de;
+}
+.phaseCards b,
+.phaseCards span {
+  display: block;
+  line-height: 1.45;
+  font-size: 0.9rem;
+}
+.phaseCards b {
+  color: #1a449c;
+}
+.phaseCards span {
+  font-weight: 400;
+  color: #425273;
+  margin-top: 6px;
+}

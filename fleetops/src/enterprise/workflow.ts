@@ -189,7 +189,7 @@ export function post(d: Db, f: Feature, values: Record<string, string>, a: Actor
         data.project ||
         entry(d, data.source)?.project ||
         get(d.runs, data.run)?.project ||
-        prev?.project ||
+        (prev?.kind !== 'supplier' && prev?.project) ||
         v?.project ||
         get(d.jobs, data.job)?.project ||
         get(d.stores, data.store)?.project ||

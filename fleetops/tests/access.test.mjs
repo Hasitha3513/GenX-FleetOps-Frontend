@@ -50,7 +50,7 @@ test('Super Admin reuses the unrestricted identity and can see every board, modu
     boardsFor(admin),
     dashboardRoutes.map((x) => x.name),
   )
-  assert.ok(features.length >= 80)
+  assert.equal(features.length, 108)
   const modules = categories.flatMap((c) => c.items)
   assert.ok(modules.every((m) => can(admin, db, m.key) && m.title))
   assert.deepEqual(new Set(modules.flatMap((m) => m.flows)), new Set(features))
@@ -60,4 +60,19 @@ test('Super Admin reuses the unrestricted identity and can see every board, modu
   }
   assert.equal(administrator(list.filter((x) => x.role !== 'Administrator')), undefined)
   assert.ok(list.filter((x) => x.role !== 'Administrator').every((x) => !can(x, db, 'overview')))
+})
+import { changes } from '../src/enterprise/p1.ts'
+test('The detailed P1 index has 31 unique IDs with reachable routes across six phases', () => {
+  assert.equal(new Set(changes.map((c) => c.group)).size, 31)
+  assert.equal(new Set(changes.map((c) => c.phase)).size, 6)
+  for (const c of changes) {
+    assert.equal(searchAdmin(c.group)[0].path, c.path)
+    const [area, key] = c.path.split('/')
+    if (key)
+      assert.ok(
+        features.some((f) => f.area === area && f.key === key),
+        c.group,
+      )
+    else assert.ok(categories.flatMap((c) => c.items).some((m) => m.key === area))
+  }
 })

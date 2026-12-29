@@ -205,6 +205,24 @@ export function scoped(d: Db, a: Actor): Db {
         ? { ...m, vehicle: '', job: '', project: a.project }
         : m
     })
+  const incoming = new Set(stockLedger.map((m) => m.lot).filter(Boolean))
+  const lotLabels = o.entries
+    .filter((x) => x.kind === 'batch' && incoming.has(x.id) && !localStore(x.store))
+    .map(
+      (x) =>
+        ({
+          id: x.id,
+          kind: x.kind,
+          by: '',
+          date: x.date,
+          state: x.state,
+          project: a.project,
+          part: x.part,
+          ref: x.ref,
+          expiry: x.expiry,
+          bin: x.bin,
+        }) as Entry,
+    )
   return {
     ...d,
     stores,
@@ -229,17 +247,21 @@ export function scoped(d: Db, a: Actor): Db {
           ? []
           : o.accounts.filter((x) => !a.project || !x.project || x.project === a.project),
       log: [],
-      entries: o.entries.filter(privacy).filter((x) => {
-        if (x.kind === 'privacy') return !drives && !owns
-        if (x.kind === 'cover' && x.deputy === a.id) return true
-        if (x.store && (!localStore(x.store) || (x.kind === 'shipment' && !localStore(x.target))))
-          return false
-        return visible({
-          project: x.project || (x.store && stores.find((s) => s.id === x.store)?.project),
-          owner: x.owner,
-          driver: x.driver,
+      entries: o.entries
+        .filter(privacy)
+        .filter((x) => {
+          if (x.kind === 'supplier') return !drives && !owns
+          if (x.kind === 'privacy') return !drives && !owns
+          if (x.kind === 'cover' && x.deputy === a.id) return true
+          if (x.store && (!localStore(x.store) || (x.kind === 'shipment' && !localStore(x.target))))
+            return false
+          return visible({
+            project: x.project || (x.store && stores.find((s) => s.id === x.store)?.project),
+            owner: x.owner,
+            driver: x.driver,
+          })
         })
-      }),
+        .concat(lotLabels),
     },
   }
 }
