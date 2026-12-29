@@ -1,3 +1,5 @@
+import { examples } from './enterprise/samples'
+import { Boards } from './enterprise/Boards'
 import { Backup } from './enterprise/Backup'
 import { checkFree } from './enterprise/supply'
 import { Desk } from './enterprise/Desk'
@@ -65,6 +67,7 @@ const groups: { name: string; links: [string, string, typeof Truck][] }[] = [
     name: 'Workspace',
     links: [
       ['dashboard', 'Dashboard', LayoutDashboard],
+      ['boards', 'Analytics · 12', PanelLeft],
       ['vehicles', 'Vehicles', Truck],
       ['projects', 'Projects', FolderClosed],
       ['drivers', 'Drivers', UsersRound],
@@ -107,7 +110,7 @@ function load() {
   try {
     version = localStorage.getItem(dbKey)
     if (version) return JSON.parse(version) as Db
-    const db = field ? empty() : demo()
+    const db = field ? empty() : examples(demo())
     if (field) setup(db).mode = 'Field preview'
     const s = JSON.stringify(db)
     localStorage.setItem(dbKey, s)
@@ -236,7 +239,7 @@ function App() {
         actor.role === 'Administrator' && setup(raw).mode === 'Sandbox',
         'Only sandbox administrators can reset data',
       )
-      write(useDemo ? demo() : empty())
+      write(useDemo ? examples(demo()) : empty())
       go('dashboard')
       notify('Workspace updated')
     } catch (e) {
@@ -268,6 +271,7 @@ function App() {
           </div>
         </div>
       )
+    if (current === 'boards') return <Boards arg={arg} />
     if (areas[current])
       return (
         <>

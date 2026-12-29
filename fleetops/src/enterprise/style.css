@@ -168,3 +168,179 @@ summary {
     background: white;
   }
 }
+.boardTop,
+.boardTabs,
+.boardKpis span,
+.boardCharts .legendBoard,
+.legendBoard span,
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.boardTop {
+  justify-content: space-between;
+  margin: 0 0 20px;
+}
+.eyebrow {
+  text-transform: uppercase;
+  letter-spacing: 1.3px;
+  font-size: 11px;
+  font-weight: 760;
+  color: var(--blue);
+  margin-bottom: 7px;
+}
+.boardTabs {
+  gap: 5px;
+  margin-bottom: 20px;
+}
+.boardTabs button {
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #536178;
+}
+.boardTabs button[aria-pressed='true'] {
+  color: white;
+  background: #1d55d4;
+  box-shadow: 0 3px 9px #215ff22f;
+}
+.boardTabs button:hover:not([aria-pressed='true']) {
+  background: #e6edfa;
+}
+.boardKpis,
+.boardCharts,
+.boardTasks {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 18px;
+}
+.boardKpis .card {
+  padding: 20px;
+  color: #52627c;
+  font-size: 14px;
+}
+.boardKpis strong {
+  display: block;
+  font-size: clamp(19px, 1.75vw, 28px);
+  color: #14253e;
+  margin-top: 10px;
+  letter-spacing: -0.8px;
+  overflow-wrap: anywhere;
+}
+.boardKpis i,
+.legendBoard i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.boardCharts {
+  grid-template-columns: minmax(0, 2.3fr) minmax(255px, 1fr);
+}
+.boardCharts .legendBoard {
+  padding: 0 23px;
+  color: var(--muted);
+  gap: 16px;
+  font-size: 13px;
+}
+.board .cardhead {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.boardTasks {
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+}
+.boardTasks button {
+  justify-content: space-between;
+  padding: 16px;
+  text-align: left;
+  white-space: normal;
+}
+.breakdown {
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 19px;
+}
+.barItem > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  font-size: 14px;
+}
+.barItem > div + div {
+  display: block;
+  height: 8px;
+  background: #eef3fa;
+  border-radius: 12px;
+  margin-top: 8px;
+}
+.barItem i {
+  display: block;
+  height: 8px;
+  border-radius: 12px;
+}
+.breakdown button {
+  margin-top: auto;
+  align-self: start;
+}
+.trace {
+  padding: 0 18px 20px;
+  color: #475a76;
+  font-size: 13px;
+}
+.trace svg[role='img'] {
+  background: #eef6fa;
+  border-radius: 12px;
+  max-height: 305px;
+  width: 100%;
+}
+.trace .actions {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+.trace input[type='range'] {
+  min-width: 70px;
+  max-width: 150px;
+}
+@media (max-width: 1180px) {
+  .boardKpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .boardCharts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 660px) {
+  .boardTop .actions {
+    display: grid;
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .boardTop .actions > .select {
+    max-width: 100%;
+  }
+  .boardKpis {
+    gap: 8px;
+  }
+  .boardKpis .card {
+    padding: 13px;
+    font-size: 12px;
+  }
+  .boardTabs {
+    flex-wrap: nowrap;
+    overflow: auto;
+    padding-bottom: 7px;
+  }
+  .boardTabs button {
+    padding: 9px 11px;
+  }
+  .boardKpis strong {
+    font-size: 17px;
+  }
+  .board .cardhead {
+    padding: 15px;
+  }
+}
