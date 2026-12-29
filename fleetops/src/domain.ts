@@ -14,6 +14,8 @@ export type Vehicle = {
   hire: number
 }
 export type Run = {
+  contract?: string
+  included?: boolean
   maker?: string
   startPhoto?: string
   endPhoto?: string
@@ -36,6 +38,9 @@ export type Run = {
   reason?: string
 }
 export type Fuel = {
+  voucher?: string
+  void?: boolean
+  included?: boolean
   id: string
   day: string
   project: string
@@ -168,7 +173,11 @@ export function startRun(
     reading >= v.meter && Number.isFinite(reading),
     'Start reading cannot be below the last reading.',
   )
-  const { project, owner, charge, hire, unit } = v
+  const { project, owner, charge, unit } = v
+  const agreement = db.office?.entries.find(
+    (x) => x.kind === 'contract' && x.vehicle === id && x.start <= day(now) && x.end >= day(now),
+  )
+  const hire = agreement ? +agreement.rate : v.hire
   db.runs.unshift({
     id: uid(),
     vehicle: id,
@@ -182,6 +191,8 @@ export function startRun(
     hire,
     note,
     state: 'Running',
+    contract: agreement?.id,
+    included: agreement?.fuelPolicy === 'Included',
   })
   v.meter = reading
 }
@@ -357,11 +368,11 @@ export function stats(db: Db, s: Scope = {}) {
     else hr += n
   }
   for (const f of db.fuel) {
-    if (f.source === 'Refill' || !within(f, f.day)) continue
+    if (f.void || f.source === 'Refill' || !within(f, f.day)) continue
     litres += f.qty
     if (f.source === 'Owner') continue
     fuel += value(f)
-    if (f.owner) deduction += value(f)
+    if (f.owner && !f.included) deduction += value(f)
   }
   for (const j of db.jobs) if (j.done && within(j, j.done)) service += j.cost
   for (const m of db.moves) if (m.action === 'Issue' && within(m, m.day)) parts += round(m.qty * m.price)

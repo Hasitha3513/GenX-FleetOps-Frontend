@@ -83,6 +83,10 @@ const groups: { name: string; links: [string, string, typeof Truck][] }[] = [
   {
     name: 'Resources',
     links: [
+      ['energy', 'Fuel control', Fuel],
+      ['portal', 'Owner portal', UsersRound],
+      ['contracts', 'Hire accounts', Contact],
+      ['dispatch', 'Dispatch', Truck],
       ['inventory', 'Inventory', Boxes],
       ['stores', 'Stores', Warehouse],
     ],
