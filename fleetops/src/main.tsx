@@ -1,3 +1,5 @@
+import { directory } from './enterprise/directory'
+import { Checks } from './enterprise/Trace'
 import { examples } from './enterprise/samples'
 import { Boards } from './enterprise/Boards'
 import { Backup } from './enterprise/Backup'
@@ -394,7 +396,7 @@ function App() {
             {allowed('search') && (
               <button className="find" aria-label="Search workspace" onClick={() => open('search')}>
                 <Search />
-                <span>Search vehicles, projects, drivers...</span>
+                <span>Search fleet and workflows...</span>
                 <kbd>Ctrl K</kbd>
               </button>
             )}
@@ -562,6 +564,10 @@ function Finder() {
     [q, set] = useState('')
   const rows = [
     ...db.vehicles.map((v) => ['vehicles', v.id, v.plate + ' • ' + v.model]),
+    ...directory.map(([id, label, route]) => {
+      const [page, arg = ''] = route.split('/')
+      return [page, arg, id + ' · ' + label]
+    }),
     ...db.drivers.map((d) => ['drivers', d.id, d.name]),
     ...db.projects.map((p) => ['projects', p.id, p.name]),
     ...db.owners.map((o) => ['owners', o.id, o.name]),
@@ -574,13 +580,13 @@ function Finder() {
         aria-label="Search"
         autoFocus
         type="search"
-        placeholder="Vehicle, project, driver, owner or store"
+        placeholder="Workflow, A001–A128, vehicle or person"
         value={q}
         onChange={(e) => set(e.target.value)}
       />
       <div className="results">
         {matches.slice(0, 12).map(([page, id, name]) => (
-          <button key={id} onClick={() => go(page, id)}>
+          <button key={page + id + name} onClick={() => go(page, id)}>
             {name}
             <small>{page}</small>
           </button>
@@ -603,6 +609,7 @@ function Preferences() {
     <>
       <Heading title="Settings" />
       <Backup />
+      <Checks />
       <div className="card">
         <CardHead title="Workspace" />
         <div className="details">

@@ -1,3 +1,4 @@
+import { Trace } from './Trace'
 import { useEffect, useMemo, useState } from 'react'
 import {
   ResponsiveContainer,
@@ -356,9 +357,11 @@ export function Boards({ arg }: { arg: string }) {
               </div>
             </div>
           ))}
-          <button className="link" onClick={() => url(board.link)}>
-            Open source records <ArrowUpRight />
-          </button>
+          {can(actor, db, board.link.split('/')[0]) && (
+            <button className="link" onClick={() => url(board.link)}>
+              Open source records <ArrowUpRight />
+            </button>
+          )}
         </section>
       </div>
       <section className="card">
@@ -378,6 +381,9 @@ export function Boards({ arg }: { arg: string }) {
           )}
         />
       </section>
+      {!['Inventory', 'Live tracking'].includes(name) && (
+        <Trace project={project} month={month} vehicle={name === 'Vehicle' ? id : ''} />
+      )}
       <div className="cardhead">
         <h2>Action queue</h2>
         <span className="muted">{actor.role} · Today</span>
