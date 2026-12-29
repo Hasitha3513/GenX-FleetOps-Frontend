@@ -180,9 +180,16 @@ export function advance(d: Db, f: Feature, id: string, a: Actor, reason: string)
   if (['Approved', 'Released', 'Certified', 'Verified', 'Received', 'Reopened'].includes(next))
     ensure(e.by !== a.id, 'A different authorized user must confirm this step')
   ensure(reason.trim(), 'Enter a reason or evidence')
+  const prior = { ...e }
   e.state = next
   e.decision = reason.trim()
   e.reviewer = a.id
   e.changed = day()
-  f.next?.(d, e, a)
+  try {
+    f.next?.(d, e, a)
+  } catch (error) {
+    for (const k of Object.keys(e)) if (!(k in prior)) delete e[k]
+    Object.assign(e, prior)
+    throw error
+  }
 }

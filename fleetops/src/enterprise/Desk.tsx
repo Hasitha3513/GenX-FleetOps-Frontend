@@ -1,3 +1,4 @@
+import { liveCard } from './workshop'
 import { roleName } from './admin'
 import { useState } from 'react'
 import { Plus, Printer, ArrowRight, ChevronRight } from 'lucide-react'
@@ -57,6 +58,9 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
   const options = new Map(fields.map((x) => [x.key, new Map(choices(db, x.kind) || [])]))
   const display = (x: Entry, key: string) => options.get(key)?.get(x[key]) || x[key] || '—'
   const selected = rows.find((x) => x.id === detail)
+  const priced =
+    selected?.kind === 'card' && selected.state !== 'Completed' ? liveCard(db, selected) : null
+  const changed = priced && (priced.parts !== selected?.parts || priced.external !== selected?.external)
   const list = rows.filter((x) =>
     [x.date, x.state, x.id, ...fields.map((t) => display(x, t.key))]
       .join(' ')
@@ -105,7 +109,8 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
                   >
                   if (
                     save((d) => {
-                      post(d, f, data, actor)
+                      const row = post(d, f, data, actor)
+                      if (row.state === 'Held') set(row.id)
                     }, f.title + ' saved')
                   ) {
                     add(false)
@@ -165,6 +170,18 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
             )}
             {selected && (
               <>
+                {changed && priced && (
+                  <p className="info" role="status">
+                    Costs changed from Rs. {num(+selected.cost)} to Rs. {num(+priced.cost)}. Refresh the
+                    quote before a new approval.
+                  </p>
+                )}
+                {selected.state === 'Held' && (
+                  <p className="info">
+                    Held for capacity review. No fuel or deduction has posted. Approve with evidence or
+                    cancel in Correct fuel.
+                  </p>
+                )}
                 <dl className="previewData">
                   {Object.keys(selected)
                     .filter((k) => !['kind', 'id'].includes(k) && selected[k])
@@ -187,13 +204,18 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
                     onSubmit={(e) => {
                       e.preventDefault()
                       const reason = new FormData(e.currentTarget).get('reason') as string
-                      if (save((d) => advance(d, f, selected.id, actor, reason), f.title + ' · ' + next))
+                      if (
+                        save(
+                          (d) => advance(d, f, selected.id, actor, reason),
+                          f.title + (changed ? ' · Quote refreshed. Approval required.' : ' · ' + next),
+                        )
+                      )
                         set('')
                     }}
                   >
                     <Input name="reason" label="Reason or evidence" />
                     <button className="primary">
-                      {next}
+                      {changed ? 'Refresh quote' : next}
                       <ChevronRight />
                     </button>
                   </form>

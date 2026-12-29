@@ -85,15 +85,52 @@ function tank(d: Db, id: string) {
   ensure(t?.kind === 'tank', 'Invalid tank')
   return t
 }
+export function requireReceipt(image?: string) {
+  ensure(
+    image && /^data:image\/jpeg;base64,\/9j\/[a-z0-9+/]+=*$/i.test(image),
+    'Attach the station receipt photo before posting',
+  )
+}
+function issueVoucher(d: Db, e: Entry) {
+  const r = get(d.runs, e.run),
+    v = get(d.vehicles, e.vehicle)
+  ensure(
+    !e.issue && r && v.project === e.project && v.owner === e.owner,
+    'Check vehicle assignment and prior issue',
+  )
+  ensure(!isClosed(d, e.date.slice(0, 7), e.project), 'Fuel period closed')
+  const t = e.payer === 'Site' ? tank(d, e.tank) : null
+  if (t) {
+    ensure(
+      t.grade === e.grade && t.project === e.project && +t.level >= +e.litres,
+      'Wrong grade, site or quantity',
+    )
+    e.price = t.price
+  } else requireReceipt(e.receipt)
+  fuelEntry(
+    d,
+    e.project,
+    e.vehicle,
+    e.payer === 'Owner' ? 'Owner' : 'Station',
+    +e.litres,
+    +e.price,
+    e.date,
+  )
+  if (t) t.level = n(+t.level - +e.litres)
+  d.fuel[0].voucher = e.id
+  d.fuel[0].included = r.included
+  e.issue = d.fuel[0].id
+}
 export function usage(d: Db, v: Vehicle) {
   const fills = records(d, 'voucher')
-    .filter((x) => x.state !== 'Reversed' && x.vehicle === v.id && x.full === 'Yes')
+    .filter((x) => !!x.issue && x.state !== 'Reversed' && x.vehicle === v.id && x.full === 'Yes')
     .sort((a, b) => +b.meter - +a.meter)
   const span = fills.length > 1 ? +fills[0].meter - +fills[1].meter : 0
   const l = span
     ? total(
         records(d, 'voucher').filter(
           (x) =>
+            !!x.issue &&
             x.state !== 'Reversed' &&
             x.vehicle === v.id &&
             +x.meter > +fills[1].meter &&
@@ -450,7 +487,7 @@ export const sitesFeatures = [
     'energy',
     'voucher',
     'Fuel vouchers',
-    'Link an issue to one run. For an extra tank choose Site and its matching grade. Station or Owner requires a receipt.',
+    'Link an issue to one run. For an extra tank choose Site and its matching grade. Station and Owner require a receipt. Over-capacity vouchers stay on hold until another reviewer approves or cancels them.',
     'run:run ref payer:Station|Owner|Site station tank?:@tank grade:Diesel|Petrol|Kerosene litres:positive price:positive meter:num full:Yes|No capacity:positive receipt?:photo',
     (d, e) => {
       unique(records(d, e.kind), e)
@@ -459,7 +496,9 @@ export const sitesFeatures = [
       e.project = r.project
       e.owner = r.owner
       e.contract = r.contract || ''
-      const last = records(d, e.kind).find((x) => x.id !== e.id && x.vehicle === e.vehicle)
+      const last = records(d, e.kind).find(
+        (x) => x.id !== e.id && x.vehicle === e.vehicle && x.issue && x.state !== 'Reversed',
+      )
       e.flag =
         +e.litres > +e.capacity
           ? 'Above capacity'
@@ -470,20 +509,19 @@ export const sitesFeatures = [
               : 'Normal'
       if (e.payer === 'Site') {
         const t = tank(d, e.tank)
-        ensure(
-          t.grade === e.grade && t.project === e.project && +t.level >= +e.litres,
-          'Wrong grade, site or quantity',
-        )
-        t.level = n(+t.level - +e.litres)
-        e.price = t.price
-      } else ensure(!e.tank, 'Choose Site for a tank issue')
-      fuelEntry(d, e.project, e.vehicle, e.payer === 'Owner' ? 'Owner' : 'Station', +e.litres, +e.price)
-      d.fuel[0].voucher = e.id
-      d.fuel[0].included = r.included
-      e.issue = d.fuel[0].id
+        ensure(t.grade === e.grade && t.project === e.project, 'Wrong grade or project')
+      } else {
+        ensure(!e.tank, 'Choose Site for a tank issue')
+        requireReceipt(e.receipt)
+        ensure(e.payer !== 'Owner' || e.owner, 'Owner-paid fuel requires a hired vehicle')
+      }
+      ensure(!isClosed(d, e.date.slice(0, 7), e.project), 'Fuel period closed')
+      if (e.flag === 'Above capacity') return
+      e.state = 'Posted'
+      issueVoucher(d, e)
     },
-    '',
-    undefined,
+    'Held>Approved',
+    issueVoucher,
     (d) => [
       sheet(
         'Efficiency',
@@ -494,7 +532,7 @@ export const sitesFeatures = [
         'Check before settlement',
         'Voucher|Date|Flag',
         records(d, 'voucher')
-          .filter((x) => x.flag !== 'Normal')
+          .filter((x) => x.flag !== 'Normal' && !['Reversed', 'Approved'].includes(x.state))
           .map((x) => [x.ref, x.date, x.flag]),
       ),
     ],
@@ -506,8 +544,13 @@ export const sitesFeatures = [
     'Reverse one voucher, restore its tank balance and remove its cost and deduction. Post the corrected amount separately.',
     'voucher:@voucher reason',
     (d, e) => {
-      const v = entry(d, e.voucher)!,
-        f = get(d.fuel, v.issue)
+      const v = entry(d, e.voucher)!
+      if (v.state === 'Held') {
+        v.state = 'Reversed'
+        return
+      }
+      const f = get(d.fuel, v.issue)
+      ensure(f, 'No posted voucher to reverse')
       ensure(!f.void && !isClosed(d, f.day.slice(0, 7), f.project), 'Closed period or already reversed')
       if (v.payer === 'Site') {
         const t = tank(d, v.tank)

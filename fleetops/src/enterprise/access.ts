@@ -173,7 +173,9 @@ export function track(old: Db, next: Db, a: Actor, action: string) {
   const office = setup(next)
   const add = (resource: string, b: unknown, c: unknown) => {
     const clean = (v: unknown) =>
-      JSON.stringify(v ?? null, (k, x) => (k === 'photo' || k === 'evidence' ? '[attachment]' : x))
+      JSON.stringify(v ?? null, (k, x) =>
+        ['photo', 'receipt', 'startPhoto', 'endPhoto', 'evidence'].includes(k) ? '[attachment]' : x,
+      )
     office.log.unshift({
       at: new Date().toISOString(),
       by: a.id,

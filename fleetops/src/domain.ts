@@ -39,6 +39,8 @@ export type Run = {
   reason?: string
 }
 export type Fuel = {
+  receipt?: string
+  capacity?: number
   voucher?: string
   void?: boolean
   included?: boolean

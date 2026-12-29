@@ -307,15 +307,21 @@ export const supplyFeatures = [
     'supply',
     'match',
     'Three-way matching',
-    'Compare the purchase order and net receipts with one invoice. Delivery charges are included.',
+    'Match only uninvoiced receipts. Include delivery on the first matched invoice only.',
     'order:@order ref amount:positive qty:positive',
     (d, e) => {
       unique(records(d, e.kind), e)
       const o = orderLine(d, e),
         list = received(d, e.order)
       const returns = records(d, 'vendorReturn').filter((x) => x.order === o.id)
-      e.quantityGap = String(round(+e.qty - total(list, 'accepted') + total(returns, 'qty')))
-      e.priceGap = String(round(+e.amount - (+e.qty * +o.price + +entry(d, o.quote)!.delivery)))
+      const invoiced = records(d, 'match').filter(
+        (x) => x.order === o.id && x.state === 'Matched' && x.id !== e.id,
+      )
+      const balance = round(total(list, 'accepted') - total(returns, 'qty') - total(invoiced, 'qty'))
+      e.remainingBefore = String(balance)
+      e.quantityGap = String(Math.max(0, round(+e.qty - balance)))
+      const delivery = invoiced.length ? 0 : +entry(d, o.quote)!.delivery
+      e.priceGap = String(round(+e.amount - (+e.qty * +o.price + delivery)))
       e.state = +e.quantityGap || +e.priceGap ? 'Investigate' : 'Matched'
     },
   ),

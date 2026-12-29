@@ -40,7 +40,7 @@ export function alerts(d: Db) {
       .filter((x) => x.flags)
       .map((x) => [get(d.vehicles, x.vehicle)?.plate || '', x.timestamp, x.flags]),
     ...records(d, 'voucher')
-      .filter((x) => x.flag !== 'Normal' && x.state !== 'Reversed')
+      .filter((x) => x.flag !== 'Normal' && !['Reversed', 'Approved'].includes(x.state))
       .map((x) => [x.ref, x.date, x.flag]),
     ...records(d, 'document')
       .filter((x) => x.state !== 'Renewed' && x.expires <= shift(day(), +x.reminder))

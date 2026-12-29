@@ -1,3 +1,5 @@
+import { Photo } from './enterprise/attachment'
+import { requireReceipt } from './enterprise/sites'
 import { useState } from 'react'
 import {
   Plus,
@@ -158,7 +160,15 @@ export function FuelPage() {
           row={(row, i) => (
             <tr key={i}>
               {row.map((v, k) => (
-                <td key={k}>{v}</td>
+                <td key={k}>
+                  {v}
+                  {k === 3 && list[i].receipt && (
+                    <details>
+                      <summary>Receipt</summary>
+                      <img width="150" alt="Station receipt" src={list[i].receipt} />
+                    </details>
+                  )}
+                </td>
               ))}
             </tr>
           )}
@@ -180,8 +190,21 @@ export function FuelForm({ refill, id }: { refill: boolean; id?: string }) {
     <Form
       title={refill ? 'Refill tank' : 'Record fuel'}
       button={refill ? 'Refill tank' : 'Record fuel'}
-      submit={() =>
-        save((d) => fuelEntry(d, project, vehicle, source, +qty, +rate), 'Fuel ledger updated')
+      submit={(s) =>
+        save((d) => {
+          if (!refill) {
+            if (source !== 'Tank') requireReceipt(s.receipt)
+            if (+qty > +s.capacity)
+              throw Error(
+                'Above capacity. Correct the litres or submit a run voucher in Fuel control for review.',
+              )
+          }
+          fuelEntry(d, project, vehicle, source, +qty, +rate)
+          if (!refill) {
+            d.fuel[0].capacity = +s.capacity
+            d.fuel[0].receipt = s.receipt
+          }
+        }, 'Fuel ledger updated')
       }
     >
       <Field label="Project" full>
@@ -227,6 +250,10 @@ export function FuelForm({ refill, id }: { refill: boolean; id?: string }) {
           </Field>
         </>
       )}
+      {!refill && <Input name="capacity" type="number" min=".01" label="Vehicle capacity (L)" />}
+      {!refill && source !== 'Tank' && (
+        <Photo name="receipt" required label="Station receipt (required)" />
+      )}
       <Input
         label="Litres"
         type="number"
@@ -248,7 +275,12 @@ export function FuelForm({ refill, id }: { refill: boolean; id?: string }) {
           <br />
           {refill
             ? 'Free space • ' + num(round(p.cap - p.level)) + ' L'
-            : v?.owner && source !== 'Owner'
+            : v?.owner &&
+                source !== 'Owner' &&
+                db.office?.entries.find(
+                  (x) =>
+                    x.kind === 'contract' && x.vehicle === v.id && x.start <= day() && x.end >= day(),
+                )?.fuelPolicy !== 'Included'
               ? 'This amount will be deducted from the owner’s hire statement.'
               : 'No hire deduction.'}
         </div>

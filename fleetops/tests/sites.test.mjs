@@ -42,6 +42,7 @@ test('Voucher reduces hire only once and reversal restores prior results', () =>
       run: r.id,
       ref: 'R',
       payer: 'Station',
+      receipt: 'data:image/jpeg;base64,/9j/2Q==',
       station: 'P',
       grade: 'Diesel',
       litres: '30',

@@ -48,6 +48,30 @@ export function reliability(d: Db, v: Vehicle) {
 function checkTimes(_: Db, e: Entry) {
   ensure(e.end > e.start, 'Check the time interval')
 }
+function priceCard(d: Db, e: Entry) {
+  e.parts = String(
+    round(
+      d.moves
+        .filter((x) => x.job === e.job && x.action === 'Issue')
+        .reduce((n, x) => n + x.qty * x.price, 0),
+    ),
+  )
+  e.external = String(
+    total(
+      records(d, 'garage').filter((x) => x.job === e.job),
+      'invoice',
+    ),
+  )
+  e.service = String(round(+e.labourHours * +e.hourlyRate + +e.external + +e.other))
+  e.cost = String(round(+e.service + +e.parts))
+  e.variance = String(round(+e.cost - +e.estimate))
+  e.overrun = +e.variance > 0 ? 'Extra approval required' : 'Within estimate'
+}
+export function liveCard(d: Db, e: Entry) {
+  const fresh = { ...e }
+  priceCard(d, fresh)
+  return fresh
+}
 export const workshopFeatures = [
   feature(
     'safety',
@@ -243,6 +267,7 @@ export const workshopFeatures = [
     'job:job supplier estimate:num due:date invoice:num ref',
     (d, e) => {
       unique(records(d, e.kind), e)
+      ensure(!get(d.jobs, e.job).done, 'Job closed')
       e.vehicle = get(d.jobs, e.job).vehicle
     },
     'With garage>Received',
@@ -259,26 +284,21 @@ export const workshopFeatures = [
       ensure(!records(d, e.kind).some((x) => x.id !== e.id && e.job === x.job), 'Card exists')
       e.vehicle = j.vehicle
       e.project = j.project
-      e.parts = String(
-        round(
-          d.moves
-            .filter((x) => x.job === j.id && x.action === 'Issue')
-            .reduce((n, x) => n + x.qty * x.price, 0),
-        ),
-      )
-      e.external = String(
-        total(
-          records(d, 'garage').filter((x) => x.job === j.id),
-          'invoice',
-        ),
-      )
-      e.service = String(round(+e.labourHours * +e.hourlyRate + +e.external + +e.other))
-      e.cost = String(round(+e.service + +e.parts))
-      e.variance = String(round(+e.cost - +e.estimate))
-      e.overrun = +e.variance > 0 ? 'Extra approval required' : 'Within estimate'
+      priceCard(d, e)
     },
     'Quoted>Approved>Completed',
     (d, e) => {
+      const updated = liveCard(d, e)
+      if (e.parts !== updated.parts || e.external !== updated.external) {
+        e.lastTotal = e.cost
+        Object.assign(e, updated)
+        e.state = 'Quoted'
+        e.revision = 'Costs changed. Review the new figures and obtain fresh approval.'
+        delete (e as Record<string, string>).reviewer
+        delete (e as Record<string, string>).decision
+        return
+      }
+      e.revision = ''
       if (e.state === 'Completed') finishJob(d, e.job, +e.service)
     },
     (d) => [
