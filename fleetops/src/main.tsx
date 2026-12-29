@@ -1,3 +1,4 @@
+import { checkFree } from './enterprise/supply'
 import { Desk } from './enterprise/Desk'
 import { areas } from './enterprise/registry'
 import { Driver } from './enterprise/Driver'
@@ -83,6 +84,7 @@ const groups: { name: string; links: [string, string, typeof Truck][] }[] = [
   {
     name: 'Resources',
     links: [
+      ['supply', 'Purchasing & stock', Boxes],
       ['energy', 'Fuel control', Fuel],
       ['portal', 'Owner portal', UsersRound],
       ['contracts', 'Hire accounts', Contact],
@@ -208,6 +210,7 @@ function App() {
       const d = structuredClone(raw)
       ensure(allowed(current) || (modal?.name === 'run' && allowed('scan')), 'Permission denied')
       fn(d)
+      checkFree(d)
       control(raw, d, actor, !navigator.onLine)
       if (navigator.onLine) flush(d)
       track(raw, d, actor, message)

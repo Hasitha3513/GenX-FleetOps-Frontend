@@ -63,11 +63,12 @@ export type Job = {
 export type Store = { id: string; name: string; site: string; keeper: string }
 export type Part = { id: string; sku: string; name: string; price: number; min: number }
 export type Movement = {
+  job?: string
   id: string
   day: string
   part: string
   store: string
-  action: 'Receive' | 'Issue' | 'Transfer'
+  action: 'Receive' | 'Issue' | 'Transfer' | 'Adjustment'
   target: string
   vehicle: string
   project: string
@@ -126,7 +127,14 @@ export const stock = (db: Db, p: string, s: string) =>
     (n, m) =>
       m.part !== p
         ? n
-        : n + (m.store === s ? (m.action === 'Receive' ? m.qty : -m.qty) : m.target === s ? m.qty : 0),
+        : n +
+          (m.store === s
+            ? m.action === 'Receive' || m.action === 'Adjustment'
+              ? m.qty
+              : -m.qty
+            : m.target === s
+              ? m.qty
+              : 0),
     0,
   )
 export const active = (db: Db, id: string) =>
