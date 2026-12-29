@@ -157,6 +157,10 @@ function positive(n: number) {
   check(Number.isFinite(n) && n > 0, 'Enter a positive amount.')
 }
 export function allocate(db: Db, id: string, project: string) {
+  check(
+    !db.office?.entries.some((x) => x.kind === 'disposal' && x.vehicle === id && x.state === 'Approved'),
+    'Disposed vehicle',
+  )
   const v = get(db.vehicles, id)
   check(!active(db, id), 'End the current run before reallocating this vehicle.')
   check(!project || get(db.projects, project), 'Choose a project.')
