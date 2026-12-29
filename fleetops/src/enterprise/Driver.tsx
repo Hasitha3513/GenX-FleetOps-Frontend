@@ -36,7 +36,15 @@ export function Driver() {
           <ScanLine />
           {msg[1]}
         </button>
-        <button className="outline" onClick={() => save(flush, 'Queue checked locally')}>
+        <button
+          className="outline"
+          onClick={() =>
+            save((d) => {
+              if (!navigator.onLine) throw Error('Reconnect to retry')
+              flush(d, actor)
+            }, 'Queue checked locally')
+          }
+        >
           {msg[2]}
         </button>
         {actor.person && (

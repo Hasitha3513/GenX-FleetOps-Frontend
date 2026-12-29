@@ -115,6 +115,7 @@ function permit(d: Db, f: Feature, a: Actor, e: Entry) {
   if (a.role === 'Owner') ensure(e.owner === a.person, 'Outside owner account')
 }
 export function post(d: Db, f: Feature, values: Record<string, string>, a: Actor) {
+  ensure(can(a, d, f.area), 'Permission denied')
   const data: Record<string, string> = {}
   for (const { key, kind, required, label } of specs(f)) {
     const v = values[key]?.trim() || ''

@@ -64,11 +64,15 @@ export function FuelPage() {
     nice(f.day),
     get(db.projects, f.project).name,
     get(db.vehicles, f.vehicle)?.plate || '—',
-    sources[f.source],
+    f.void
+      ? 'Reversed'
+      : f.voucher && db.office?.entries.find((x) => x.id === f.voucher)?.payer === 'Site'
+        ? 'Additional tank'
+        : sources[f.source],
     num(f.qty) + ' L',
     cash(f.price),
     cash(value(f)),
-    f.owner && f.source !== 'Owner' ? cash(value(f)) : '—',
+    !f.void && !f.included && f.owner && f.source !== 'Owner' ? cash(value(f)) : '—',
   ])
   const heads = [
     'Date',

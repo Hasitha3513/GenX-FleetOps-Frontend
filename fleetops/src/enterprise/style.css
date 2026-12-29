@@ -344,3 +344,54 @@ summary {
     padding: 15px;
   }
 }
+.boardTop .select select,
+.checks .select select {
+  width: 100%;
+}
+.station .checks small {
+  white-space: normal;
+}
+.station input[type='file']:not([hidden]),
+dialog input[type='file']:not([hidden]) {
+  padding: 8px;
+}
+.station .checks select {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 660px) {
+  .block .actions,
+  .scanbuttons {
+    flex-wrap: wrap;
+  }
+  .block .primary,
+  .block .outline,
+  .scanbuttons button,
+  dialog .footer button {
+    white-space: normal;
+    max-width: 100%;
+  }
+  .block {
+    padding: 15px;
+  }
+  .block .select {
+    width: 100%;
+  }
+  .block .select select {
+    width: 100%;
+  }
+}
+@media print {
+  .menu {
+    display: none !important;
+  }
+  td button.name,
+  td button.link.name {
+    display: inline-flex !important;
+  }
+  .overflow table {
+    width: 100%;
+    font-size: 10px;
+  }
+}

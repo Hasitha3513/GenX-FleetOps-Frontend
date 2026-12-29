@@ -295,6 +295,11 @@ export function fuelEntry(
     vehicle: source === 'Refill' ? '' : vehicle,
     owner: source === 'Refill' ? '' : v.owner,
     source,
+    included:
+      source !== 'Refill' &&
+      db.office?.entries.find(
+        (x) => x.kind === 'contract' && x.vehicle === vehicle && x.start <= date && x.end >= date,
+      )?.fuelPolicy === 'Included',
     qty,
     price,
   })

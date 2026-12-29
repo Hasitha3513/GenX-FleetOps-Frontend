@@ -64,8 +64,12 @@ export function control(old: Db, d: Db, a: Actor, offline: boolean) {
   for (const f of d.fuel.slice(0, Math.max(0, d.fuel.length - old.fuel.length)))
     ensure(!isClosed(old, f.day.slice(0, 7), f.project), 'Fuel period closed')
 }
-export function flush(d: Db) {
-  for (const e of records(d, 'queue').filter((x) => x.state === 'Queued')) {
+export function flush(d: Db, a?: Actor) {
+  for (const e of records(d, 'queue').filter(
+    (x) =>
+      x.state === 'Queued' &&
+      (!a || ((!a.project || x.project === a.project) && (!a.person || x.driver === a.person))),
+  )) {
     const r = get(d.runs, e.run)
     e.state =
       !r ||

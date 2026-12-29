@@ -48,7 +48,7 @@ export const permissions: Record<string, string[]> = {
   Dispatcher: ['boards', 'dispatch', 'field', 'runs', 'safety'],
   Storekeeper: ['boards', 'supply', 'energy', 'inventory', 'stores', 'fuel'],
   Technician: ['boards', 'workshop', 'safety', 'maintenance'],
-  Accountant: ['boards', 'contracts', 'finance', 'reports', 'closing'],
+  Accountant: ['boards', 'contracts', 'finance', 'reports', 'portal'],
   Owner: ['portal'],
   Analyst: ['boards', 'reports', 'signals'],
 }
@@ -71,7 +71,6 @@ export const resources = [
   'maintenance',
   'contracts',
   'finance',
-  'closing',
   'signals',
   'portal',
 ]
@@ -144,6 +143,11 @@ export function scoped(d: Db, a: Actor): Db {
   const visible = (x: { project?: string; driver?: string; owner?: string }) => allowed(a, x)
   const vehicles = d.vehicles.filter((x) => visible({ ...x, driver: a.person }))
   const runs = d.runs.filter(visible)
+  // Show identity only for assets referenced by historical assignments.
+  const used = new Set([...runs, ...d.jobs.filter(visible)].map((x) => x.vehicle))
+  for (const v of d.vehicles)
+    if (used.has(v.id) && !vehicles.includes(v))
+      vehicles.push({ ...v, project: '', hire: 0, charge: 0, meter: 0 })
   return {
     ...d,
     manager: a.name,

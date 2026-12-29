@@ -4,7 +4,6 @@ import {
   Button,
   Card,
   CardContent,
-  Divider,
   IconButton,
   InputAdornment,
   Stack,
@@ -138,14 +137,6 @@ export default function LoginPage() {
             />
             <Button type="submit" variant="contained" fullWidth size="large" disabled={loading} sx={{ mt: 1, py: 1.2 }}>
               {loading ? 'Signing in...' : 'Sign In'}
-            </Button>
-            <Divider sx={{ my: 0.5 }}>
-              <Typography variant="caption" color="text.secondary">or</Typography>
-            </Divider>
-            <Button type="button" variant="outlined" fullWidth
-              onClick={() => { setUsername('superadmin'); setPassword('SuperAdmin@123'); }}
-              sx={{ color: 'text.secondary', borderColor: 'divider' }}>
-              Use Default Super Admin
             </Button>
           </Stack>
 

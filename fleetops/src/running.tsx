@@ -1,3 +1,5 @@
+import { tr } from './enterprise/lang'
+import jsQR from 'jsqr'
 import { Photo } from './enterprise/attachment'
 import { useEffect, useRef, useState } from 'react'
 import { QRCodeCanvas } from 'qrcode.react'
@@ -113,7 +115,6 @@ export function Scan() {
     }
   }
   async function decode(frame: CanvasImageSource, w: number, h: number) {
-    const { default: jsQR } = await import('jsqr')
     const canvas = document.createElement('canvas'),
       ratio = Math.min(1000 / Math.max(w, h), 1)
     canvas.width = w * ratio
@@ -193,8 +194,8 @@ export function Scan() {
     }
   }
   return (
-    <Modal title="Scan QR">
-      <p>Scan a vehicle or driver code to start a run. Scan again to close the active run.</p>
+    <Modal title={tr('Scan QR')}>
+      <p>{tr('Scan a vehicle or driver code to start a run. Scan again to close the active run.')}</p>
       {camera && <video ref={video} playsInline muted />}
       <div className="actions scanbuttons">
         <button
@@ -205,7 +206,7 @@ export function Scan() {
           }}
         >
           <Camera />
-          {camera ? 'Stop camera' : 'Open camera'}
+          {camera ? tr('Stop camera') : tr('Open camera')}
         </button>
         <input
           ref={upload}
@@ -219,7 +220,7 @@ export function Scan() {
         />
         <button className="outline" onClick={() => upload.current?.click()}>
           <ImageUp />
-          Upload image
+          {tr('Upload image')}
         </button>
       </div>
       <form
@@ -229,16 +230,16 @@ export function Scan() {
         }}
       >
         <Input
-          label="QR text or registration"
+          label={tr('QR text or registration')}
           placeholder="WP CAB-4521"
           value={s}
           onChange={(e) => setS(e.target.value)}
         />
         <div className="footer">
           <button className="outline" type="button" onClick={() => open('run')}>
-            Manual entry
+            {tr('Manual entry')}
           </button>
-          <button className="primary">Continue</button>
+          <button className="primary">{tr('Continue')}</button>
         </div>
       </form>
     </Modal>
@@ -257,8 +258,8 @@ export function RunForm({ id = '', driver = '' }: { id?: string; driver?: string
   const meter = reading || (v ? String(r ? (hr ? round(v.meter + elapsed) : '') : v.meter) : '')
   return (
     <Form
-      title={r ? 'End run' : 'Start run'}
-      button={r ? 'End run' : 'Start run'}
+      title={r ? tr('End run') : tr('Start run')}
+      button={r ? tr('End run') : tr('Start run')}
       submit={(s) =>
         save(
           (db) => {
@@ -274,7 +275,7 @@ export function RunForm({ id = '', driver = '' }: { id?: string; driver?: string
         )
       }
     >
-      <Field label="Vehicle" full>
+      <Field label={tr('Vehicle')} full>
         <Select
           required
           label="Vehicle"
@@ -285,13 +286,13 @@ export function RunForm({ id = '', driver = '' }: { id?: string; driver?: string
             read('')
           }}
         >
-          <option value="">Select vehicle</option>
+          <option value="">{tr('Select vehicle')}</option>
           <VehicleOptions
             list={db.vehicles.filter((x) => !driver || !!id || status(db, x) === 'Available')}
           />
         </Select>
       </Field>
-      <Field label="Driver" full>
+      <Field label={tr('Driver')} full>
         <Select
           required
           label="Driver"
@@ -299,7 +300,7 @@ export function RunForm({ id = '', driver = '' }: { id?: string; driver?: string
           value={d}
           onChange={(e) => select(e.target.value)}
         >
-          <option value="">Select driver</option>
+          <option value="">{tr('Select driver')}</option>
           <Options
             rows={db.drivers.filter(
               (x) => x.id === d || !db.runs.some((y) => y.driver === x.id && y.state === 'Running'),
@@ -326,7 +327,7 @@ export function RunForm({ id = '', driver = '' }: { id?: string; driver?: string
           </p>
           <Input
             full
-            label={(r ? 'End' : 'Start') + ' reading (' + v.unit + ')'}
+            label={tr(r ? 'End reading' : 'Start reading') + ' (' + v.unit + ')'}
             name="reading"
             type="number"
             min={v.meter}
@@ -344,11 +345,11 @@ export function RunForm({ id = '', driver = '' }: { id?: string; driver?: string
               )}
             </div>
           )}
-          <Photo label="Meter photo (optional)" />
+          <Photo label={tr('Meter photo (optional)')} />
           <Input
             key={r?.id || vehicle}
             full
-            label="Work notes (optional)"
+            label={tr('Work notes (optional)')}
             name="note"
             required={false}
             defaultValue={r?.note}
@@ -378,7 +379,13 @@ export function RunTable({ runs, limit = 10 }: { runs: Run[]; limit?: number }) 
               {stamp(r.start)} – {r.end ? stamp(r.end) : 'Now'}
             </small>
           </td>
-          <td>{r.end ? num(amount(r)) + ' ' + r.unit : '—'}</td>
+          <td>
+            {r.end ? num(amount(r)) + ' ' + r.unit : '—'}
+            <small>
+              {num(r.from)} → {r.to === undefined ? '…' : num(r.to)} ·{' '}
+              {db.office?.entries.filter((x) => x.kind === 'load' && x.run === r.id).length || 0} loads
+            </small>
+          </td>
           <td>
             <Pill s={r.state} />
           </td>
@@ -388,7 +395,7 @@ export function RunTable({ runs, limit = 10 }: { runs: Run[]; limit?: number }) 
               onClick={() => (r.end ? open('review', r.id) : open('run', r.vehicle))}
             >
               {!r.end
-                ? 'End run'
+                ? tr('End run')
                 : eligible(r)
                   ? 'Review'
                   : r.state === 'Returned'

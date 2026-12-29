@@ -141,7 +141,16 @@ function App() {
   const change = (id: string) => {
     sessionStorage.setItem('fleetops-actor', id)
     switchProfile(id)
-    go('dashboard')
+    const a = actors(raw).find((x) => x.id === id)!
+    go(
+      a.role === 'Driver'
+        ? 'field'
+        : a.role === 'Owner'
+          ? 'portal'
+          : can(a, raw, 'boards') && a.role !== 'Administrator'
+            ? 'boards'
+            : 'dashboard',
+    )
   }
   const count = db.runs.filter((r) => eligible(r, now)).length
   function notify(message: string) {
@@ -222,14 +231,17 @@ function App() {
       ensure(allowed(current) || (modal?.name === 'run' && allowed('scan')), 'Permission denied')
       fn(d)
       checkFree(d)
-      control(raw, d, actor, !navigator.onLine)
-      if (navigator.onLine) flush(d)
-      if (message !== 'Backup restored') track(raw, d, actor, message)
+      if (message !== 'Backup restored') {
+        control(raw, d, actor, !navigator.onLine)
+        if (navigator.onLine && actor.role === 'Administrator') flush(d)
+        track(raw, d, actor, message)
+      }
       write(d)
       notify(message)
       return true
     } catch (e) {
       setError((e as Error).message)
+      if (!modal) window.scrollTo({ top: 0, behavior: 'smooth' })
       return false
     }
   }

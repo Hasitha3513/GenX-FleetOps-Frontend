@@ -86,13 +86,17 @@ function tank(d: Db, id: string) {
 }
 export function usage(d: Db, v: Vehicle) {
   const fills = records(d, 'voucher')
-    .filter((x) => x.vehicle === v.id && x.full === 'Yes')
+    .filter((x) => x.state !== 'Reversed' && x.vehicle === v.id && x.full === 'Yes')
     .sort((a, b) => +b.meter - +a.meter)
   const span = fills.length > 1 ? +fills[0].meter - +fills[1].meter : 0
   const l = span
     ? total(
         records(d, 'voucher').filter(
-          (x) => x.vehicle === v.id && +x.meter > +fills[1].meter && +x.meter <= +fills[0].meter,
+          (x) =>
+            x.state !== 'Reversed' &&
+            x.vehicle === v.id &&
+            +x.meter > +fills[1].meter &&
+            +x.meter <= +fills[0].meter,
         ),
         'litres',
       )

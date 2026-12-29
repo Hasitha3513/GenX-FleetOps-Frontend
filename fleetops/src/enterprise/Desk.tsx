@@ -50,7 +50,7 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
     [q, search] = useState(''),
     [detail, set] = useState('')
   if (!f) return null
-  const fields = specs(f),
+  const fields = f.key === 'queue' ? specs({ ...f, fields: 'run:run operation' }) : specs(f),
     rows = records(db, f.key),
     labels = new Map(fields.map((x) => [x.key, x.label]))
   const options = new Map(fields.map((x) => [x.key, new Map(choices(db, x.kind) || [])]))
@@ -62,7 +62,8 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
       .toLowerCase()
       .includes(q.toLowerCase()),
   )
-  const next = selected && f.steps?.[f.steps.indexOf(selected.state) + 1]
+  const next =
+    selected && f.steps?.includes(selected.state) && f.steps[f.steps.indexOf(selected.state) + 1]
   return (
     <>
       <Heading title={areas[area]} sub={db.office?.mode + ' · ' + actor.role + ' · Local records'}>
@@ -79,7 +80,7 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
           <section className="card block">
             <div className="workspaceTitle">
               <h2>{f.title}</h2>
-              {fields.length > 0 && (
+              {f.fields && (
                 <button
                   className="primary"
                   onClick={() => {
@@ -116,8 +117,12 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
                     const opts = choices(db, kind)
                     if (opts)
                       return (
-                        <Field key={key} label={label}>
-                          <Select required={required} name={key} label={label}>
+                        <Field key={key} label={label + (required ? '' : ' (optional)')}>
+                          <Select
+                            required={required}
+                            name={key}
+                            label={label + (required ? '' : ' (optional)')}
+                          >
                             <option value="">Choose {label.toLowerCase()}</option>
                             {opts.map(([id, n]) => (
                               <option key={id} value={id}>
@@ -199,7 +204,7 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
             )}
           </section>
           {f.analysis && <Sheets sheets={f.analysis(db)} />}
-          {!!fields.length && (
+          {(!!fields.length || !!rows.length) && (
             <section className="card">
               <div className="cardhead">
                 <SearchBox q={q} set={search} hint="Find records" />
