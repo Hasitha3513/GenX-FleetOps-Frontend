@@ -1,3 +1,4 @@
+import { PacketImport } from './PacketImport'
 import { reportView } from './reporting'
 import { changedStatement, ownerAccount } from './payments'
 import { liveCard } from './workshop'
@@ -103,6 +104,10 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
               )}
             </div>
             <p className="muted">{f.help}</p>
+            {canAct(actor, db, 'post') &&
+              ['telemetry', 'measurement', 'ack', 'attempt'].includes(f.key) && (
+                <PacketImport key={f.key} f={f} />
+              )}
             {adding && canAct(actor, db, 'post') && (
               <form
                 onSubmit={(e) => {

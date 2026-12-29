@@ -304,16 +304,34 @@ export const observationFeatures = [
     'reports',
     'delivery',
     'Report outbox',
-    'Preview scheduled reports and retry delivery failures locally. No messages leave this browser.',
-    'report:Fleet|Fuel|Hire|Approvals recipient frequency:Daily|Weekly|Monthly due:date channel:Email|In_app outcome:Success|Failure',
+    'Schedule an occurrence and record a local success or failure in Delivery attempts. The next occurrence is queued on success. No email leaves this browser.',
+    'report:Fleet|Fuel|Hire|Approvals recipient frequency:Daily|Weekly|Monthly due:date channel:Email|In_app',
     (d, e) => {
-      e.state = e.due > day() ? 'Scheduled' : e.outcome === 'Failure' ? 'Failed' : 'Pending'
+      ensure(
+        !records(d, e.kind).some(
+          (x) =>
+            x.id !== e.id &&
+            x.project === e.project &&
+            x.report === e.report &&
+            x.recipient.toLowerCase() === e.recipient.toLowerCase() &&
+            x.due === e.due &&
+            x.channel === e.channel,
+        ),
+        'Already scheduled',
+      )
+      e.state = e.due > day() ? 'Scheduled' : 'Pending'
     },
-    'Scheduled>Pending>Failed>Retried>Delivered',
-    (_, e) => {
-      if (e.state === 'Failed' && e.outcome === 'Success') e.state = 'Delivered'
-      ensure(e.due <= day(), 'Not due yet')
-    },
+    '',
+    undefined,
+    (d) => [
+      sheet(
+        'Due in this workspace',
+        'Report|Due|Recipient|Channel|Status',
+        records(d, 'delivery')
+          .filter((x) => x.due <= day() && x.state !== 'Delivered')
+          .map((x) => [x.report, x.due, x.recipient, x.channel, x.state]),
+      ),
+    ],
   ),
   feature(
     'reports',

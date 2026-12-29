@@ -1,5 +1,5 @@
 import { day, get, round, amount, stats, active, type Db, type Vehicle } from '../domain.ts'
-import { records, entry, ensure, type Entry } from './access.ts'
+import { record, records, entry, ensure, type Entry } from './access.ts'
 import { feature, unique, total, sheet } from './workflow.ts'
 const num = (n: number) => String(round(n))
 export function asset(d: Db, v: Vehicle) {
@@ -452,20 +452,38 @@ export const financeFeatures = [
     'Accounting & payroll',
     'Freeze a monthly batch once per project. Export the snapshot below as CSV for downstream review.',
     'project:project month:month',
-    (d, e) => {
+    (d, e, a) => {
       ensure(
         !records(d, e.kind).some((x) => x.id !== e.id && x.project === e.project && x.month === e.month),
         'Already exported',
       )
       const s = stats(d, { project: e.project, from: e.month + '-01', until: e.month + '-31' })
       e.cost = num(s.cost)
-      e.hours = num(
-        d.runs
-          .filter(
-            (x) => x.project === e.project && x.state === 'Approved' && day(x.start).startsWith(e.month),
-          )
-          .reduce((n, r) => n + (Date.parse(r.end!) - Date.parse(r.start)) / 36e5, 0),
+      const runs = d.runs.filter(
+        (x) => x.project === e.project && x.state === 'Approved' && day(x.start).startsWith(e.month),
       )
+      const staff = new Map<string, number>()
+      for (const r of runs)
+        staff.set(
+          r.driver,
+          (staff.get(r.driver) || 0) + (Date.parse(r.end!) - Date.parse(r.start)) / 36e5,
+        )
+      const actor = a
+      const line = (ref: string, value: string, unit: string) =>
+        record(
+          d,
+          actor,
+          'exportLine',
+          { batch: e.id, project: e.project, month: e.month, ref, value, unit },
+          'Pending',
+        )
+      line('Operating cost · ' + e.month, e.cost, 'LKR')
+      let hours = 0
+      for (const [driver, value] of staff) {
+        line(driver + ' · ' + e.month, num(value), 'Hours')
+        hours += round(value)
+      }
+      e.hours = num(hours)
     },
     '',
     undefined,
