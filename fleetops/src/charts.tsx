@@ -81,10 +81,10 @@ export function Performance({
   const kpi = [
     { key: 'revenue', label: 'Total revenue', Icon: Wallet, color: blue },
     { key: 'cost', label: 'Operating costs', Icon: Receipt, color: '#f78c30' },
-    { key: 'profit', label: 'Net profit', Icon: TrendingUp, color: '#0bb18a' },
+    { key: 'profit', label: 'Operating profit', Icon: TrendingUp, color: '#0bb18a' },
     {
       key: 'roi',
-      label: vehicle ? 'Vehicle ROI' : 'Fleet ROI',
+      label: 'Operating ROI',
       Icon: ChartNoAxesCombined,
       color: '#8756ed',
     },
@@ -477,7 +477,7 @@ export function Dashboard() {
           </button>
         </CardHead>
         <Table
-          heads={['Vehicle', 'Current project', 'Status', 'Usage', 'Revenue', 'Net profit', 'ROI']}
+          heads={['Vehicle', 'Current project', 'Status', 'Usage', 'Revenue', 'Operating profit', 'ROI']}
           list={expanded ? rows : rows.slice(0, 6)}
           row={(x) => (
             <tr key={x.v.id} onClick={() => go('vehicles', x.v.id)} className="clickable">

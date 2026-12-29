@@ -11,9 +11,11 @@ import { ChevronDown, X, Inbox, Search, ChevronLeft, ChevronRight, Download } fr
 import { get, type Vehicle, type Db } from './domain'
 
 export type Popup = { name: string; id?: string; sub?: string }
-export type Commit = (fn: (db: Db) => void, message: string) => boolean
+import { canAct } from './enterprise/access'
+export type Commit = (fn: (db: Db) => void, message: string, intent?: 'post' | 'approve') => boolean
 export const Ctx = createContext<{
   db: Db
+  actor: import('./enterprise/access').Actor
   open: (name: string, id?: string, sub?: string) => void
   close: () => void
   save: Commit
@@ -57,6 +59,8 @@ export function Export({
   label?: string
   compact?: boolean
 }) {
+  const { actor, db } = useApp()
+  if (!canAct(actor, db, 'export')) return <span className="muted">Export restricted</span>
   return (
     <button className="outline" aria-label={label} title={label} onClick={onClick}>
       <Download />
@@ -73,7 +77,13 @@ export function Pill({ s }: { s: string }) {
   )
 }
 export function Machine({ v }: { v: Vehicle }) {
-  return <img className="vehicle" src={'/fleetops/machine-' + v.img + (v.img === 9 ? '.svg' : '.webp')} alt="" />
+  return (
+    <img
+      className="vehicle"
+      src={'/fleetops/machine-' + v.img + (v.img === 9 ? '.svg' : '.webp')}
+      alt=""
+    />
+  )
 }
 export function VehicleName({ id }: { id: string }) {
   const { db, go } = useApp(),

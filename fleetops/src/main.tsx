@@ -1,7 +1,21 @@
+import { Rules } from './enterprise/Rules'
+import { Overview } from './enterprise/Overview'
+import { administrator, roleName } from './enterprise/admin'
+import { directory } from './enterprise/directory'
+import { Checks } from './enterprise/Trace'
+import { examples } from './enterprise/samples'
+import { Boards } from './enterprise/Boards'
+import { Backup } from './enterprise/Backup'
+import { checkFree } from './enterprise/supply'
+import { Desk } from './enterprise/Desk'
+import { areas } from './enterprise/registry'
+import { Driver } from './enterprise/Driver'
+import { control, flush } from './enterprise/running'
 import { useState, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   Bell,
+  ShieldCheck,
   Search,
   PanelLeft,
   LayoutDashboard,
@@ -51,11 +65,16 @@ import {
   JobForm,
 } from './resources'
 import './style.css'
-const groups = [
+import './enterprise/style.css'
+import { actors, can, canAct, scoped, setup, track, ensure } from './enterprise/access'
+import { Access } from './enterprise/Access'
+const groups: { name: string; links: [string, string, typeof Truck][] }[] = [
   {
     name: 'Workspace',
     links: [
+      ['overview', 'Super Admin', ShieldCheck],
       ['dashboard', 'Dashboard', LayoutDashboard],
+      ['boards', 'Analytics · 12', PanelLeft],
       ['vehicles', 'Vehicles', Truck],
       ['projects', 'Projects', FolderClosed],
       ['drivers', 'Drivers', UsersRound],
@@ -65,6 +84,8 @@ const groups = [
   {
     name: 'Operations',
     links: [
+      ['field', 'Driver desk', ScanLine],
+      ['review', 'Daily control', CalendarDays],
       ['runs', 'Running charts', ClipboardList],
       ['approvals', 'Approvals', ListChecks],
       ['maintenance', 'Maintenance', Wrench],
@@ -74,30 +95,58 @@ const groups = [
   {
     name: 'Resources',
     links: [
+      ['reports', 'Reports', ClipboardList],
+      ['signals', 'Telematics', ScanLine],
+      ['finance', 'Finance', ClipboardList],
+      ['safety', 'Safety', ListChecks],
+      ['workshop', 'Workshop', Wrench],
+      ['supply', 'Purchasing & stock', Boxes],
+      ['energy', 'Fuel control', Fuel],
+      ['portal', 'Owner portal', UsersRound],
+      ['contracts', 'Hire accounts', Contact],
+      ['dispatch', 'Dispatch', Truck],
       ['inventory', 'Inventory', Boxes],
       ['stores', 'Stores', Warehouse],
     ],
   },
-] as const
-const dbKey = 'fleetops.lk.v1'
+]
+const field = localStorage.getItem('fleetops-mode') === 'field'
+const dbKey = field ? 'fleetops.lk.field.v1' : 'fleetops.lk.v1'
 let version: string | null = null
 function load() {
   try {
     version = localStorage.getItem(dbKey)
     if (version) return JSON.parse(version) as Db
-    const db = demo()
+    const db = field ? empty() : examples(demo())
+    if (field) setup(db).mode = 'Field preview'
     const s = JSON.stringify(db)
     localStorage.setItem(dbKey, s)
     version = s
     return db
   } catch {
     version = null
-    return demo()
+    return field ? empty() : demo()
   }
 }
-function App() {
-  const [db, setDb] = useState<Db>(load),
-    [route, setRoute] = useState(location.hash),
+// This launch URL selects a FleetOps simulation profile only. It never changes VMS sessions.
+function launchPreview(raw: Db) {
+  const url = new URL(location.href)
+  const admin = administrator(actors(raw))
+  if (url.searchParams.get('preview') === 'super-admin' && admin) {
+    url.searchParams.delete('preview')
+    url.hash = 'overview'
+    history.replaceState(history.state, '', url)
+    sessionStorage.setItem('fleetops-actor', admin.id)
+    sessionStorage.removeItem('board-project')
+    sessionStorage.removeItem('board-month')
+  }
+}
+function App({ initial }: { initial: Db }) {
+  const [raw, setDb] = useState<Db>(initial)
+  const [profile, switchProfile] = useState(
+    () => sessionStorage.getItem('fleetops-actor') || 'Administrator',
+  )
+  const [route, setRoute] = useState(location.hash),
     [modal, setModal] = useState<Popup | null>(null),
     [sidebar, toggle] = useState(false)
   const [error, setError] = useState(''),
@@ -106,6 +155,29 @@ function App() {
   const timer = useRef(0)
   const [page, arg = ''] = route.slice(1).split('/'),
     current = page || 'dashboard'
+  const actor = actors(raw).find((a) => a.id === profile) || actors(raw)[0]
+  const db = scoped(raw, actor)
+  const allowed = (key: string) => key === 'access' || can(actor, raw, key)
+  const change = (id: string) => {
+    sessionStorage.setItem('fleetops-actor', id)
+    switchProfile(id)
+    const a = actors(raw).find((x) => x.id === id)!
+    if (a.role === 'Administrator') {
+      sessionStorage.removeItem('board-project')
+      sessionStorage.removeItem('board-month')
+      go('overview')
+      return
+    }
+    go(
+      a.role === 'Driver'
+        ? 'field'
+        : a.role === 'Owner'
+          ? 'portal'
+          : can(a, raw, 'boards')
+            ? 'boards'
+            : 'dashboard',
+    )
+  }
   const count = db.runs.filter((r) => eligible(r, now)).length
   function notify(message: string) {
     show(message)
@@ -114,6 +186,21 @@ function App() {
   }
   function open(name: string, id?: string, sub?: string) {
     setError('')
+    if (
+      (name !== 'review' && !canAct(actor, raw, 'post')) ||
+      (name === 'part' && !!actor.project) ||
+      (actor.role !== 'Administrator' &&
+        !(['scan', 'run', 'code'].includes(name)
+          ? allowed('scan')
+          : name === 'review'
+            ? allowed('approvals') || allowed('runs')
+            : ['alerts', 'search'].includes(name)
+              ? false
+              : allowed(current) && ['fuel', 'inventory', 'stores', 'maintenance'].includes(current)))
+    ) {
+      setError('This action is unavailable for your profile.')
+      return
+    }
     setModal({ name, id, sub })
   }
   function close() {
@@ -166,21 +253,34 @@ function App() {
     setDb(d)
     close()
   }
-  const save: Commit = (fn, message) => {
+  const save: Commit = (fn, message, intent = 'post') => {
     try {
-      const d = structuredClone(db)
+      const d = structuredClone(raw)
+      ensure(canAct(actor, raw, intent), 'Action permission denied')
+      ensure(allowed(current) || (modal?.name === 'run' && allowed('scan')), 'Permission denied')
       fn(d)
+      checkFree(d)
+      if (message !== 'Backup restored') {
+        control(raw, d, actor, !navigator.onLine)
+        if (navigator.onLine && actor.role === 'Administrator') flush(d)
+        track(raw, d, actor, message, intent)
+      }
       write(d)
       notify(message)
       return true
     } catch (e) {
       setError((e as Error).message)
+      if (!modal) window.scrollTo({ top: 0, behavior: 'smooth' })
       return false
     }
   }
   function reset(useDemo: boolean) {
     try {
-      write(useDemo ? demo() : empty())
+      ensure(
+        actor.role === 'Administrator' && setup(raw).mode === 'Sandbox',
+        'Only sandbox administrators can reset data',
+      )
+      write(useDemo ? examples(demo()) : empty())
       go('dashboard')
       notify('Workspace updated')
     } catch (e) {
@@ -189,6 +289,38 @@ function App() {
   }
   const v = get(db.vehicles, arg)
   const content = () => {
+    if (page === 'access') return <Access list={actors(raw)} change={change} />
+    if (!allowed(current))
+      return (
+        <div className="card block">
+          <h2>
+            {actor.name} · {actor.role}
+          </h2>
+          <p className="muted">Select an authorized workspace for this profile.</p>
+          <div className="actions">
+            {groups
+              .flatMap((g) => g.links)
+              .filter(([k]) => allowed(k))
+              .map(([k, t]) => (
+                <button key={k} className="outline" onClick={() => go(k)}>
+                  {t}
+                </button>
+              ))}
+            <button className="primary" onClick={() => go('access')}>
+              Switch profile
+            </button>
+          </div>
+        </div>
+      )
+    if (current === 'overview') return <Overview />
+    if (current === 'boards') return <Boards arg={arg} />
+    if (areas[current])
+      return (
+        <>
+          {current === 'field' && <Driver />}
+          <Desk area={current} arg={arg} />
+        </>
+      )
     switch (page) {
       case 'vehicles':
         return v ? <VehicleDetail v={v} /> : <Fleet arg={arg} />
@@ -215,7 +347,7 @@ function App() {
     }
   }
   return (
-    <Ctx.Provider value={{ db, open, close, save, go, error, setError, reset }}>
+    <Ctx.Provider key={actor.id} value={{ actor, db, open, close, save, go, error, setError, reset }}>
       <div className={'app ' + (sidebar ? 'toggled' : '')}>
         {sidebar && <button className="shade" onClick={() => toggle(false)} aria-label="Close menu" />}
         <aside>
@@ -224,32 +356,42 @@ function App() {
             FleetOps
           </button>
           <nav>
-            {groups.map((g) => (
-              <div key={g.name}>
-                <h4>{g.name}</h4>
-                {g.links.map(([key, name, Icon]) => (
-                  <button
-                    key={key}
-                    className={current === key ? 'active' : ''}
-                    aria-current={current === key ? 'page' : undefined}
-                    onClick={() => go(key)}
-                  >
-                    <Icon />
-                    {name}
-                    {key === 'approvals' && count > 0 && <em>{count}</em>}
-                  </button>
-                ))}
-              </div>
-            ))}
+            {groups
+              .filter((g) => g.links.some(([k]) => allowed(k)))
+              .map((g) => (
+                <div key={g.name}>
+                  <h4>{g.name}</h4>
+                  {g.links
+                    .filter(([k]) => allowed(k))
+                    .map(([key, name, Icon]) => (
+                      <button
+                        key={key}
+                        className={current === key ? 'active' : ''}
+                        aria-current={current === key ? 'page' : undefined}
+                        onClick={() => go(key)}
+                      >
+                        <Icon />
+                        {name}
+                        {key === 'approvals' && count > 0 && <em>{count}</em>}
+                      </button>
+                    ))}
+                </div>
+              ))}
           </nav>
           <div className="bottom">
-            <button className={current === 'settings' ? 'active' : ''} onClick={() => go('settings')}>
-              <Settings />
-              Settings
+            <button onClick={() => go('access')}>
+              <UsersRound />
+              Access & identity
             </button>
-            <button className="user" onClick={() => open('manager')}>
+            {allowed('settings') && (
+              <button className={current === 'settings' ? 'active' : ''} onClick={() => go('settings')}>
+                <Settings />
+                Settings
+              </button>
+            )}
+            <button className="user" onClick={() => go('access')}>
               <span>
-                {db.manager
+                {actor.name
                   .split(' ')
                   .map((n) => n[0])
                   .join('')
@@ -257,8 +399,8 @@ function App() {
                   .toUpperCase()}
               </span>
               <div>
-                {db.manager}
-                <small>Fleet manager</small>
+                {actor.name}
+                <small>{roleName(actor)} · Preview</small>
               </div>
               <ChevronDown />
             </button>
@@ -279,23 +421,31 @@ function App() {
               FleetOps
             </span>
             <span className="divider" />
-            <button className="find" aria-label="Search workspace" onClick={() => open('search')}>
-              <Search />
-              <span>Search vehicles, projects, drivers...</span>
-              <kbd>Ctrl K</kbd>
-            </button>
+            {allowed('search') && (
+              <button className="find" aria-label="Search workspace" onClick={() => open('search')}>
+                <Search />
+                <span>Search fleet and workflows...</span>
+                <kbd>Ctrl K</kbd>
+              </button>
+            )}
             <div className="right">
-              <button className="icon bell" aria-label="Notifications" onClick={() => open('alerts')}>
-                <Bell />
-                {(count > 0 ||
-                  db.jobs.some((x) => !x.done && x.due <= now) ||
-                  db.stores.some((x) => db.parts.some((p) => stock(db, p.id, x.id) <= p.min))) && <i />}
-              </button>
+              {allowed('alerts') && (
+                <button className="icon bell" aria-label="Notifications" onClick={() => open('alerts')}>
+                  <Bell />
+                  {(count > 0 ||
+                    db.jobs.some((x) => !x.done && x.due <= now) ||
+                    db.stores.some((x) => db.parts.some((p) => stock(db, p.id, x.id) <= p.min))) && (
+                    <i />
+                  )}
+                </button>
+              )}
               <span className="divider" />
-              <button className="primary" onClick={() => open('scan')}>
-                <ScanLine />
-                Scan QR
-              </button>
+              {allowed('scan') && canAct(actor, raw, 'post') && (
+                <button className="primary" onClick={() => open('scan')}>
+                  <ScanLine />
+                  Scan QR
+                </button>
+              )}
             </div>
           </header>
           <main key={route}>
@@ -442,6 +592,10 @@ function Finder() {
     [q, set] = useState('')
   const rows = [
     ...db.vehicles.map((v) => ['vehicles', v.id, v.plate + ' • ' + v.model]),
+    ...directory.map(([id, label, route]) => {
+      const [page, arg = ''] = route.split('/')
+      return [page, arg, id + ' · ' + label]
+    }),
     ...db.drivers.map((d) => ['drivers', d.id, d.name]),
     ...db.projects.map((p) => ['projects', p.id, p.name]),
     ...db.owners.map((o) => ['owners', o.id, o.name]),
@@ -454,13 +608,13 @@ function Finder() {
         aria-label="Search"
         autoFocus
         type="search"
-        placeholder="Vehicle, project, driver, owner or store"
+        placeholder="Workflow, A001–A128, vehicle or person"
         value={q}
         onChange={(e) => set(e.target.value)}
       />
       <div className="results">
         {matches.slice(0, 12).map(([page, id, name]) => (
-          <button key={id} onClick={() => go(page, id)}>
+          <button key={page + id + name} onClick={() => go(page, id)}>
             {name}
             <small>{page}</small>
           </button>
@@ -482,6 +636,9 @@ function Preferences() {
   return (
     <>
       <Heading title="Settings" />
+      <Rules />
+      <Backup />
+      <Checks />
       <div className="card">
         <CardHead title="Workspace" />
         <div className="details">
@@ -517,15 +674,21 @@ function Preferences() {
             <Download />
             Export JSON
           </button>
-          <button className="outline" onClick={() => open('reset', 'demo')}>
-            Reload sample data
-          </button>
-          <button className="outline" onClick={() => open('reset', 'blank')}>
-            Start empty
-          </button>
+          {!field && (
+            <>
+              <button className="outline" onClick={() => open('reset', 'demo')}>
+                Reload sample data
+              </button>
+              <button className="outline" onClick={() => open('reset', 'blank')}>
+                Start empty
+              </button>
+            </>
+          )}
         </div>
       </div>
     </>
   )
 }
-createRoot(document.getElementById('root')!).render(<App />)
+const initial = load()
+launchPreview(initial)
+createRoot(document.getElementById('root')!).render(<App initial={initial} />)

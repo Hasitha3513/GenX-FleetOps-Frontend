@@ -1,32 +1,78 @@
-# FleetOps · Vehicle maintenance and management
+# FleetOps enterprise frontend
 
-React 19 + TypeScript + Vite. All operations run in the browser. No application server, database, authentication service or telemetry integration is included. The demo uses fictional data. The interface is in English, the currency is LKR and operational dates use Asia/Colombo.
+The enterprise UI is the React and TypeScript app under `/fleetops/`. The existing VMS at `/` keeps its own login, routing and API configuration. Its login page links to FleetOps. No application server, new API, database or authentication provider ships in this branch.
 
-## Run from the VMS repository root
+## Run
 
-Use Node.js 24 with npm. Run `npm ci` followed by `npm run dev:fleetops` and open the URL ending in `/fleetops/`. Camera access requires permission and HTTPS or localhost. The original VMS is at `/`. Both frontends share one dependency lockfile and have separate HTML entries.
+Use Node 24 and npm in the repository root.
 
-## Try the workflows
+```sh
+npm ci
+npm run dev:fleetops
+```
 
-1. Dashboard shows the project and period filters, operating ROI, revenue and cost trends, current fleet status and per-vehicle figures. Choose ROI in the chart selector. Select a vehicle to inspect its usage, maintenance and runs. The dashboard CSV contains all filtered vehicle rows. Status and allocation reflect the current state. Historical figures use each original project.
-2. With the initial data, choose CP LA-3421, open Vehicle QR and use that code. Select an available driver and confirm the starting meter. Scan the same code in Scan QR, or enter CP LA-3421. Enter a higher end reading. HR defaults to elapsed hours at form opening and permits correction to the engine meter. A driver QR also works. Neither QR type authenticates a user. Use the same browser profile for a complete run.
-3. Running charts groups by run start date. Choose Daily or Monthly and filter by driver, vehicle, status or project. Approval starts the next Sri Lankan calendar day after the run ends. Approvals includes five previous-day examples. Approve or return with a reason, then correct and resubmit a returned run. Review names come from Settings.
-4. Register an owner in Hire owners before adding a hired vehicle. Create a project and capacity, add vehicles with KM or HR revenue and hire rates, then allocate available vehicles. End open runs before reassigning a vehicle. Ownership and unit are fixed on creation. Rates and project are captured at run start.
-5. Fuel management records refills, company-paid tank issues, company-paid external purchases and owner-paid external fuel. Only tank issues reduce the project balance. The price is entered per transaction. Owner statements are monthly and can be exported. A negative statement is a balance due, without automated payment or carry-forward.
-6. Create stores and stock items. Use Stock movement to receive, transfer or issue whole units to a vehicle. Item prices are standard costs and movements preserve each transaction price. Schedule maintenance, start it after closing runs and record the final service cost excluding separately issued parts.
-7. Settings exports a JSON snapshot, changes the supervisor name or replaces browser data with a blank or seeded workspace after typed confirmation. There is no JSON import. Data can be lost if browser storage is cleared or reaches its quota. No server synchronization, multi-user locking, role enforcement or tamper-resistant auditing exists.
+Open [FleetOps](http://localhost:5173/fleetops/). Use **Analytics · 12** to open the dashboard switcher. **Search** or **Ctrl K** accepts a plate, person, project, workflow name or requirement ID such as A035. The [implementation register](FEATURES.md) maps all 128 requested items to a working area and describes the limits of the demonstration. Several requirements share the same form, report or business rule.
 
-## Calculations
+## Super Admin preview
 
-- Approved revenue = approved usage × revenue rate. Gross hire = approved usage × hire rate.
-- Hire payable = gross hire less company-paid fuel for hired vehicles. Owner-paid fuel carries no deduction. Issue date determines when fuel is recognized.
-- Operating costs = company fuel + net hire payable + completed services + stock issues. The project tank refill itself is excluded, preventing duplicate cost recognition.
-- Profit = revenue less operating costs. Operating ROI = profit / operating costs × 100. Zero costs produce no ratio. This model excludes capital acquisition, depreciation, salaries, overheads and taxes. It is an operating measure, not a capital return calculation.
-- KPIs are compared to the preceding equal count of months or days. Monthly periods include the current partial month. KM is derived from meter readings, with no GPS or engine connection.
+Choose **Open FleetOps Super Admin preview** on the VMS login screen or open [Super Admin locally](http://localhost:5173/fleetops/?preview=super-admin). The Super Admin workspace lists all dashboards and modules. Its search accepts a task, an area or a requirement ID. Use **Access & identity → Open Super Admin preview** to return from a personal or project-scoped view.
 
-## Project layout
+The display name **Super Admin** uses the existing unrestricted FleetOps `Administrator` identity. That keeps previous audit entries, saved records and independent approval checks intact. The launch link selects the preview profile in the current tab and clears the two optional dashboard filters. It does not create a server account, grant VMS privileges, reset local data or change workspace mode.
 
-- src/domain.ts holds calculations and operational rules. src/seed.ts creates the sample dataset.
-- src/main.tsx handles navigation, summary alerts, local persistence and dialogs. src/ui.tsx contains shared form, table and CSV controls.
-- src/charts.tsx, src/fleet.tsx, src/running.tsx and src/resources.tsx implement each workflow. src/style.css defines desktop and handheld layouts.
-- tests/operations.test.mjs covers metering, QR patterns, time boundaries, approvals, costs, stock and tank integrity. Generated illustrative vehicle thumbnails and the mark are in ../public/fleetops/.
+## First walkthrough
+
+- Start in **Dashboard** for fleet performance. In **Analytics · 12** switch between CEO, Fleet, Vehicle, Project, Fuel, Maintenance, Inventory, Hire, Financial, Driver, Live tracking and Supervisor. Select a project, month or vehicle where applicable. Expand the operating ledger to reconcile source amounts. The tracking page replays sample GPS coordinates, without online map tiles.
+- In **Access & identity**, select a named profile. A preview profile is a test persona. It does not authenticate the operator. Driver and Owner identities derive from the corresponding registers. Create staff profiles with a project assignment to test restricted access. Switch back via the user button at the bottom of the sidebar.
+- Choose driver **Ashan Jayasuriya** in fresh samples. Enter plate CP LA-3421 in Scan QR or scan its printed label. Start a run and scan again to finish with a larger meter reading. Camera access requires permission on localhost or HTTPS. English, Sinhala and Tamil choices cover the main driver and scan actions. Other workspaces are primarily in English.
+- Run charges use the start date in Colombo. Approval opens on the calendar day after the end. Switch to Supervisor to approve a previous-day sample or return it with a reason. Review the exceptions and monthly totals in Daily control. Closed months restrict changes to covered transactions. An independent reviewer must reopen them.
+- In a workflow, click **New record**, save, then **Open** in the record list. For linked actions create their prerequisites first. A purchase request precedes a quote, PO, goods receipt and invoice check. Create as Storekeeper and approve as Administrator when required. Receipt and approval steps ask for evidence. The Access page lists before and after values for local changes.
+- Start a scheduled job in Maintenance. Reserve and issue parts against it under Purchasing & stock. Enter a costing card in Workshop, confirm the estimate as a second person and complete the job. Critical inspection failures also require a separate release.
+- Create a hire agreement for a hired vehicle. Use Fuel control for vouchers linked to runs and secondary tanks. Owner statements, special adjustments and payments are under Hire accounts. Switch to the owner to review the account and raise a dispute. No external payment is executed.
+- **Settings** offers local checks, CSV staging and JSON recovery. The sandbox and initially empty field preview have separate keys. Export before a reset or replacement. To see fresh sample device records on an existing installation use a new browser profile, or back up before using Reload sample data. The preview is not suitable for personal or production records.
+
+## P0 frontend controls
+
+| Report IDs | How to check the change |
+| --- | --- |
+| G01, G04 | In **Settings → Dispatch requirements**, choose a vehicle type and save its required documents and daily pre-start check. New requirements start unchecked. Recorded rest, shift, expiry and critical defect blocks still apply. A future booking does not require a daily check in advance. |
+| G02, G03 | Replace a meter between runs and check the service interval. Correct a work card with a reason and verify that only its current version contributes to the active time split. |
+| G07, G08 | Attach a receipt for station and owner fills. Submit an over-capacity fill through **Fuel vouchers**. A separate reviewer must approve it before stock or owner balances change. Cancel it through the correction workflow. |
+| G10, G11 | Match the same purchase order twice to check the remaining units. Issue a part after a quote and check the refreshed cost before signing off. |
+| G13, G14 | Change an owner balance after submitting a statement. Refresh and recheck it before approval. Partial and final postings use the available balance on an approved statement. **Settings → Owner advance limits** starts at zero per owner per month. |
+| G15 | Close a project period, try to post a related cost, then test reopening with another reviewer. Inspect the earlier totals and the new close. |
+| G31 | In **Stores**, assign a project to each legacy store before using project-specific profiles. Unassigned stores stay hidden from those profiles. Store activity preserves its assigned project. Use an all-project profile for cross-site transfers and the shared parts catalogue. Physical stock follows store location while operating costs follow the charged vehicle. |
+| G32 | In **Access & identity**, select the workspaces a role can view. Set post, approve and export separately across those workspaces. Executive starts read-only. Approval covers workflow transitions. Export includes app print and QR downloads. Use the simulator and a project-specific test profile to verify the result. |
+
+The controls operate in the active browser workspace. They do not prevent browser-level printing, inspection of local storage or switching demo identities. Server enforcement, durable evidence and shared transactions remain deferred.
+
+## Calculation conventions
+
+Approved metered use multiplies the rate captured at start. KM uses actual entered readings. HR suggests elapsed time and allows a corrected meter. Secondary readings and time splits are supporting evidence. The base operating calculation uses the primary meter.
+
+Operating cost includes company-paid fuel, net metered hire, completed service and issued stock. A refundable issue is a negative part charge. Project tank refills do not add expense. A deductible company issue reduces hire once. Owner-paid fills do not reduce hire. Special contract adjustments affect owner settlement separately. Opening balances include earlier net amounts, adjustments and payments. The start-date and issue-date conventions can put a run and its fuel into separate months.
+
+Operating return divides operating profit by operating cost. Margin uses charges as the denominator. Asset return divides net results since purchase by recorded investment. The asset model uses straight-line depreciation, residual value, full average months and flat interest. It excludes repaid principal from expenses. Sample values and thresholds are illustrative. The project charge is an operational valuation. Only certified external work can be invoiced. Report and payroll exports are local CSV files.
+
+## Local architecture and boundaries
+
+- `src/domain.ts` implements the core vehicle, run, fuel, maintenance and stock rules. `src/enterprise/registry.ts` collects 80 workspaces. A workspace can have inputs, commands, linked states, validations and analytical sheets. The same browser data powers boards, statements and exports.
+- `src/enterprise/access.ts` holds role grants, project/company restrictions and personal data filters. The preview company is FleetOps. `src/enterprise/workflow.ts` checks permission on writes and separates submitters from reviewers at designated transitions. Administrators can model role grants and named assignments. UI controls and browser storage are not a security boundary.
+- Storage events share changes between same-origin tabs. The local stale-version check rejects a changed copy. Offline runs queue after the page has loaded. Retry checks local overlaps without replaying the run. It cannot synchronize devices, provide atomic server locks or recover browser data after storage is cleared. Attachments are compressed locally and subject to quota.
+- Delivery, device readings, geofence checks and payments are local simulations or user-entered records. The forecasting view uses mean failure intervals and a holdout comparison to a 30-day baseline. Event review uses explicit thresholds. No deployed ML service, live GPS, background delivery, independent audit archive, remote backup or production enforcement exists.
+- When a backend is commissioned, validate endpoint contracts, enforce authorization and approval separation on every request, persist role/company/project scopes, issue unique transaction IDs, use atomic concurrency and period locks, and verify cross-device retries. Current checks exercise local contracts only. The original VMS report routes remain separate. New report views are in FleetOps.
+
+## Verification
+
+```sh
+npm test
+npm run build
+```
+
+The browser checks require Python Playwright and Chromium, and a local Vite server. They create a fresh isolated browser context and do not use the operator's saved demo workspace.
+
+```sh
+FLEET_URL=http://127.0.0.1:5173/fleetops/ python3 fleetops/tests/browser.py
+FLEET_URL=http://127.0.0.1:5173/fleetops/ python3 fleetops/tests/screens.py
+```
+
+Set CHROMIUM to use an installed Chromium binary. The first check exercises transactions and permissions. The second verifies both viewport sizes, dashboard rendering, workflow navigation, form opening and page overflow. Rendering is not an end-to-end assertion for every business case.

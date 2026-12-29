@@ -1,3 +1,7 @@
+import { can, canAct } from './enterprise/access'
+import { tr } from './enterprise/lang'
+import jsQR from 'jsqr'
+import { Photo } from './enterprise/attachment'
 import { useEffect, useRef, useState } from 'react'
 import { QRCodeCanvas } from 'qrcode.react'
 import { ScanLine, Printer, Camera, ImageUp, Check, Download } from 'lucide-react'
@@ -45,9 +49,9 @@ import {
 } from './domain'
 
 export function Code({ id, kind }: { id: string; kind: 'driver' | 'vehicle' }) {
-  const { db, open } = useApp(),
+  const { db, open, actor } = useApp(),
     name = kind === 'vehicle' ? get(db.vehicles, id).plate : get(db.drivers, id).name
-  const code = qrText(kind, id)
+  const code = qrText(kind, (kind === 'vehicle' ? get(db.vehicles, id) : get(db.drivers, id)).qr || id)
   const qr = useRef<HTMLCanvasElement>(null)
   function download() {
     qr.current!.toBlob((blob) => {
@@ -78,14 +82,18 @@ export function Code({ id, kind }: { id: string; kind: 'driver' | 'vehicle' }) {
         <code>{code}</code>
       </section>
       <div className="footer">
-        <button className="outline" onClick={download}>
-          <Download />
-          PNG
-        </button>
-        <button className="outline" onClick={() => window.print()}>
-          <Printer />
-          Print
-        </button>
+        {canAct(actor, db, 'export') && (
+          <button className="outline" onClick={download}>
+            <Download />
+            PNG
+          </button>
+        )}
+        {canAct(actor, db, 'export') && (
+          <button className="outline" onClick={() => window.print()}>
+            <Printer />
+            Print
+          </button>
+        )}
         <button
           className="primary"
           onClick={() => open('run', kind === 'vehicle' ? id : '', kind === 'driver' ? id : '')}
@@ -112,7 +120,6 @@ export function Scan() {
     }
   }
   async function decode(frame: CanvasImageSource, w: number, h: number) {
-    const { default: jsQR } = await import('jsqr')
     const canvas = document.createElement('canvas'),
       ratio = Math.min(1000 / Math.max(w, h), 1)
     canvas.width = w * ratio
@@ -192,8 +199,8 @@ export function Scan() {
     }
   }
   return (
-    <Modal title="Scan QR">
-      <p>Scan a vehicle or driver code to start a run. Scan again to close the active run.</p>
+    <Modal title={tr('Scan QR')}>
+      <p>{tr('Scan a vehicle or driver code to start a run. Scan again to close the active run.')}</p>
       {camera && <video ref={video} playsInline muted />}
       <div className="actions scanbuttons">
         <button
@@ -204,7 +211,7 @@ export function Scan() {
           }}
         >
           <Camera />
-          {camera ? 'Stop camera' : 'Open camera'}
+          {camera ? tr('Stop camera') : tr('Open camera')}
         </button>
         <input
           ref={upload}
@@ -218,7 +225,7 @@ export function Scan() {
         />
         <button className="outline" onClick={() => upload.current?.click()}>
           <ImageUp />
-          Upload image
+          {tr('Upload image')}
         </button>
       </div>
       <form
@@ -228,25 +235,25 @@ export function Scan() {
         }}
       >
         <Input
-          label="QR text or registration"
+          label={tr('QR text or registration')}
           placeholder="WP CAB-4521"
           value={s}
           onChange={(e) => setS(e.target.value)}
         />
         <div className="footer">
           <button className="outline" type="button" onClick={() => open('run')}>
-            Manual entry
+            {tr('Manual entry')}
           </button>
-          <button className="primary">Continue</button>
+          <button className="primary">{tr('Continue')}</button>
         </div>
       </form>
     </Modal>
   )
 }
 export function RunForm({ id = '', driver = '' }: { id?: string; driver?: string }) {
-  const { db, save } = useApp(),
+  const { db, save, actor } = useApp(),
     [vehicle, set] = useState(id),
-    [person, select] = useState(driver),
+    [person, select] = useState(actor.role === 'Driver' ? actor.person : driver),
     [reading, read] = useState('')
   const v = get(db.vehicles, vehicle),
     r = active(db, vehicle),
@@ -256,19 +263,24 @@ export function RunForm({ id = '', driver = '' }: { id?: string; driver?: string
   const meter = reading || (v ? String(r ? (hr ? round(v.meter + elapsed) : '') : v.meter) : '')
   return (
     <Form
-      title={r ? 'End run' : 'Start run'}
-      button={r ? 'End run' : 'Start run'}
+      title={r ? tr('End run') : tr('Start run')}
+      button={r ? tr('End run') : tr('Start run')}
       submit={(s) =>
         save(
           (db) => {
-            if (r) endRun(db, vehicle, d, +s.reading, s.note)
-            else startRun(db, vehicle, d, +s.reading, s.note)
+            if (r) {
+              endRun(db, vehicle, d, +s.reading, s.note)
+              get(db.runs, r.id).endPhoto = s.photo
+            } else {
+              startRun(db, vehicle, d, +s.reading, s.note)
+              db.runs[0].startPhoto = s.photo
+            }
           },
           r ? 'Run closed • pending supervisor approval' : 'Run started',
         )
       }
     >
-      <Field label="Vehicle" full>
+      <Field label={tr('Vehicle')} full>
         <Select
           required
           label="Vehicle"
@@ -279,21 +291,21 @@ export function RunForm({ id = '', driver = '' }: { id?: string; driver?: string
             read('')
           }}
         >
-          <option value="">Select vehicle</option>
+          <option value="">{tr('Select vehicle')}</option>
           <VehicleOptions
             list={db.vehicles.filter((x) => !driver || !!id || status(db, x) === 'Available')}
           />
         </Select>
       </Field>
-      <Field label="Driver" full>
+      <Field label={tr('Driver')} full>
         <Select
           required
           label="Driver"
-          disabled={!!r || !!driver}
+          disabled={!!r || !!driver || actor.role === 'Driver'}
           value={d}
           onChange={(e) => select(e.target.value)}
         >
-          <option value="">Select driver</option>
+          <option value="">{tr('Select driver')}</option>
           <Options
             rows={db.drivers.filter(
               (x) => x.id === d || !db.runs.some((y) => y.driver === x.id && y.state === 'Running'),
@@ -320,7 +332,7 @@ export function RunForm({ id = '', driver = '' }: { id?: string; driver?: string
           </p>
           <Input
             full
-            label={(r ? 'End' : 'Start') + ' reading (' + v.unit + ')'}
+            label={tr(r ? 'End reading' : 'Start reading') + ' (' + v.unit + ')'}
             name="reading"
             type="number"
             min={v.meter}
@@ -338,10 +350,11 @@ export function RunForm({ id = '', driver = '' }: { id?: string; driver?: string
               )}
             </div>
           )}
+          <Photo label={tr('Meter photo (optional)')} />
           <Input
             key={r?.id || vehicle}
             full
-            label="Work notes (optional)"
+            label={tr('Work notes (optional)')}
             name="note"
             required={false}
             defaultValue={r?.note}
@@ -352,7 +365,7 @@ export function RunForm({ id = '', driver = '' }: { id?: string; driver?: string
   )
 }
 export function RunTable({ runs, limit = 10 }: { runs: Run[]; limit?: number }) {
-  const { db, open } = useApp()
+  const { db, open, actor } = useApp()
   return (
     <Table
       list={runs}
@@ -371,17 +384,24 @@ export function RunTable({ runs, limit = 10 }: { runs: Run[]; limit?: number }) 
               {stamp(r.start)} – {r.end ? stamp(r.end) : 'Now'}
             </small>
           </td>
-          <td>{r.end ? num(amount(r)) + ' ' + r.unit : '—'}</td>
+          <td>
+            {r.end ? num(amount(r)) + ' ' + r.unit : '—'}
+            <small>
+              {num(r.from)} → {r.to === undefined ? '…' : num(r.to)} ·{' '}
+              {db.office?.entries.filter((x) => x.kind === 'load' && x.run === r.id).length || 0} loads
+            </small>
+          </td>
           <td>
             <Pill s={r.state} />
           </td>
           <td>
             <button
               className="link"
+              disabled={!r.end && (!canAct(actor, db, 'post') || !can(actor, db, 'scan'))}
               onClick={() => (r.end ? open('review', r.id) : open('run', r.vehicle))}
             >
               {!r.end
-                ? 'End run'
+                ? tr('End run')
                 : eligible(r)
                   ? 'Review'
                   : r.state === 'Returned'
@@ -395,7 +415,7 @@ export function RunTable({ runs, limit = 10 }: { runs: Run[]; limit?: number }) 
   )
 }
 export function Running({ id, approvals = false }: { id: string; approvals?: boolean }) {
-  const { db, open } = useApp()
+  const { db, open, actor } = useApp()
   const [mode, setMode] = useState('Monthly'),
     [date, setDate] = useState(day()),
     [q, set] = useState(''),
@@ -439,10 +459,12 @@ export function Running({ id, approvals = false }: { id: string; approvals?: boo
                 e.target.value && setDate(e.target.value + (mode === 'Daily' ? '' : '-01'))
               }
             />
-            <button className="primary" onClick={() => open('scan')}>
-              <ScanLine />
-              Scan QR
-            </button>
+            {canAct(actor, db, 'post') && can(actor, db, 'scan') && (
+              <button className="primary" onClick={() => open('scan')}>
+                <ScanLine />
+                Scan QR
+              </button>
+            )}
           </>
         )}
       </Heading>
@@ -516,16 +538,25 @@ export function Running({ id, approvals = false }: { id: string; approvals?: boo
             }
           />
         </div>
-        <RunTable runs={runs} />
+        {canAct(actor, db, 'export') && (
+          <button className="outline" onClick={() => window.print()}>
+            Print running sheet
+          </button>
+        )}
+        <RunTable runs={runs} limit={Math.max(runs.length, 1)} />
+        <p className="block">
+          Driver signature ____________________　 Supervisor signature ____________________
+        </p>
       </section>
     </>
   )
 }
 export function Review({ id }: { id: string }) {
-  const { db, save } = useApp(),
+  const { db, save, actor } = useApp(),
     r = get(db.runs, id),
     [reason, set] = useState('')
-  if (r.state === 'Returned')
+  const approve = can(actor, db, 'approvals') && canAct(actor, db, 'approve')
+  if (r.state === 'Returned' && canAct(actor, db, 'post') && can(actor, db, 'approvals'))
     return (
       <Form
         title="Correct returned run"
@@ -540,7 +571,7 @@ export function Review({ id }: { id: string }) {
       </Form>
     )
   return (
-    <Modal title={eligible(r) ? 'Supervisor review' : 'Run details'}>
+    <Modal title={eligible(r) && approve ? 'Supervisor review' : 'Run details'}>
       <CardHead title={get(db.vehicles, r.vehicle).plate}>
         <Pill s={r.state} />
       </CardHead>
@@ -562,7 +593,10 @@ export function Review({ id }: { id: string }) {
           </div>
         ))}
       </div>
-      {eligible(r) ? (
+      {[r.startPhoto, r.endPhoto].map(
+        (img, i) => img && <img key={i} width="160" src={img} alt="Meter evidence" />,
+      )}
+      {eligible(r) && approve ? (
         <>
           <p>Reviewing as {db.manager}</p>
           <Input
@@ -575,14 +609,14 @@ export function Review({ id }: { id: string }) {
             <button
               className="outline"
               onClick={() =>
-                save((d) => review(d, id, 'Returned', reason), 'Run returned for correction')
+                save((d) => review(d, id, 'Returned', reason), 'Run returned for correction', 'approve')
               }
             >
               Return
             </button>
             <button
               className="primary"
-              onClick={() => save((d) => review(d, id, 'Approved', ''), 'Run approved')}
+              onClick={() => save((d) => review(d, id, 'Approved', ''), 'Run approved', 'approve')}
             >
               <Check />
               Approve run
@@ -591,9 +625,13 @@ export function Review({ id }: { id: string }) {
         </>
       ) : (
         <p className="info">
-          {r.state === 'Pending'
-            ? 'Review from ' + nice(shift(day(r.end!), 1))
-            : 'Approved by ' + r.review + ' • ' + nice(day(r.reviewed!))}
+          {r.state === 'Returned'
+            ? r.reason
+            : eligible(r)
+              ? 'Awaiting supervisor review'
+              : r.state === 'Pending'
+                ? 'Review from ' + nice(shift(day(r.end!), 1))
+                : 'Approved by ' + r.review + ' • ' + nice(day(r.reviewed!))}
         </p>
       )}
     </Modal>

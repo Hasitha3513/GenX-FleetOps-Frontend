@@ -1,6 +1,8 @@
+import { checkClearance } from './enterprise/clearance.ts'
 export type Project = { id: string; name: string; site: string; cap: number; level: number }
-export type Person = { id: string; name: string; phone: string; details: string }
+export type Person = { qr?: string; id: string; name: string; phone: string; details: string }
 export type Vehicle = {
+  qr?: string
   id: string
   plate: string
   model: string
@@ -13,6 +15,11 @@ export type Vehicle = {
   hire: number
 }
 export type Run = {
+  contract?: string
+  included?: boolean
+  maker?: string
+  startPhoto?: string
+  endPhoto?: string
   id: string
   vehicle: string
   driver: string
@@ -32,6 +39,11 @@ export type Run = {
   reason?: string
 }
 export type Fuel = {
+  receipt?: string
+  capacity?: number
+  voucher?: string
+  void?: boolean
+  included?: boolean
   id: string
   day: string
   project: string
@@ -51,14 +63,15 @@ export type Job = {
   done?: string
   cost: number
 }
-export type Store = { id: string; name: string; site: string; keeper: string }
+export type Store = { project?: string; id: string; name: string; site: string; keeper: string }
 export type Part = { id: string; sku: string; name: string; price: number; min: number }
 export type Movement = {
+  job?: string
   id: string
   day: string
   part: string
   store: string
-  action: 'Receive' | 'Issue' | 'Transfer'
+  action: 'Receive' | 'Issue' | 'Transfer' | 'Adjustment'
   target: string
   vehicle: string
   project: string
@@ -66,6 +79,7 @@ export type Movement = {
   price: number
 }
 export type Db = {
+  office?: import('./enterprise/access').Office
   projects: Project[]
   owners: Person[]
   drivers: Person[]
@@ -76,6 +90,8 @@ export type Db = {
   stores: Store[]
   parts: Part[]
   moves: Movement[]
+  // Derived for scoped views only. A vehicle may cost one project and draw stock from another.
+  stockLedger?: Movement[]
   manager: string
 }
 export const uid = () => crypto.randomUUID()
@@ -112,11 +128,18 @@ export const nice = (s: string) =>
 export const amount = (r: Run) => round((r.to ?? r.from) - r.from)
 export const value = (f: Fuel) => round(f.qty * f.price)
 export const stock = (db: Db, p: string, s: string) =>
-  db.moves.reduce(
+  (db.stockLedger ?? db.moves).reduce(
     (n, m) =>
       m.part !== p
         ? n
-        : n + (m.store === s ? (m.action === 'Receive' ? m.qty : -m.qty) : m.target === s ? m.qty : 0),
+        : n +
+          (m.store === s
+            ? m.action === 'Receive' || m.action === 'Adjustment'
+              ? m.qty
+              : -m.qty
+            : m.target === s
+              ? m.qty
+              : 0),
     0,
   )
 export const active = (db: Db, id: string) =>
@@ -139,6 +162,10 @@ function positive(n: number) {
   check(Number.isFinite(n) && n > 0, 'Enter a positive amount.')
 }
 export function allocate(db: Db, id: string, project: string) {
+  check(
+    !db.office?.entries.some((x) => x.kind === 'disposal' && x.vehicle === id && x.state === 'Approved'),
+    'Disposed vehicle',
+  )
   const v = get(db.vehicles, id)
   check(!active(db, id), 'End the current run before reallocating this vehicle.')
   check(!project || get(db.projects, project), 'Choose a project.')
@@ -163,7 +190,12 @@ export function startRun(
     reading >= v.meter && Number.isFinite(reading),
     'Start reading cannot be below the last reading.',
   )
-  const { project, owner, charge, hire, unit } = v
+  checkClearance(db, v, driver, new Date(+now + 330 * 60000).toISOString().slice(0, 16))
+  const { project, owner, charge, unit } = v
+  const agreement = db.office?.entries.find(
+    (x) => x.kind === 'contract' && x.vehicle === id && x.start <= day(now) && x.end >= day(now),
+  )
+  const hire = agreement ? +agreement.rate : v.hire
   db.runs.unshift({
     id: uid(),
     vehicle: id,
@@ -177,6 +209,8 @@ export function startRun(
     hire,
     note,
     state: 'Running',
+    contract: agreement?.id,
+    included: agreement?.fuelPolicy === 'Included',
   })
   v.meter = reading
 }
@@ -267,6 +301,11 @@ export function fuelEntry(
     vehicle: source === 'Refill' ? '' : vehicle,
     owner: source === 'Refill' ? '' : v.owner,
     source,
+    included:
+      source !== 'Refill' &&
+      db.office?.entries.find(
+        (x) => x.kind === 'contract' && x.vehicle === vehicle && x.start <= date && x.end >= date,
+      )?.fuelPolicy === 'Included',
     qty,
     price,
   })
@@ -301,7 +340,7 @@ export function move(
     price: item.price,
     target: action === 'Transfer' ? target : '',
     vehicle: action === 'Issue' ? vehicle : '',
-    project: action === 'Issue' ? v.project : '',
+    project: action === 'Issue' ? v.project : get(db.stores, store).project || '',
   })
 }
 export function beginJob(db: Db, id: string) {
@@ -352,11 +391,11 @@ export function stats(db: Db, s: Scope = {}) {
     else hr += n
   }
   for (const f of db.fuel) {
-    if (f.source === 'Refill' || !within(f, f.day)) continue
+    if (f.void || f.source === 'Refill' || !within(f, f.day)) continue
     litres += f.qty
     if (f.source === 'Owner') continue
     fuel += value(f)
-    if (f.owner) deduction += value(f)
+    if (f.owner && !f.included) deduction += value(f)
   }
   for (const j of db.jobs) if (j.done && within(j, j.done)) service += j.cost
   for (const m of db.moves) if (m.action === 'Issue' && within(m, m.day)) parts += round(m.qty * m.price)
@@ -382,12 +421,23 @@ export function stats(db: Db, s: Scope = {}) {
 }
 export const qrText = (kind: 'driver' | 'vehicle', id: string) => 'fleetops:v1:' + kind + ':' + id
 export function resolveCode(db: Db, code: string) {
-  const s = code.trim().toLowerCase()
+  let s = code.trim().toLowerCase()
+  if (s.startsWith('{')) {
+    try {
+      const payload = JSON.parse(code)
+      s = String(payload.registrationNumber || payload.plate || '')
+        .trim()
+        .toLowerCase()
+    } catch {
+      throw Error('Invalid legacy QR')
+    }
+  }
+
   const v = db.vehicles.find(
-    (v) => qrText('vehicle', v.id).toLowerCase() === s || v.plate.toLowerCase() === s,
+    (v) => qrText('vehicle', v.qr || v.id).toLowerCase() === s || v.plate.toLowerCase() === s,
   )
   if (v) return { vehicle: v.id, driver: active(db, v.id)?.driver || '' }
-  const d = db.drivers.find((d) => qrText('driver', d.id).toLowerCase() === s)
+  const d = db.drivers.find((d) => qrText('driver', d.qr || d.id).toLowerCase() === s)
   if (d)
     return {
       driver: d.id,
