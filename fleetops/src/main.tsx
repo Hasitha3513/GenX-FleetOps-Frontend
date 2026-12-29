@@ -1,3 +1,7 @@
+import { Desk } from './enterprise/Desk'
+import { areas } from './enterprise/registry'
+import { Driver } from './enterprise/Driver'
+import { control, flush } from './enterprise/running'
 import { useState, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -68,6 +72,8 @@ const groups: { name: string; links: [string, string, typeof Truck][] }[] = [
   {
     name: 'Operations',
     links: [
+      ['field', 'Driver desk', ScanLine],
+      ['review', 'Daily control', CalendarDays],
       ['runs', 'Running charts', ClipboardList],
       ['approvals', 'Approvals', ListChecks],
       ['maintenance', 'Maintenance', Wrench],
@@ -198,6 +204,8 @@ function App() {
       const d = structuredClone(raw)
       ensure(allowed(current) || (modal?.name === 'run' && allowed('scan')), 'Permission denied')
       fn(d)
+      control(raw, d, actor, !navigator.onLine)
+      if (navigator.onLine) flush(d)
       track(raw, d, actor, message)
       write(d)
       notify(message)
@@ -244,6 +252,13 @@ function App() {
             </button>
           </div>
         </div>
+      )
+    if (areas[current])
+      return (
+        <>
+          {current === 'field' && <Driver />}
+          <Desk area={current} arg={arg} />
+        </>
       )
     switch (page) {
       case 'vehicles':

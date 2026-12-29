@@ -1,0 +1,272 @@
+import { useState } from 'react'
+import { Plus, Printer, ArrowRight, ChevronRight } from 'lucide-react'
+import { useApp, Heading, Input, Field, Select, Table, Export, csv, SearchBox, num } from '../ui'
+import { day } from '../domain'
+import { records, type Entry } from './access'
+import { choices, post, advance, specs, type Sheet } from './workflow'
+import { features, areas } from './registry'
+import { Photo } from './attachment'
+export function Sheets({ sheets }: { sheets: Sheet[] }) {
+  return (
+    <>
+      {sheets.map((s) => (
+        <section className="card report" key={s.title}>
+          <div className="cardhead">
+            <h2>{s.title}</h2>
+            <Export compact onClick={() => csv(s.title, [s.columns.split('|'), ...s.rows])} />
+          </div>
+          <Table
+            heads={s.columns.split('|')}
+            list={s.rows}
+            row={(r, i) => (
+              <tr key={i}>
+                {r.map((c, j) => (
+                  <td key={j}>{typeof c === 'number' ? num(c) : c}</td>
+                ))}
+              </tr>
+            )}
+          />
+        </section>
+      ))}
+    </>
+  )
+}
+export function Desk({ area, arg }: { area: string; arg: string }) {
+  const { db, actor, save, go } = useApp()
+  const all = features.filter((f) => f.area === area),
+    f = all.find((x) => x.key === arg) || all[0]
+  const [adding, add] = useState(false),
+    [q, search] = useState(''),
+    [detail, set] = useState('')
+  if (!f) return null
+  const fields = specs(f),
+    rows = records(db, f.key),
+    labels = new Map(fields.map((x) => [x.key, x.label]))
+  const options = new Map(fields.map((x) => [x.key, new Map(choices(db, x.kind) || [])]))
+  const display = (x: Entry, key: string) => options.get(key)?.get(x[key]) || x[key] || '—'
+  const selected = rows.find((x) => x.id === detail)
+  const list = rows.filter((x) =>
+    [x.date, x.state, x.id, ...fields.map((t) => display(x, t.key))]
+      .join(' ')
+      .toLowerCase()
+      .includes(q.toLowerCase()),
+  )
+  const next = selected && f.steps?.[f.steps.indexOf(selected.state) + 1]
+  return (
+    <>
+      <Heading title={areas[area]} sub={db.office?.mode + ' · ' + actor.role + ' · Local records'}>
+        <button className="outline" onClick={() => window.print()}>
+          <Printer />
+          Print
+        </button>
+      </Heading>
+      <div className="desk">
+        <section className="card menu">
+          <SearchMenu area={area} active={f.key} />
+        </section>
+        <div className="station">
+          <section className="card block">
+            <div className="workspaceTitle">
+              <h2>{f.title}</h2>
+              {fields.length > 0 && (
+                <button
+                  className="primary"
+                  onClick={() => {
+                    add(!adding)
+                    set('')
+                  }}
+                >
+                  {!adding && <Plus />}
+                  {adding ? 'Cancel' : 'New record'}
+                </button>
+              )}
+            </div>
+            <p className="muted">{f.help}</p>
+            {adding && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  const data = Object.fromEntries(new FormData(e.currentTarget)) as Record<
+                    string,
+                    string
+                  >
+                  if (
+                    save((d) => {
+                      post(d, f, data, actor)
+                    }, f.title + ' saved')
+                  ) {
+                    add(false)
+                    search('')
+                  }
+                }}
+              >
+                <div className="checks">
+                  {fields.map(({ key, kind, label, required }) => {
+                    const opts = choices(db, kind)
+                    if (opts)
+                      return (
+                        <Field key={key} label={label}>
+                          <Select required={required} name={key} label={label}>
+                            <option value="">Choose {label.toLowerCase()}</option>
+                            {opts.map(([id, n]) => (
+                              <option key={id} value={id}>
+                                {n}
+                              </option>
+                            ))}
+                          </Select>
+                          {!opts.length && (
+                            <small className="muted">Add {kind.replace('@', '')} records first</small>
+                          )}
+                        </Field>
+                      )
+                    if (kind === 'photo')
+                      return <Photo name={key} key={key} required={required} label={label} />
+                    const n = ['num', 'positive', 'int', 'decimal'].includes(kind)
+                    return (
+                      <Input
+                        key={key}
+                        label={label + (required ? '' : ' (optional)')}
+                        name={key}
+                        required={required}
+                        type={n ? 'number' : kind}
+                        min={
+                          n ? (kind === 'decimal' ? -1e9 : kind === 'positive' ? 0.001 : 0) : undefined
+                        }
+                        step={n ? (kind === 'int' ? 1 : 'any') : undefined}
+                        defaultValue={
+                          kind === 'date' ? day() : kind === 'month' ? day().slice(0, 7) : undefined
+                        }
+                        maxLength={260}
+                      />
+                    )
+                  })}
+                </div>
+                <button className="primary">
+                  Save record <ArrowRight />
+                </button>
+              </form>
+            )}
+            {selected && (
+              <>
+                <dl className="previewData">
+                  {Object.keys(selected)
+                    .filter((k) => !['kind', 'id'].includes(k) && selected[k])
+                    .map((k) => (
+                      <div key={k}>
+                        <dt>{labels.get(k) || k}</dt>
+                        <dd>
+                          {selected[k].startsWith('data:image/jpeg;base64,') ? (
+                            <img src={selected[k]} width="145" alt="Evidence" />
+                          ) : (
+                            display(selected, k)
+                          )}
+                        </dd>
+                      </div>
+                    ))}
+                </dl>
+                {next && (
+                  <form
+                    className="checks"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      const reason = new FormData(e.currentTarget).get('reason') as string
+                      if (save((d) => advance(d, f, selected.id, actor, reason), f.title + ' · ' + next))
+                        set('')
+                    }}
+                  >
+                    <Input name="reason" label="Reason or evidence" />
+                    <button className="primary">
+                      {next}
+                      <ChevronRight />
+                    </button>
+                  </form>
+                )}
+                <button className="outline" onClick={() => set('')}>
+                  Close details
+                </button>
+              </>
+            )}
+          </section>
+          {f.analysis && <Sheets sheets={f.analysis(db)} />}
+          {!!fields.length && (
+            <section className="card">
+              <div className="cardhead">
+                <SearchBox q={q} set={search} hint="Find records" />
+                <Export
+                  compact
+                  onClick={() =>
+                    csv(f.title, [
+                      ['ID', 'Date', ...fields.map((x) => x.label), 'Status'],
+                      ...list.map((o) => [
+                        o.id,
+                        o.date,
+                        ...fields.map((x) =>
+                          x.kind === 'photo' ? (o[x.key] ? 'Attached' : '—') : display(o, x.key),
+                        ),
+                        o.state,
+                      ]),
+                    ])
+                  }
+                />
+              </div>
+              <Table
+                heads={['Record', ...fields.slice(0, 2).map((x) => x.label), 'State', '']}
+                list={list}
+                row={(x) => (
+                  <tr key={x.id}>
+                    <td>
+                      {x.date}
+                      <small>{x.id.slice(0, 5)}</small>
+                    </td>
+                    {fields.slice(0, 2).map((t) => (
+                      <td key={t.key}>{display(x, t.key)}</td>
+                    ))}
+                    <td>{x.state}</td>
+                    <td>
+                      <button
+                        className="link"
+                        onClick={() => {
+                          set(x.id)
+                          add(false)
+                          window.scrollTo(0, 0)
+                        }}
+                      >
+                        Open
+                      </button>
+                    </td>
+                  </tr>
+                )}
+              />
+            </section>
+          )}
+          <button className="link exitDesk" onClick={() => go('access')}>
+            {actor.name} · Switch profile
+          </button>
+        </div>
+      </div>
+    </>
+  )
+}
+function SearchMenu({ area, active }: { area: string; active: string }) {
+  const { go } = useApp(),
+    [q, set] = useState('')
+  return (
+    <>
+      <SearchBox q={q} set={set} hint="Find workflow" />
+      {features
+        .filter(
+          (f) => f.area === area && (f.title + ' ' + f.help).toLowerCase().includes(q.toLowerCase()),
+        )
+        .map((f) => (
+          <button
+            className={active === f.key ? 'chosen' : ''}
+            key={f.key}
+            onClick={() => go(area, f.key)}
+          >
+            {f.title}
+            <ChevronRight size={15} />
+          </button>
+        ))}
+    </>
+  )
+}

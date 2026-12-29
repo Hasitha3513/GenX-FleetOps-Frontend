@@ -1,3 +1,4 @@
+import { Photo } from './enterprise/attachment'
 import { useEffect, useRef, useState } from 'react'
 import { QRCodeCanvas } from 'qrcode.react'
 import { ScanLine, Printer, Camera, ImageUp, Check, Download } from 'lucide-react'
@@ -47,7 +48,7 @@ import {
 export function Code({ id, kind }: { id: string; kind: 'driver' | 'vehicle' }) {
   const { db, open } = useApp(),
     name = kind === 'vehicle' ? get(db.vehicles, id).plate : get(db.drivers, id).name
-  const code = qrText(kind, id)
+  const code = qrText(kind, (kind === 'vehicle' ? get(db.vehicles, id) : get(db.drivers, id)).qr || id)
   const qr = useRef<HTMLCanvasElement>(null)
   function download() {
     qr.current!.toBlob((blob) => {
@@ -244,9 +245,9 @@ export function Scan() {
   )
 }
 export function RunForm({ id = '', driver = '' }: { id?: string; driver?: string }) {
-  const { db, save } = useApp(),
+  const { db, save, actor } = useApp(),
     [vehicle, set] = useState(id),
-    [person, select] = useState(driver),
+    [person, select] = useState(actor.role === 'Driver' ? actor.person : driver),
     [reading, read] = useState('')
   const v = get(db.vehicles, vehicle),
     r = active(db, vehicle),
@@ -261,8 +262,13 @@ export function RunForm({ id = '', driver = '' }: { id?: string; driver?: string
       submit={(s) =>
         save(
           (db) => {
-            if (r) endRun(db, vehicle, d, +s.reading, s.note)
-            else startRun(db, vehicle, d, +s.reading, s.note)
+            if (r) {
+              endRun(db, vehicle, d, +s.reading, s.note)
+              get(db.runs, r.id).endPhoto = s.photo
+            } else {
+              startRun(db, vehicle, d, +s.reading, s.note)
+              db.runs[0].startPhoto = s.photo
+            }
           },
           r ? 'Run closed • pending supervisor approval' : 'Run started',
         )
@@ -289,7 +295,7 @@ export function RunForm({ id = '', driver = '' }: { id?: string; driver?: string
         <Select
           required
           label="Driver"
-          disabled={!!r || !!driver}
+          disabled={!!r || !!driver || actor.role === 'Driver'}
           value={d}
           onChange={(e) => select(e.target.value)}
         >
@@ -338,6 +344,7 @@ export function RunForm({ id = '', driver = '' }: { id?: string; driver?: string
               )}
             </div>
           )}
+          <Photo label="Meter photo (optional)" />
           <Input
             key={r?.id || vehicle}
             full
@@ -516,7 +523,13 @@ export function Running({ id, approvals = false }: { id: string; approvals?: boo
             }
           />
         </div>
-        <RunTable runs={runs} />
+        <button className="outline" onClick={() => window.print()}>
+          Print running sheet
+        </button>
+        <RunTable runs={runs} limit={Math.max(runs.length, 1)} />
+        <p className="block">
+          Driver signature ____________________　 Supervisor signature ____________________
+        </p>
       </section>
     </>
   )
@@ -562,6 +575,9 @@ export function Review({ id }: { id: string }) {
           </div>
         ))}
       </div>
+      {[r.startPhoto, r.endPhoto].map(
+        (img, i) => img && <img key={i} width="160" src={img} alt="Meter evidence" />,
+      )}
       {eligible(r) ? (
         <>
           <p>Reviewing as {db.manager}</p>

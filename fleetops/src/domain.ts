@@ -1,6 +1,7 @@
 export type Project = { id: string; name: string; site: string; cap: number; level: number }
-export type Person = { id: string; name: string; phone: string; details: string }
+export type Person = { qr?: string; id: string; name: string; phone: string; details: string }
 export type Vehicle = {
+  qr?: string
   id: string
   plate: string
   model: string
@@ -13,6 +14,9 @@ export type Vehicle = {
   hire: number
 }
 export type Run = {
+  maker?: string
+  startPhoto?: string
+  endPhoto?: string
   id: string
   vehicle: string
   driver: string
@@ -383,12 +387,23 @@ export function stats(db: Db, s: Scope = {}) {
 }
 export const qrText = (kind: 'driver' | 'vehicle', id: string) => 'fleetops:v1:' + kind + ':' + id
 export function resolveCode(db: Db, code: string) {
-  const s = code.trim().toLowerCase()
+  let s = code.trim().toLowerCase()
+  if (s.startsWith('{')) {
+    try {
+      const payload = JSON.parse(code)
+      s = String(payload.registrationNumber || payload.plate || '')
+        .trim()
+        .toLowerCase()
+    } catch {
+      throw Error('Invalid legacy QR')
+    }
+  }
+
   const v = db.vehicles.find(
-    (v) => qrText('vehicle', v.id).toLowerCase() === s || v.plate.toLowerCase() === s,
+    (v) => qrText('vehicle', v.qr || v.id).toLowerCase() === s || v.plate.toLowerCase() === s,
   )
   if (v) return { vehicle: v.id, driver: active(db, v.id)?.driver || '' }
-  const d = db.drivers.find((d) => qrText('driver', d.id).toLowerCase() === s)
+  const d = db.drivers.find((d) => qrText('driver', d.qr || d.id).toLowerCase() === s)
   if (d)
     return {
       driver: d.id,
