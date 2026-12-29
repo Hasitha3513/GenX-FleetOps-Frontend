@@ -106,6 +106,11 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
               )}
             </div>
             <p className="muted">{f.help}</p>
+            {f.key === 'supplier' && actor.role === 'Administrator' && (
+              <button className="outline" onClick={() => go('suppliers')}>
+                Open supplier profiles
+              </button>
+            )}
             {['shipment', 'tankMove'].includes(f.key) && can(actor, db, 'transfers') && (
               <button className="outline" onClick={() => go('transfers')}>
                 Project transfers →

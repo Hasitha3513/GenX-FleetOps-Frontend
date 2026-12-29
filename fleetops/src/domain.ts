@@ -13,7 +13,18 @@ export type Project = {
   cap: number
   level: number
 }
-export type Person = { qr?: string; id: string; name: string; phone: string; details: string }
+export type Person = {
+  disabled?: boolean
+  licenceUntil?: string
+  site?: string
+  joined?: string
+  absences?: string[][]
+  qr?: string
+  id: string
+  name: string
+  phone: string
+  details: string
+}
 export type Vehicle = {
   plantNo?: string
   brandId?: string
@@ -107,6 +118,7 @@ export type Movement = {
   price: number
 }
 export type Db = {
+  hr?: import('./enterprise/people.ts').HR
   transfers?: import('./enterprise/exchange.ts').Transfer[]
   categories?: import('./enterprise/catalog.ts').Branch[]
   makes?: import('./enterprise/makes.ts').Make[]

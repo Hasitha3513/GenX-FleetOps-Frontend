@@ -254,7 +254,10 @@ export const supplyFeatures = [
     (d, e) => {
       unique(records(d, e.kind), e)
       const supplier = entry(d, e.vendor)!
-      ensure(supplier.state !== 'Superseded', 'Use the current supplier revision')
+      ensure(
+        supplier.state !== 'Superseded' && supplier.paused !== 'yes',
+        'Use the current supplier revision',
+      )
       e.supplier = supplier.name
       e.supplierCode = supplier.ref
       e.supplierAddress = supplier.address

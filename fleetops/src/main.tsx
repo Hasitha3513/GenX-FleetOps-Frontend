@@ -13,7 +13,11 @@ import { Backup } from './enterprise/Backup'
 import { checkFree } from './enterprise/supply'
 import { tr } from './enterprise/lang'
 import { Plant, Patterns } from './enterprise/Plant'
-import { prepare } from './enterprise/plants'
+import { prepare as preparePlants } from './enterprise/plants'
+import { preparePeople, suppliers } from './enterprise/people'
+import { Suppliers } from './enterprise/Suppliers'
+import { HR } from './enterprise/HR'
+const prepare = (d: Db) => preparePeople(preparePlants(d))
 import { Desk } from './enterprise/Desk'
 import { areas } from './enterprise/registry'
 import { Driver } from './enterprise/Driver'
@@ -51,16 +55,7 @@ import { demo, empty } from './seed'
 import { Ctx, useApp, Heading, CardHead, Modal, Form, Input, hit, type Popup, type Commit } from './ui'
 import { Dashboard } from './charts'
 import { RunForm, Code, Scan, Running, Review } from './running'
-import {
-  Fleet,
-  VehicleForm,
-  ProjectForm,
-  PersonForm,
-  Projects,
-  Assign,
-  People,
-  VehicleDetail,
-} from './fleet'
+import { Fleet, VehicleForm, ProjectForm, Projects, Assign, People, VehicleDetail } from './fleet'
 import {
   FuelPage,
   FuelForm,
@@ -85,8 +80,8 @@ const groups: { name: string; links: [string, string, typeof Truck][] }[] = [
       ['plants', 'Master Plant', Truck],
       ['vehicles', 'Vehicles', Truck],
       ['projects', 'Projects', FolderClosed],
-      ['drivers', 'Drivers', UsersRound],
-      ['owners', 'Hire owners', Contact],
+      ['hr', 'Human resources', UsersRound],
+      ['suppliers', 'Suppliers', Contact],
     ],
   },
   {
@@ -111,7 +106,7 @@ const groups: { name: string; links: [string, string, typeof Truck][] }[] = [
       ['workshop', 'Workshop', Wrench],
       ['supply', 'Purchasing & stock', Boxes],
       ['energy', 'Fuel control', Fuel],
-      ['portal', 'Owner portal', UsersRound],
+      ['portal', 'Hire supplier portal', UsersRound],
       ['contracts', 'Hire accounts', Contact],
       ['dispatch', 'Dispatch', Truck],
       ['inventory', 'Inventory', Boxes],
@@ -140,6 +135,13 @@ function load() {
 // This launch URL selects a FleetOps simulation profile only. It never changes VMS sessions.
 function launchPreview(raw: Db) {
   const url = new URL(location.href)
+  const hr = actors(raw).find((a) => a.role === 'HR Manager' && !a.project)
+  if (url.searchParams.get('preview') === 'hr-manager' && hr) {
+    url.searchParams.delete('preview')
+    url.hash = 'hr'
+    history.replaceState(history.state, '', url)
+    sessionStorage.setItem('fleetops-actor', hr.id)
+  }
   const admin = administrator(actors(raw))
   if (url.searchParams.get('preview') === 'super-admin' && admin) {
     url.searchParams.delete('preview')
@@ -171,6 +173,10 @@ function App({ initial }: { initial: Db }) {
     sessionStorage.setItem('fleetops-actor', id)
     switchProfile(id)
     const a = actors(raw).find((x) => x.id === id)!
+    if (a.role === 'HR Manager') {
+      go('hr')
+      return
+    }
     if (a.role === 'Administrator') {
       sessionStorage.removeItem('board-project')
       sessionStorage.removeItem('board-month')
@@ -208,6 +214,7 @@ function App({ initial }: { initial: Db }) {
       (name !== 'review' && !canAct(actor, raw, 'post')) ||
       (name === 'part' && !!actor.project) ||
       (actor.role !== 'Administrator' &&
+        !(actor.role === 'HR Manager' && name === 'code' && sub === 'driver') &&
         !(['scan', 'run', 'code'].includes(name)
           ? allowed('scan')
           : name === 'review'
@@ -363,8 +370,14 @@ function App({ initial }: { initial: Db }) {
         return <Plant />
       case 'vehicles':
         return v ? <VehicleDetail v={v} /> : <Fleet arg={arg} />
+      case 'hr':
+        return <HR arg={arg} />
+      case 'suppliers':
+        return <Suppliers id={arg} />
       case 'owners':
       case 'drivers':
+        if (!arg || !get(db[page], arg))
+          return page === 'owners' ? <Suppliers id="" /> : <HR arg="drivers" />
         return <People owners={page === 'owners'} id={arg} />
       case 'projects':
         return <Projects id={arg} />
@@ -536,9 +549,7 @@ function Dialogs({ name, id, sub }: Popup) {
       return <ProjectForm id={id} directory={sub === 'directory'} />
     case 'assign':
       return <Assign id={id} project={sub} />
-    case 'owners':
-    case 'drivers':
-      return <PersonForm id={id} owners={name === 'owners'} />
+
     case 'job':
     case 'finish':
       return <JobForm id={id} finish={name === 'finish'} />
@@ -641,7 +652,7 @@ function Finder() {
     }),
     ...db.drivers.map((d) => ['drivers', d.id, d.name]),
     ...db.projects.map((p) => ['projects', p.id, p.name]),
-    ...db.owners.map((o) => ['owners', o.id, o.name]),
+    ...suppliers(db).map((o) => ['suppliers', o.id, o.name]),
     ...db.stores.map((s) => ['inventory', s.id, s.name]),
   ]
   const matches = rows.filter((x) => hit(q, x[2], x[0]))

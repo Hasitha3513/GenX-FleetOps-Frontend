@@ -4,17 +4,7 @@ import { Cascade, selection, matches } from './enterprise/Categories'
 import { available } from './enterprise/catalog'
 import { nextPlant, register } from './enterprise/plants'
 import { useState } from 'react'
-import {
-  Plus,
-  QrCode,
-  Pencil,
-  ScanLine,
-  MapPin,
-  Truck,
-  UserRound,
-  ContactRound,
-  BriefcaseBusiness,
-} from 'lucide-react'
+import { Plus, QrCode, Pencil, ScanLine, MapPin, Truck, BriefcaseBusiness } from 'lucide-react'
 import {
   useApp,
   Heading,
@@ -113,7 +103,7 @@ export function Fleet({ arg }: { arg: string }) {
               </td>
               <td>
                 {v.owner ? (
-                  <button className="link" onClick={() => go('owners', v.owner)}>
+                  <button className="link" onClick={() => go('suppliers', v.owner)}>
                     {get(db.owners, v.owner).name}
                   </button>
                 ) : (
@@ -184,7 +174,7 @@ export function VehicleDetail({ v }: { v: Vehicle }) {
         <div>
           Owner
           {v.owner ? (
-            <button className="link" onClick={() => go('owners', v.owner)}>
+            <button className="link" onClick={() => go('suppliers', v.owner)}>
               {get(db.owners, v.owner).name}
             </button>
           ) : (
@@ -388,17 +378,19 @@ export function VehicleForm({ id }: { id?: string }) {
       />
       <Field label="Ownership">
         <Select
-          label="Vehicle owner"
+          label="Hire supplier"
           disabled={!!v}
           value={owner}
           onChange={(e) => setOwner(e.target.value)}
         >
           <option value="">Company</option>
-          {db.owners.map((x) => (
-            <option value={x.id} key={x.id}>
-              Hired • {x.name}
-            </option>
-          ))}
+          {db.owners
+            .filter((x) => !x.disabled || v?.owner === x.id)
+            .map((x) => (
+              <option value={x.id} key={x.id}>
+                Hired • {x.name}
+              </option>
+            ))}
         </Select>
       </Field>
       <Input
@@ -420,7 +412,7 @@ export function VehicleForm({ id }: { id?: string }) {
       <p className="full muted">
         {v
           ? 'Rates apply to future runs. End any open run before editing.'
-          : 'Register external owners in Hire owners before adding their vehicles.'}
+          : 'Register a hire supplier in Suppliers before adding their vehicles.'}
       </p>
     </Form>
   )
@@ -611,69 +603,10 @@ export function People({ owners, id }: { owners: boolean; id: string }) {
     key = owners ? 'owners' : 'drivers',
     list = db[key],
     p = get(list, id)
-  const [q, set] = useState(''),
-    [month, setMonth] = useState(day().slice(0, 7))
-  const title = owners ? 'Hire owners' : 'Drivers'
-  if (!p)
-    return (
-      <>
-        <Heading title={title}>
-          <button className="primary" onClick={() => open(key)}>
-            <Plus />
-            {owners ? 'Register owner' : 'Add driver'}
-          </button>
-        </Heading>
-        <div className="card">
-          <div className="tools">
-            <SearchBox hint={owners ? 'Find owner' : 'Find driver'} q={q} set={set} />
-          </div>
-          <Table
-            heads={[
-              'Name',
-              'Phone',
-              owners ? 'Address' : 'Driver reference',
-              owners ? 'Vehicles' : 'Active vehicle',
-              '',
-            ]}
-            list={list.filter((x) => hit(q, x.name, x.phone, x.details))}
-            row={(x) => (
-              <tr key={x.id}>
-                <td>
-                  <button className="link" onClick={() => go(key, x.id)}>
-                    {owners ? <ContactRound /> : <UserRound />}
-                    {x.name}
-                  </button>
-                </td>
-                <td>{x.phone}</td>
-                <td>{x.details}</td>
-                <td>
-                  {owners
-                    ? db.vehicles.filter((v) => v.owner === x.id).length
-                    : get(
-                        db.vehicles,
-                        db.runs.find((r) => r.state === 'Running' && r.driver === x.id)?.vehicle || '',
-                      )?.assetLabel! || 'Available'}
-                </td>
-                <td>
-                  {!owners && (
-                    <button
-                      className="icon"
-                      aria-label={'Driver QR ' + x.name}
-                      onClick={() => open('code', x.id, 'driver')}
-                    >
-                      <QrCode />
-                    </button>
-                  )}
-                  <button className="link" onClick={() => go(key, x.id)}>
-                    Profile
-                  </button>
-                </td>
-              </tr>
-            )}
-          />
-        </div>
-      </>
-    )
+  const [month, setMonth] = useState(day().slice(0, 7))
+  const staff = db.hr?.people.find((x) => x.driver === id)
+  const back = () => (owners ? go('suppliers', id) : go('hr', staff?.id))
+  const title = owners ? 'Supplier profile' : 'Employee profile'
   const vehicles = db.vehicles.filter((x) => x.owner === id),
     scope = { owner: id, from: month + '-01', until: month + '-31' },
     s = stats(db, scope)
@@ -683,7 +616,7 @@ export function People({ owners, id }: { owners: boolean; id: string }) {
   )
   return (
     <>
-      <button className="link back" onClick={() => go(key)}>
+      <button className="link back" onClick={back}>
         {title}
       </button>
       <Heading title={p.name} sub={p.phone + ' • ' + p.details}>
@@ -693,9 +626,9 @@ export function People({ owners, id }: { owners: boolean; id: string }) {
           value={month}
           onChange={(e) => e.target.value && setMonth(e.target.value)}
         />
-        <button className="outline" onClick={() => open(key, p.id)}>
+        <button className="outline" onClick={back}>
           <Pencil />
-          Edit profile
+          View profile
         </button>
         {!owners && (
           <button className="primary" onClick={() => open('code', p.id, 'driver')}>
@@ -715,7 +648,7 @@ export function People({ owners, id }: { owners: boolean; id: string }) {
             ]}
           />
           <div className="card">
-            <CardHead title="Owner vehicles">
+            <CardHead title="Supplier vehicles">
               <Export
                 onClick={() =>
                   csv('Hire-' + month, [
@@ -775,41 +708,5 @@ export function People({ owners, id }: { owners: boolean; id: string }) {
         <RunTable runs={runs} />
       </section>
     </>
-  )
-}
-export function PersonForm({ owners, id }: { owners: boolean; id?: string }) {
-  const { db, save } = useApp(),
-    key = owners ? 'owners' : 'drivers',
-    p = get(db[key], id || ''),
-    type = owners ? 'owner' : 'driver'
-  return (
-    <Form
-      title={(p ? 'Edit ' : 'Register ') + type}
-      button={p ? 'Save changes' : 'Register ' + type}
-      submit={(s) =>
-        save((d) => {
-          const { name, phone, details } = s
-          if (
-            d[key].some(
-              (x) =>
-                x.id !== id &&
-                (owners ? x.phone === phone : x.details.toLowerCase() === details.toLowerCase()),
-            )
-          )
-            throw Error(owners ? 'Phone already registered.' : 'Driver reference already exists.')
-          if (p) Object.assign(get(d[key], p.id), { name, phone, details })
-          else d[key].push({ id: uid(), name, phone, details })
-        }, 'Profile saved')
-      }
-    >
-      <Input
-        label={owners ? 'Owner / business name' : 'Full name'}
-        full
-        name="name"
-        defaultValue={p?.name}
-      />
-      <Input label="Phone" type="tel" pattern="[0-9+ ]{7,20}" name="phone" defaultValue={p?.phone} />
-      <Input label={owners ? 'Address' : 'Driver reference'} name="details" defaultValue={p?.details} />
-    </Form>
   )
 }

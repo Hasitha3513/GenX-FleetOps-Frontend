@@ -58,7 +58,8 @@ export function Overview() {
           <h1>Super Admin</h1>
           <p>
             {db.vehicles.length} assets <span>·</span> {db.projects.length} projects <span>·</span>{' '}
-            {db.owners.length} hire owners <span>·</span> {db.stores.length} stores
+            {db.office?.entries.filter((x) => x.kind === 'supplier' && x.state !== 'Superseded').length}{' '}
+            suppliers <span>·</span> {db.stores.length} stores
           </p>
         </div>
         <button className="primary" onClick={() => go('dashboard')}>
@@ -111,6 +112,12 @@ export function Overview() {
             </button>
             <button className="outline" onClick={() => go('transfers')}>
               Project transfers
+            </button>
+            <button className="outline" onClick={() => go('suppliers')}>
+              Suppliers
+            </button>
+            <button className="outline" onClick={() => go('hr')}>
+              Human resources
             </button>
             <div className="p2Links">
               {advancedLinks.map((x) => (

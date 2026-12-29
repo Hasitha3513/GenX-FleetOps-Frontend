@@ -1,4 +1,5 @@
 import { phases, grades } from './projectConfig.ts'
+import { preparePeople } from './people.ts'
 import { prepare } from './plants.ts'
 import { ensure, setup } from './access.ts'
 import { get, uid, type Db } from '../domain.ts'
@@ -171,7 +172,7 @@ export function validate(d: Db) {
           'Transfer movement missing',
         )
   }
-  return prepare(d)
+  return preparePeople(prepare(d))
 }
 export function importRows(d: Db, text: string) {
   const rows = text

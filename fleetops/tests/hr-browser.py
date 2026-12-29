@@ -1,0 +1,68 @@
+"""Verify supplier to plant links, HR profiles, payroll approval and driver QR in Chromium."""
+import os
+from playwright.sync_api import sync_playwright,expect
+base=os.environ['FLEET_URL']
+with sync_playwright() as pw:
+    browser=pw.chromium.launch(executable_path=os.getenv('CHROMIUM'))
+    p=browser.new_page(viewport={'width':390,'height':900})
+    errors=[]
+    p.on('pageerror',lambda e:errors.append(str(e)))
+    p.set_default_timeout(5000)
+    def click(name):
+        p.get_by_role('button', name=name, exact=True).first.click()
+    def visit(name):
+        p.goto(base+'#'+name)
+        p.wait_for_timeout(200)
+    def fill(**fields):
+        for k,v in fields.items():p.fill('main [name='+k+']',v)
+    def width():
+        assert p.evaluate('document.documentElement.scrollWidth')<=391
+    p.goto(base+'?preview=super-admin')
+    visit('suppliers')
+    click('Register supplier')
+    fill(ref='VND-08',name='Western Parts',phone='0770000000',address='Colombo')
+    for k in ['Tyres','Vehicle hire','Spare parts']:p.get_by_label(k,exact=True).check()
+    width()
+    click('Save supplier')
+    expect(p.get_by_role('heading',name='Western Parts')).to_be_visible()
+    width()
+    click('Hire statement & vehicles')
+    expect(p.locator('main')).to_contain_text('Net payable')
+    visit('plants')
+    click('Register asset')
+    expect(p.get_by_label('Hire supplier')).to_contain_text('Western Parts')
+    p.keyboard.press('Escape')
+    p.goto(base+'?preview=hr-manager')
+    expect(p.locator('main')).to_contain_text('Human resources')
+    click('Add employee')
+    fill(code='EMP-900',name='Test operator',phone='0770000001',department='Transport',title='Operator',salary='75000',rate='500')
+    p.get_by_label('Driver / operator').check()
+    fill(licence='L-TEST',licenceClass='C',licenceUntil='2035-01-01')
+    width()
+    click('Save employee')
+    click('Drivers')
+    p.get_by_placeholder('Search people and records').fill('EMP-900')
+    click('Test operator')
+    click('Driver QR')
+    p.locator('dialog').wait_for()
+    p.keyboard.press('Escape')
+    click('Attendance')
+    fill(start='08:00',finish='18:00',overtime='2')
+    click('Save attendance')
+    click('Payroll')
+    expect(p.locator('main')).to_contain_text('2 overtime hours')
+    click('Save payroll')
+    expect(p.locator('tbody')).to_contain_text('76,000')
+    width()
+    assert not p.get_by_role('button',name='Approve',exact=True).count()
+    visit('suppliers')
+    expect(p.locator('main')).to_contain_text('authorized workspace')
+    p.goto(base+'?preview=super-admin')
+    visit('hr')
+    click('Payroll')
+    click('Approve')
+    click('Mark paid')
+    expect(p.locator('tbody')).to_contain_text('Paid')
+    assert not errors,errors
+    print('PASS · multiple supplier types, linked hire asset selection, HR-only login, driver QR, overtime, approval and pay confirmation')
+    browser.close()

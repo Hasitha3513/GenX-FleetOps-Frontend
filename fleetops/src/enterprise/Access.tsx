@@ -42,6 +42,19 @@ export function Access({ change, list }: { list: Actor[]; change: (id: string) =
             </option>
           ))}
         </Select>
+        {list
+          .filter((x) => x.role === 'HR Manager' && !x.project)
+          .slice(0, 1)
+          .map((x) => (
+            <button
+              key={x.id}
+              className="outline"
+              style={{ display: 'flex', marginTop: 14 }}
+              onClick={() => change(x.id)}
+            >
+              Open HR Manager preview
+            </button>
+          ))}
         {full && (
           <button
             className="primary"
@@ -127,6 +140,7 @@ export function Access({ change, list }: { list: Actor[]; change: (id: string) =
               if (
                 save((d) => {
                   ensure(v.name.trim(), 'Name required')
+                  ensure(v.role !== 'HR Manager' || !v.project, 'HR Manager requires all projects.')
                   setup(d).accounts.push({
                     ...v,
                     name: v.name.trim(),
@@ -141,8 +155,8 @@ export function Access({ change, list }: { list: Actor[]; change: (id: string) =
           >
             <h2>Assign a team member</h2>
             <p className="muted">
-              Site attributes limit the records a role can access. Each driver and hire owner already has
-              a personal profile.
+              Site attributes limit the records a role can access. Each driver and hire supplier already
+              has a personal profile.
             </p>
             <div className="checks">
               <Input name="name" label="Full name" />

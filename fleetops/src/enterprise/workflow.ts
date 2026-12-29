@@ -100,7 +100,7 @@ export function choices(d: Db, kind: string): [string, string][] | null {
   if (kind === 'vehicle') return d.vehicles.map((x) => [x.id, x.assetLabel! + ' · ' + x.model])
   const list = {
     project: d.projects,
-    driver: d.drivers,
+    driver: d.drivers.filter((x) => !x.disabled),
     owner: d.owners,
     store: d.stores,
     part: d.parts,

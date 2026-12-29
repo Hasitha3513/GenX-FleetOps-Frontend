@@ -103,13 +103,32 @@ export const procurement = [
     'Supplier register',
     'Keep a unique supplier code. Select the current version to update contact details without changing past quotations.',
     'ref:text:Supplier_code name address previous?:@supplier',
-    (d, e) => {
+    (d, e, a) => {
       e.ref = e.ref.toUpperCase()
       const prior = records(d, e.kind).find(
         (x) => x.id !== e.id && x.ref === e.ref && x.state !== 'Superseded',
       )
       ensure(prior ? prior.id === e.previous : !e.previous, 'Duplicate code or mismatched supplier')
-      if (prior) prior.state = 'Superseded'
+      if (prior) {
+        ensure(!prior.ownerId || a.role === 'Administrator', 'Edit hire suppliers in Suppliers.')
+        for (const k of [
+          'ownerId',
+          'types',
+          'entity',
+          'phone',
+          'email',
+          'contact',
+          'registration',
+          'tax',
+          'terms',
+          'region',
+          'rating',
+          'notes',
+          'paused',
+        ])
+          if (prior[k]) e[k] = prior[k]
+        prior.state = 'Superseded'
+      }
     },
   ),
   feature(

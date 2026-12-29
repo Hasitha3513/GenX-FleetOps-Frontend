@@ -308,7 +308,13 @@ export function RunForm({ id = '', driver = '' }: { id?: string; driver?: string
           <option value="">{tr('Select driver')}</option>
           <Options
             rows={db.drivers.filter(
-              (x) => x.id === d || !db.runs.some((y) => y.driver === x.id && y.state === 'Running'),
+              (x) =>
+                x.id === d ||
+                (!x.disabled &&
+                  (!x.site || !v || x.site === v.project) &&
+                  (!x.licenceUntil || x.licenceUntil >= day()) &&
+                  !x.absences?.some(([a, b]) => a <= day() && b >= day()) &&
+                  !db.runs.some((y) => y.driver === x.id && y.state === 'Running')),
             )}
           />
         </Select>

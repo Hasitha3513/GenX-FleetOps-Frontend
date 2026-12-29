@@ -145,6 +145,8 @@ export function prepare(d: Db) {
 export function register(d: Db, type: string, asset: Omit<Vehicle, 'img' | 'project' | 'id'>) {
   const t = d.plantTypes?.find((x) => x.id === type && available(d, x))
   if (!t) throw Error('Choose an active plant type and category.')
+  if (asset.owner && !d.owners.some((o) => o.id === asset.owner && !o.disabled))
+    throw Error('Choose an active hire supplier.')
   const model = resolveModel(d, type, asset.brandId, asset.modelId)
   const plate = asset.plate.trim().toUpperCase()
   if (

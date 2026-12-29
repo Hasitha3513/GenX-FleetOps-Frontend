@@ -28,6 +28,17 @@ export const policyFor = (db: Db, v: Vehicle) =>
 export function checkClearance(db: Db, v: Vehicle, driver: string, start: string, end?: string) {
   const list = db.office?.entries ?? [],
     date = start.slice(0, 10)
+  const employee = db.drivers.find((x) => x.id === driver)
+  const until = (end || start).slice(0, 10)
+  if (
+    employee &&
+    (employee.disabled ||
+      (employee.site && employee.site !== v.project) ||
+      (employee.joined && employee.joined > date) ||
+      (employee.licenceUntil && employee.licenceUntil < until) ||
+      employee.absences?.some(([a, b]) => a <= until && b >= date))
+  )
+    throw Error('Driver unavailable. Check HR status, site, leave and licence.')
   const fail = (message: string) => {
     throw Error(message)
   }

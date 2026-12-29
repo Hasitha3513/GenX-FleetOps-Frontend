@@ -59,7 +59,7 @@ export function Rules() {
           settlement uses a separate approved statement.
         </p>
         {!db.owners.length ? (
-          <p>Register a hire owner first.</p>
+          <p>Register a hire supplier first.</p>
         ) : (
           <form
             key={owner + limit?.id}
@@ -73,7 +73,7 @@ export function Rules() {
           >
             <div className="checks">
               <label>
-                Hire owner
+                Hire supplier
                 <Select value={owner} label="Limit owner" onChange={(e) => choose(e.target.value)}>
                   <Options rows={db.owners} />
                 </Select>

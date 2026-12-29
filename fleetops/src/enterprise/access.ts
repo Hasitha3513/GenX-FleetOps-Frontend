@@ -55,6 +55,7 @@ export const permissions: Record<string, string[]> = {
   Accountant: ['transfers', 'boards', 'contracts', 'finance', 'reports', 'portal'],
   Owner: ['portal'],
   Analyst: ['boards', 'reports', 'signals'],
+  'HR Manager': ['hr', 'drivers'],
 }
 export const resources = [
   'transfers',
@@ -97,6 +98,7 @@ export function setup(d: Db) {
           'Ashan Silva',
           'Amali Kumar',
           'Ravi Perera',
+          'HR Manager',
         ][i],
         role,
         company: 'FleetOps',
@@ -227,6 +229,7 @@ export function scoped(d: Db, a: Actor): Db {
     )
   return {
     ...d,
+    hr: a.role === 'HR Manager' && !a.project && a.company === 'FleetOps' ? d.hr : undefined,
     transfers: (d.transfers || []).filter(
       (t) =>
         can(a, d, 'transfers') &&
@@ -364,6 +367,18 @@ export function track(
       }
       add(key + '/' + x.id, was, x)
     }
+  }
+  if (JSON.stringify(old.hr) !== JSON.stringify(next.hr)) {
+    ensure(
+      a.company === 'FleetOps' && !a.project && ['Administrator', 'HR Manager'].includes(a.role),
+      'HR access required',
+    )
+    for (const key of ['people', 'entries'] as const)
+      for (const item of next.hr?.[key] || []) {
+        const previous = old.hr?.[key].find((x) => x.id === item.id)
+        if (JSON.stringify(previous) !== JSON.stringify(item))
+          add('hr/' + key + '/' + item.id, previous, item)
+      }
   }
   for (const t of next.transfers || []) {
     const prev = old.transfers?.find((x) => x.id === t.id)
