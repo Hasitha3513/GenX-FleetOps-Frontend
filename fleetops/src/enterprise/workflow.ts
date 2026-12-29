@@ -49,7 +49,10 @@ export const specs = (f: Feature) =>
     })
 export function choices(d: Db, kind: string): [string, string][] | null {
   if (kind.includes('|')) return kind.split('|').map((x) => [x, x.replaceAll('_', ' ')])
-  if (kind.startsWith('@')) return records(d, kind.slice(1)).map((x) => [x.id, caption(d, x)])
+  if (kind.startsWith('@'))
+    return records(d, kind.slice(1))
+      .filter((x) => x.state !== 'Superseded')
+      .map((x) => [x.id, caption(d, x)])
   if (kind === 'run')
     return d.runs.map((x) => [
       x.id,
@@ -156,10 +159,16 @@ export function post(d: Db, f: Feature, values: Record<string, string>, a: Actor
     },
     f.steps?.[0],
   )
-  permit(d, f, a, e)
-  f.submit?.(d, e, a)
-  permit(d, f, a, e)
-  return e
+  try {
+    permit(d, f, a, e)
+    f.submit?.(d, e, a)
+    permit(d, f, a, e)
+    return e
+  } catch (err) {
+    // The UI also discards the draft, so failed submissions never appear in the register.
+    if (d.office) d.office.entries = d.office.entries.filter((x) => x.id !== e.id)
+    throw err
+  }
 }
 export function advance(d: Db, f: Feature, id: string, a: Actor, reason: string) {
   const e = entry(d, id)

@@ -5,9 +5,26 @@ const plate = (d: Db, x: Entry) => get(d.vehicles, x.vehicle)?.plate || ''
 const days = (a: string, b: string) => Math.floor((Date.parse(b) - Date.parse(a)) / 86400000)
 export function serviceDue(d: Db, e: Entry) {
   const v = get(d.vehicles, e.vehicle)
-  const logs = records(d, 'timecard').filter((x) => x.vehicle === v.id && x.date >= e.date)
-  const km = v.unit === 'KM' ? v.meter - +e.base : total(logs, 'km'),
-    h = v.unit === 'HR' ? v.meter - +e.base : total(logs, 'hours')
+  // Newest first. Count one work card per run, including when loading older duplicates.
+  const active = new Map<string, Entry>()
+  for (const x of records(d, 'timecard'))
+    if (x.vehicle === v.id && x.state !== 'Superseded' && !active.has(x.run)) active.set(x.run, x)
+  const logs = [...active.values()].filter((x) => (x.workDate || x.date) >= e.date)
+  // Plans and replacement records share one insertion-ordered ledger. Preserve old plans too.
+  const entries = d.office?.entries || []
+  const index = entries.findIndex((x) => x.id === e.id)
+  const offset =
+    total(
+      entries.slice(0, index < 0 ? 0 : index).filter((x) => x.kind === 'meter' && x.vehicle === v.id),
+      'old',
+    ) -
+    total(
+      entries.slice(0, index < 0 ? 0 : index).filter((x) => x.kind === 'meter' && x.vehicle === v.id),
+      'reading',
+    )
+  const used = v.meter + offset - Number(e.base)
+  const km = v.unit === 'KM' ? used : total(logs, 'km'),
+    h = v.unit === 'HR' ? used : total(logs, 'hours')
   return { km: round(+e.distance - km), hr: round(+e.hours - h), days: days(day(), e.due) }
 }
 export function reliability(d: Db, v: Vehicle) {

@@ -1,3 +1,4 @@
+import { vehicleClasses } from './enterprise/clearance'
 import { useState } from 'react'
 import {
   Plus,
@@ -270,18 +271,7 @@ export function VehicleForm({ id }: { id?: string }) {
       <Input label="Make & model" name="model" defaultValue={v?.model} />
       <Field label="Vehicle type">
         <Select label="Vehicle type" name="img" defaultValue={v?.img}>
-          {[
-            'Pickup',
-            'Excavator',
-            'Tipper',
-            'Mixer',
-            'Roller',
-            'Van',
-            'Loader',
-            'Bowser',
-            'Lorry',
-            'Other',
-          ].map((n, i) => (
+          {vehicleClasses.map((n, i) => (
             <option key={i} value={i}>
               {n}
             </option>

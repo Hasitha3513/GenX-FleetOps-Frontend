@@ -1,3 +1,4 @@
+import { Rules } from './enterprise/Rules'
 import { Overview } from './enterprise/Overview'
 import { administrator, roleName } from './enterprise/admin'
 import { directory } from './enterprise/directory'
@@ -632,6 +633,7 @@ function Preferences() {
   return (
     <>
       <Heading title="Settings" />
+      <Rules />
       <Backup />
       <Checks />
       <div className="card">

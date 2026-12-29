@@ -1,3 +1,4 @@
+import { checkClearance } from './enterprise/clearance.ts'
 export type Project = { id: string; name: string; site: string; cap: number; level: number }
 export type Person = { qr?: string; id: string; name: string; phone: string; details: string }
 export type Vehicle = {
@@ -185,6 +186,7 @@ export function startRun(
     reading >= v.meter && Number.isFinite(reading),
     'Start reading cannot be below the last reading.',
   )
+  checkClearance(db, v, driver, new Date(+now + 330 * 60000).toISOString().slice(0, 16))
   const { project, owner, charge, unit } = v
   const agreement = db.office?.entries.find(
     (x) => x.kind === 'contract' && x.vehicle === id && x.start <= day(now) && x.end >= day(now),

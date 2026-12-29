@@ -150,8 +150,8 @@ export const fieldFeatures = [
     'field',
     'timecard',
     'Work & idle hours',
-    'Keep both meters and separate paid work from waiting or idle time.',
-    'run:run km:num hours:positive working:num waiting:num idle:num breaks:num bill:KM|Working_hours|Engine_hours',
+    'One active card per run. To correct a card, select it under Replaces and give a revision reason.',
+    'run:run km:num hours:positive working:num waiting:num idle:num breaks:num bill:KM|Working_hours|Engine_hours replaces?:@timecard revision?:text:Revision_reason',
     (d, e) => {
       const r = get(d.runs, e.run)
       ensure(allowedRun(e.driver, r), 'Wrong driver')
@@ -162,6 +162,15 @@ export const fieldFeatures = [
       e.project = r.project
       e.driver = r.driver
       e.vehicle = r.vehicle
+      const old = records(d, 'timecard').filter(
+        (x) => x.id !== e.id && x.run === r.id && x.state !== 'Superseded',
+      )
+      ensure(
+        !old.length ? !e.replaces : old[0].id === e.replaces && e.revision,
+        'This run needs one current card. To revise, select its latest card and enter a reason.',
+      )
+      e.workDate = old[0]?.workDate || old[0]?.date || day(r.start)
+      for (const x of old) x.state = 'Superseded'
       e.billable = e.bill === 'KM' ? e.km : e.bill === 'Working_hours' ? e.working : e.hours
     },
   ),

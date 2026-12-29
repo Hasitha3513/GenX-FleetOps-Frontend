@@ -1,3 +1,4 @@
+import { checkClearance } from './clearance.ts'
 import {
   day,
   round,
@@ -137,12 +138,7 @@ export const sitesFeatures = [
     'vehicle:vehicle driver:driver request?:@request start:datetime-local end:datetime-local task',
     (d, e) => {
       noOverlap(d, e)
-      ensure(
-        !records(d, 'hours').some(
-          (x) => x.driver === e.driver && x.date === e.start.slice(0, 10) && x.state === 'Rest required',
-        ),
-        'Rest required',
-      )
+      checkClearance(d, get(d.vehicles, e.vehicle), e.driver, e.start, e.end)
       if (e.request) {
         const r = entry(d, e.request)
         ensure(
@@ -150,19 +146,6 @@ export const sitesFeatures = [
           'Use an approved matching request window',
         )
       }
-      ensure(
-        !records(d, 'shift').some(
-          (x) =>
-            x.driver === e.driver &&
-            overlap(e, x) &&
-            (x.eligibility !== 'Qualified' || x.project !== e.project),
-        ),
-        'Driver unavailable',
-      )
-      ensure(
-        !records(d, 'disposal').some((x) => x.vehicle === e.vehicle && x.state === 'Approved'),
-        'Vehicle disposed',
-      )
     },
     '',
     undefined,
