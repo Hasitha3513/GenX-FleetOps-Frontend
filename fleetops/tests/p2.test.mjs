@@ -69,3 +69,55 @@ test('G30 scan matches one bin, mismatched recount and self approval are blocked
   move(d, e.part, e.store, 'Receive', 2)
   assert.throws(() => next(stale), /changed/)
 })
+import { backtest } from '../src/enterprise/advanced.ts'
+test('G53 payload, sequence, matching run and signed delivery evidence', () => {
+  const { d, add, next } = fixture()
+  const date = shift(day(), -1),
+    vehicle = 'v0',
+    driver = 'd0'
+  d.runs.push({
+    id: 'rr',
+    vehicle,
+    driver,
+    project: d.vehicles[0].project,
+    start: date + 'T08:00+05:30',
+    end: date + 'T12:00+05:30',
+    state: 'Approved',
+  })
+  const r = add('route', { ref: 'R', date, vehicle, driver, capacity: '100' })
+  const stop = (sequence, weight, start, end) =>
+    add('stop', {
+      route: r.id,
+      sequence,
+      weight,
+      destination: 'Site ' + sequence,
+      start: date + 'T' + start,
+      end: date + 'T' + end,
+    })
+  const one = stop('1', '70', '08:00', '09:00')
+  assert.throws(() => stop('2', '31', '10:00', '11:00'), /Payload/)
+  const two = stop('2', '30', '10:00', '11:00')
+  next(
+    r,
+    actors(d).find((x) => x.role === 'Supervisor'),
+  )
+  const deliver = (s, time, recipient = 'A') =>
+    add('proof', { run: 'rr', stop: s.id, actual: date + 'T' + time, recipient, receiptRef: s.id })
+  assert.throws(() => deliver(two, '10:05'), /order/)
+  assert.throws(() => deliver(one, '08:20', ''), /Recipient/)
+  deliver(one, '08:20')
+  deliver(two, '11:10')
+  assert.equal(r.state, 'Completed')
+  assert.equal(two.outcome, 'Late')
+  assert.throws(() => deliver(two, '11:10'))
+})
+test('G54 walk-forward quality avoids future information and counts false alarms', () => {
+  const { d, a } = fixture(),
+    v = d.vehicles[0]
+  assert.equal(backtest(d, v).summary.at(-1), 'Insufficient data')
+  for (const n of [0, 10, 30, 80])
+    record(d, a, 'rescue', { vehicle: v.id, start: shift('2020-01-01', n) })
+  const x = backtest(d, v)
+  assert.deepEqual(x.summary.slice(2, 7), [1, 35, 20, 1, 0])
+  assert.equal(x.detail[0][2], 15)
+})

@@ -5,6 +5,7 @@ import { commercial } from './commercial.ts'
 import { connections } from './connections.ts'
 import { reliabilityOps } from './reliabilityOps.ts'
 import { mobileStock } from './mobileStock.ts'
+import { advanced } from './advanced.ts'
 import { observationFeatures } from './observations.ts'
 import { financeFeatures } from './finance.ts'
 import { workshopFeatures } from './workshop.ts'
@@ -19,6 +20,7 @@ export const features: Feature[] = [
   ...supplyFeatures,
   ...sitesFeatures,
   ...fieldFeatures,
+  ...advanced,
   ...mobileStock,
   ...reliabilityOps,
   ...connections,
