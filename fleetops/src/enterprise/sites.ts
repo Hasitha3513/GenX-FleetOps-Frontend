@@ -466,17 +466,16 @@ export const sitesFeatures = [
     'tankMove',
     'Tank transfers',
     'Dispatch stock first. A second user confirms receipt and measured losses.',
-    'tank:@tank target:@tank sent:positive received:num',
+    'tank:@tank target:@tank sent:positive',
     (d, e) => {
       const t = tank(d, e.tank),
         to = tank(d, e.target)
       ensure(
-        t.id !== to.id && t.grade === to.grade && +e.sent <= +t.level && +e.received <= +e.sent,
+        t.id !== to.id && t.grade === to.grade && +e.sent <= +t.level,
         'Check grade, quantity and destination',
       )
       e.price = t.price
       t.level = n(+t.level - +e.sent)
-      e.loss = n(+e.sent - +e.received)
     },
     'Dispatched>Received',
     (d, e) => {

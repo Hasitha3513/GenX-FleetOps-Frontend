@@ -207,7 +207,18 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
                       const reason = new FormData(e.currentTarget).get('reason') as string
                       if (
                         save(
-                          (d) => advance(d, f, selected.id, actor, reason),
+                          (d) =>
+                            advance(
+                              d,
+                              f,
+                              selected.id,
+                              actor,
+                              reason,
+                              Object.fromEntries(new FormData(e.currentTarget)) as Record<
+                                string,
+                                string
+                              >,
+                            ),
                           f.title +
                             (stale
                               ? ' · Statement refreshed. Review again.'
@@ -220,6 +231,15 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
                         set('')
                     }}
                   >
+                    {['shipment', 'tankMove'].includes(f.key) && (
+                      <Input
+                        name="received"
+                        type="number"
+                        min="0"
+                        step="any"
+                        label="Actual received quantity"
+                      />
+                    )}
                     <Input name="reason" label="Reason or evidence" />
                     <button className="primary">
                       {changed ? 'Refresh quote' : stale ? 'Refresh statement' : next}

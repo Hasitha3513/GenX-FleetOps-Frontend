@@ -1,4 +1,7 @@
 import { canAct } from './enterprise/access'
+import { post } from './enterprise/workflow'
+import { features } from './enterprise/registry'
+import { records } from './enterprise/access'
 import { Photo } from './enterprise/attachment'
 import { requireReceipt } from './enterprise/sites'
 import { useState } from 'react'
@@ -681,7 +684,7 @@ export function StoreForm({ id, part }: { id?: string; part: boolean }) {
   )
 }
 export function MoveForm({ id, sub }: { id?: string; sub?: string }) {
-  const { db, save } = useApp(),
+  const { db, save, actor } = useApp(),
     [action, set] = useState<Movement['action']>('Receive'),
     [part, pick] = useState(id || db.parts[0]?.id || ''),
     [store, choose] = useState(sub || db.stores[0]?.id || '')
@@ -690,7 +693,19 @@ export function MoveForm({ id, sub }: { id?: string; sub?: string }) {
       title="Stock movement"
       button="Save movement"
       submit={(s) =>
-        save((d) => move(d, part, store, action, +s.qty, s.target, s.vehicle), 'Stock updated')
+        save(
+          (d) => {
+            if (action === 'Transfer')
+              post(
+                d,
+                features.find((x) => x.key === 'shipment')!,
+                { part, store, qty: s.qty, target: s.target, lot: s.lot, ref: uid() },
+                actor,
+              )
+            else move(d, part, store, action, +s.qty, s.target, s.vehicle, day(), s.lot || '')
+          },
+          action === 'Transfer' ? 'Dispatched · confirm in Transfers in transit' : 'Stock updated',
+        )
       }
     >
       <Field label="Movement">
@@ -715,6 +730,20 @@ export function MoveForm({ id, sub }: { id?: string; sub?: string }) {
         </Select>
       </Field>
       <Input label="Quantity" type="number" name="qty" min="1" step="1" />
+      {action !== 'Receive' && (
+        <Field label="Lot and bin" full>
+          <Select label="Lot and bin" name="lot">
+            <option value="">Unbatched stock</option>
+            {records(db, 'batch')
+              .filter((x) => x.part === part)
+              .map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.ref} · {x.bin} · {x.expiry}
+                </option>
+              ))}
+          </Select>
+        </Field>
+      )}
       {action === 'Transfer' && (
         <Field label="Destination store" full>
           <Select label="Destination store" name="target" required>

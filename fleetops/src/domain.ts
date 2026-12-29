@@ -1,3 +1,4 @@
+import { checkLot, lotFields } from './enterprise/lots.ts'
 import { checkClearance } from './enterprise/clearance.ts'
 export type Project = { id: string; name: string; site: string; cap: number; level: number }
 export type Person = { qr?: string; id: string; name: string; phone: string; details: string }
@@ -67,6 +68,10 @@ export type Job = {
 export type Store = { project?: string; id: string; name: string; site: string; keeper: string }
 export type Part = { id: string; sku: string; name: string; price: number; min: number }
 export type Movement = {
+  lot?: string
+  bin?: string
+  expiry?: string
+  lotRef?: string
   job?: string
   id: string
   day: string
@@ -341,6 +346,7 @@ export function move(
   target = '',
   vehicle = '',
   date = day(),
+  lot = '',
 ) {
   const item = get(db.parts, part),
     v = get(db.vehicles, vehicle)
@@ -352,7 +358,10 @@ export function move(
   if (action === 'Transfer')
     check(get(db.stores, target) && store !== target, 'Choose a different destination store.')
   if (action === 'Issue') check(v, 'Select a vehicle.')
+  const approval =
+    action !== 'Receive' && checkLot(db, part, store, lot, qty, action === 'Issue' ? vehicle : '', date)
   db.moves.unshift({
+    ...lotFields(db, lot),
     id: uid(),
     day: date,
     part,
@@ -364,6 +373,7 @@ export function move(
     vehicle: action === 'Issue' ? vehicle : '',
     project: action === 'Issue' ? v.project : get(db.stores, store).project || '',
   })
+  if (approval) approval.issue = db.moves[0].id
 }
 export function beginJob(db: Db, id: string) {
   const j = get(db.jobs, id),

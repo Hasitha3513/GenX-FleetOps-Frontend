@@ -1,3 +1,4 @@
+import { checkLot, lotFields } from './lots.ts'
 import { day, get, round, stock, shift, uid, type Db } from '../domain.ts'
 import { entry, records, ensure, type Entry } from './access.ts'
 import { feature, unique, sheet, total } from './workflow.ts'
@@ -14,10 +15,22 @@ export function checkFree(d: Db) {
   for (const x of records(d, 'reservation'))
     ensure(free(d, x.part, x.store) >= 0, 'Insufficient free stock after reservations')
 }
-function adjust(d: Db, e: Entry, qty: number, store = e.store, vehicle = '', price = 0, job = '') {
+export function adjust(
+  d: Db,
+  e: Entry,
+  qty: number,
+  store = e.store,
+  vehicle = '',
+  price = 0,
+  job = '',
+) {
   ensure(Number.isFinite(qty) && qty !== 0, 'Quantity is required')
   ensure(qty > 0 || free(d, e.part, store) >= -qty, 'Insufficient available stock')
+  const lot = e.kind === 'batch' ? e.id : e.lot || ''
+  const permission =
+    qty < 0 && checkLot(d, e.part, store, lot, -qty, vehicle, day(), e.kind === 'vendorReturn')
   d.moves.unshift({
+    ...lotFields(d, lot),
     id: uid(),
     part: e.part,
     store,
@@ -30,6 +43,7 @@ function adjust(d: Db, e: Entry, qty: number, store = e.store, vehicle = '', pri
     target: '',
     job,
   })
+  if (permission) permission.issue = d.moves[0].id
 }
 function received(d: Db, order: string) {
   return records(d, 'receiptNote').filter((x) => x.order === order)
@@ -113,7 +127,7 @@ export const supplyFeatures = [
     'reservation',
     'Job reservations',
     'Lock stock for an active work order. Issue once to transfer its cost to the vehicle.',
-    'job:job part:part store:store qty:positive',
+    'job:job part:part store:store qty:positive lot?:@batch',
     (d, e) => {
       const job = get(d.jobs, e.job)
       ensure(!job.done, 'Job already closed')
@@ -176,8 +190,12 @@ export const supplyFeatures = [
       e.vehicle = m.vehicle
       e.project = m.project
       e.store = m.store
+      e.lot = m.lot || ''
       if (e.condition === 'Unused') adjust(d, e, +e.qty, e.store, m.vehicle, m.price, m.job)
-      else e.state = 'Quarantined'
+      else {
+        e.state = 'Quarantined'
+        e.custodian = get(d.stores, m.store).keeper
+      }
     },
   ),
   feature(
@@ -201,12 +219,11 @@ export const supplyFeatures = [
     'shipment',
     'Transfers in transit',
     'Dispatch to another store. The receiver confirms quantity and reports shortages.',
-    'part:part store:store target:store qty:positive received:num ref',
+    'part:part store:store target:store qty:positive ref lot?:@batch',
     (d, e) => {
       unique(records(d, e.kind), e)
-      ensure(e.store !== e.target && +e.received <= +e.qty, 'Check destination and quantities')
+      ensure(e.store !== e.target, 'Check destination and quantities')
       adjust(d, e, -e.qty)
-      e.short = String(round(+e.qty - +e.received))
     },
     'Dispatched>Received',
     (d, e) => {
@@ -227,9 +244,14 @@ export const supplyFeatures = [
     'quote',
     'Supplier quotations',
     'Compare landed cost including delivery, lead time and warranty.',
-    'request:@pr supplier ref price:positive delivery:num days:int warranty:int',
+    'request:@pr vendor:@supplier ref price:positive delivery:num days:int warranty:int',
     (d, e) => {
       unique(records(d, e.kind), e)
+      const supplier = entry(d, e.vendor)!
+      ensure(supplier.state !== 'Superseded', 'Use the current supplier revision')
+      e.supplier = supplier.name
+      e.supplierCode = supplier.ref
+      e.supplierAddress = supplier.address
       const pr = entry(d, e.request)!
       ensure(pr.state === 'Approved', 'Request not yet approved')
       e.part = pr.part
@@ -253,12 +275,20 @@ export const supplyFeatures = [
     'order',
     'Purchase orders',
     'Record the selection reason. Orders above budget or approval limit require administrator review.',
-    'quote:@quote ref due:date reason',
+    'quote:@quote ref:text:Line_reference due:date reason group?:@order:Existing_PO_first_line',
     (d, e) => {
       unique(records(d, e.kind), e)
       const q = entry(d, e.quote)!,
         pr = entry(d, q.request)!
       ensure(!records(d, 'order').some((x) => x.request === q.request), 'Request already ordered')
+      const header = entry(d, e.group)
+      if (header)
+        ensure(
+          header.project === e.project && header.supplierCode === q.supplierCode,
+          'PO lines must use the same project and supplier',
+        )
+      e.po = header?.po || header?.ref || e.ref
+      e.supplierCode = q.supplierCode
       const limit = records(d, 'limit').find((x) => x.project === e.project)
       Object.assign(e, {
         supplier: q.supplier,
@@ -278,10 +308,18 @@ export const supplyFeatures = [
     (d) => [
       sheet(
         'Open quantities',
-        'PO|Supplier|Ordered|Received|Remaining|Approver',
+        'PO|Line|Supplier|Ordered|Received|Remaining|Approver',
         records(d, 'order').map((o) => {
           const r = total(received(d, o.id), 'accepted')
-          return [o.ref, o.supplier, +o.qty, r, round(+o.qty - r), o.approval]
+          return [
+            o.po || o.ref,
+            o.ref,
+            o.supplier,
+            +o.qty,
+            r,
+            round(+o.qty - r - Number(o.cancelled || 0)),
+            o.state,
+          ]
         }),
       ),
     ],
@@ -296,9 +334,11 @@ export const supplyFeatures = [
       unique(records(d, e.kind), e)
       const o = orderLine(d, e)
       ensure(
-        +e.accepted + +e.rejected > 0 && total(received(d, e.order), 'accepted') <= +o.qty,
+        +e.accepted + +e.rejected > 0 &&
+          total(received(d, e.order), 'accepted') <= +o.qty - Number(o.cancelled || 0),
         'Empty or excessive delivery',
       )
+      e.price = o.price
       e.amount = String(round(+e.accepted * +o.price))
       if (+e.accepted) adjust(d, e, +e.accepted, e.store, '', +o.price)
     },
@@ -321,7 +361,22 @@ export const supplyFeatures = [
       e.remainingBefore = String(balance)
       e.quantityGap = String(Math.max(0, round(+e.qty - balance)))
       const delivery = invoiced.length ? 0 : +entry(d, o.quote)!.delivery
-      e.priceGap = String(round(+e.amount - (+e.qty * +o.price + delivery)))
+      let skip = total(invoiced, 'qty'),
+        needed = +e.qty,
+        cost = delivery
+      for (const r of [...list].reverse()) {
+        const available =
+          +r.accepted -
+          total(
+            returns.filter((x) => x.grn === r.id),
+            'qty',
+          )
+        const take = Math.min(needed, Math.max(0, available - skip))
+        skip = Math.max(0, skip - available)
+        needed -= take
+        cost += take * Number(r.price || o.price)
+      }
+      e.priceGap = String(round(+e.amount - cost))
       e.state = +e.quantityGap || +e.priceGap ? 'Investigate' : 'Matched'
     },
   ),
@@ -343,7 +398,7 @@ export const supplyFeatures = [
         'Over return',
       )
       adjust(d, e, -e.qty)
-      e.credit = String(round(+o.price * +e.qty))
+      e.credit = String(round(Number(r.price || o.price) * +e.qty))
     },
     'Returned>Credited',
   ),

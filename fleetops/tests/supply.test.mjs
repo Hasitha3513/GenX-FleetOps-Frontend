@@ -24,7 +24,7 @@ test('PR through partial GRN, match and credit', () => {
   advance(d, f('pr'), r.id, a, 'ok')
   const q = save('quote', {
     request: r.id,
-    supplier: 'ABC',
+    vendor: save('supplier', { ref: 'S', name: 'ABC', address: 'Town' }).id,
     ref: 'Q',
     price: '100',
     delivery: '10',

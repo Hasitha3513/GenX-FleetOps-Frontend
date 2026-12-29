@@ -132,6 +132,8 @@ export function post(d: Db, f: Feature, values: Record<string, string>, a: Actor
   ensure(can(a, d, f.area), 'Permission denied')
   ensure(canAct(a, d, 'post'), 'Posting permission denied')
   const view = a.project ? scoped(d, a) : d
+  if (['shipment', 'tankMove'].includes(f.key))
+    ensure(!values.received, 'Only the receiver enters measured quantity')
   const data: Record<string, string> = {}
   for (const { key, kind, required, label } of specs(f)) {
     const v = values[key]?.trim() || ''
@@ -191,7 +193,14 @@ export function post(d: Db, f: Feature, values: Record<string, string>, a: Actor
     throw err
   }
 }
-export function advance(d: Db, f: Feature, id: string, a: Actor, reason: string) {
+export function advance(
+  d: Db,
+  f: Feature,
+  id: string,
+  a: Actor,
+  reason: string,
+  input: Record<string, string> = {},
+) {
   ensure(canAct(a, d, 'approve'), 'Approval permission denied')
   const e = entry(d, id)
   ensure(e && e.kind === f.key, 'Missing record')
@@ -204,6 +213,14 @@ export function advance(d: Db, f: Feature, id: string, a: Actor, reason: string)
   ensure(reason.trim(), 'Enter a reason or evidence')
   openForEntry(d, e)
   const prior = { ...e }
+  if (f.key === 'shipment' || f.key === 'tankMove') {
+    const qty = input.received?.trim()
+    ensure(
+      qty && Number.isFinite(+qty) && +qty >= 0 && +qty <= Number(e.sent || e.qty),
+      'Enter the actual received quantity up to the sent amount',
+    )
+    e.received = qty
+  }
   if (!e.project && f.area === 'supply' && e.store) e.project = get(d.stores, e.store)?.project || ''
   e.state = next
   e.decision = reason.trim()
@@ -211,6 +228,24 @@ export function advance(d: Db, f: Feature, id: string, a: Actor, reason: string)
   e.changed = day()
   try {
     f.next?.(d, e, a)
+    if (['tankMove', 'shipment'].includes(f.key)) {
+      const gap = Number((+(e.sent || e.qty) - Number(e.received)).toFixed(3))
+      e.loss = e.short = String(gap)
+      if (gap > 0)
+        record(
+          d,
+          a,
+          'shortage',
+          {
+            project: e.project,
+            ref: e.ref || e.id,
+            source: e.id,
+            quantity: String(gap),
+            unit: e.sent ? 'Litres' : 'Units',
+          },
+          'Open',
+        )
+    }
   } catch (error) {
     for (const k of Object.keys(e)) if (!(k in prior)) delete e[k]
     Object.assign(e, prior)

@@ -83,7 +83,7 @@ test('G10 partial matching allocates delivery once and holds excess claims with 
   decide(pr)
   const q = add('quote', {
     request: pr.id,
-    supplier: 'Vendor',
+    vendor: add('supplier', { ref: 'S', name: 'Vendor', address: 'Town' }).id,
     ref: 'Q',
     price: '100',
     delivery: '10',
