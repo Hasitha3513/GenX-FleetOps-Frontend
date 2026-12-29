@@ -6,6 +6,16 @@ export const isClosed = (d: Db, month: string, project: string) =>
   records(d, 'period').some((x) => x.month === month && x.project === project && x.state === 'Closed')
 const plate = (d: Db, id: string) => get(d.vehicles, id)?.plate || 'Unassigned'
 export function control(old: Db, d: Db, a: Actor, offline: boolean) {
+  for (const j of d.jobs.filter((v) => v.done && !get(old.jobs, v.id)?.done)) {
+    ensure(
+      !records(d, 'card').some((x) => x.job === j.id && x.state !== 'Completed'),
+      'Complete the approved job card first',
+    )
+    ensure(
+      !records(d, 'reservation').some((x) => x.job === j.id && x.state === 'Reserved'),
+      'Resolve outstanding reservations',
+    )
+  }
   const before = new Map(old.runs.map((x) => [x.id, x]))
   for (const r of d.runs) {
     const was = before.get(r.id)

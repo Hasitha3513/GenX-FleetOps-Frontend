@@ -133,6 +133,12 @@ export const sitesFeatures = [
     'vehicle:vehicle driver:driver request?:@request start:datetime-local end:datetime-local task',
     (d, e) => {
       noOverlap(d, e)
+      ensure(
+        !records(d, 'hours').some(
+          (x) => x.driver === e.driver && x.date === e.start.slice(0, 10) && x.state === 'Rest required',
+        ),
+        'Rest required',
+      )
       if (e.request) {
         const r = entry(d, e.request)
         ensure(

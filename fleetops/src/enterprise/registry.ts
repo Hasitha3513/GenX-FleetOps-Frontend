@@ -1,9 +1,17 @@
+import { workshopFeatures } from './workshop.ts'
 import { supplyFeatures } from './supply.ts'
 import { sitesFeatures } from './sites.ts'
 import { fieldFeatures } from './running.ts'
 import type { Feature } from './workflow.ts'
-export const features: Feature[] = [...supplyFeatures, ...sitesFeatures, ...fieldFeatures]
+export const features: Feature[] = [
+  ...workshopFeatures,
+  ...supplyFeatures,
+  ...sitesFeatures,
+  ...fieldFeatures,
+]
 export const areas: Record<string, string> = {
+  safety: 'Safety',
+  workshop: 'Workshop',
   supply: 'Purchasing & stock',
   energy: 'Fuel control',
   portal: 'Owner portal',
