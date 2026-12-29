@@ -50,7 +50,13 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
   const selected = rows.find((x) => x.id === detail)
   const priced =
     selected?.kind === 'card' && selected.state !== 'Completed' ? liveCard(db, selected) : null
-  const changed = priced && (priced.parts !== selected?.parts || priced.external !== selected?.external)
+  const changed =
+    priced &&
+    (priced.parts !== selected?.parts ||
+      priced.external !== selected?.external ||
+      priced.labour !== selected?.labour ||
+      priced.senior !== selected?.senior ||
+      priced.actualHours !== selected?.actualHours)
   const stale =
     selected?.kind === 'statement' && selected.state === 'Submitted' && changedStatement(db, selected)
   const list = rows.filter((x) =>

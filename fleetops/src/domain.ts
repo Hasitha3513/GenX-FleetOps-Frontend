@@ -394,6 +394,32 @@ export function finishJob(db: Db, id: string, cost: number) {
   j.status = 'Completed'
   j.done = day()
   j.cost = cost
+  const plan = db.office?.entries.find((x) => x.kind === 'plan' && x.job === id)
+  if (plan && !plan.successor) {
+    const next = uid(),
+      v = get(db.vehicles, j.vehicle)
+    const interval =
+      Number(plan.intervalDays) ||
+      Math.max(1, Math.ceil((Date.parse(plan.due) - Date.parse(plan.date)) / 86400000))
+    db.office!.entries.unshift({
+      id: next,
+      kind: 'plan',
+      date: day(),
+      by: plan.by,
+      project: v.project,
+      vehicle: v.id,
+      base: String(v.meter),
+      title: plan.title,
+      hours: plan.hours,
+      distance: plan.distance,
+      due: shift(day(), interval),
+      intervalDays: String(interval),
+      previous: plan.id,
+      state: 'Monitoring',
+    })
+    plan.successor = next
+    plan.state = 'Completed'
+  }
 }
 export type Scope = { from?: string; until?: string; vehicle?: string; project?: string; owner?: string }
 export function stats(db: Db, s: Scope = {}) {
