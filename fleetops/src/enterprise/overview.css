@@ -289,3 +289,35 @@
   color: #425273;
   margin-top: 6px;
 }
+.p2Panel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+.p2Links {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(205px, 100%), 1fr));
+  gap: 8px;
+}
+.p2Links button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: transparent;
+  color: inherit;
+  font-size: 14px;
+  padding: 10px;
+  border-radius: 9px;
+}
+.p2Links small {
+  color: #087564;
+  background: #e0f6ef;
+  padding: 4px;
+  border-radius: 5px;
+}
+.p2Links button:hover {
+  background: #07857315;
+}

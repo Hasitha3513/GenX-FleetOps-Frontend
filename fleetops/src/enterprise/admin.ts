@@ -50,12 +50,19 @@ export const categories = sections.map(([title, ...keys]) => ({
     flows: features.filter((f) => f.area === key),
   })),
 }))
+export const advancedLinks = [
+  { group: 'G24', name: 'Failure codes', path: 'workshop/failureCode' },
+  { group: 'G30', name: 'Blind QR counts', path: 'supply/blindCount' },
+  { group: 'G53', name: 'Delivery routes', path: 'dispatch/route' },
+  { group: 'G54', name: 'Forecast quality', path: 'signals/quality' },
+]
 export function searchAdmin(input: string) {
   const q = input.trim().toLowerCase()
   return [
     ...dashboardRoutes.map((x) => ({ ...x, name: x.name + ' dashboard', group: 'Analytics' })),
     ...categories.flatMap((c) => c.items.map((x) => ({ name: x.title, path: x.key, group: c.title }))),
     ...features.map((f) => ({ name: f.title, path: f.area + '/' + f.key, group: areas[f.area] })),
+    ...advancedLinks,
     ...changes,
     ...directory.map(([id, name, path]) => ({ name, path, group: id })),
   ].filter(({ group, name }) => (group + ' ' + name).toLowerCase().includes(q))

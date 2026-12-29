@@ -19,7 +19,7 @@ import {
   X,
 } from 'lucide-react'
 import { useApp } from '../ui'
-import { dashboardRoutes, categories, searchAdmin } from './admin'
+import { advancedLinks, dashboardRoutes, categories, searchAdmin } from './admin'
 import { directory } from './directory'
 import { changes } from './p1'
 import { features } from './registry'
@@ -57,7 +57,7 @@ export function Overview() {
           </div>
           <h1>Super Admin</h1>
           <p>
-            {db.vehicles.length} vehicles <span>·</span> {db.projects.length} projects <span>·</span>{' '}
+            {db.vehicles.length} assets <span>·</span> {db.projects.length} projects <span>·</span>{' '}
             {db.owners.length} hire owners <span>·</span> {db.stores.length} stores
           </p>
         </div>
@@ -96,6 +96,26 @@ export function Overview() {
         </>
       ) : (
         <>
+          <section className="card p2Panel">
+            <button className="primary" onClick={() => go('plants')}>
+              Master Plant Register <ArrowRight size={16} />
+            </button>
+            <button className="outline" onClick={() => go('settings')}>
+              Types & patterns
+            </button>
+            <button className="outline" onClick={() => follow('supply/custody')}>
+              Tool checkout
+            </button>
+            <div className="p2Links">
+              {advancedLinks.map((x) => (
+                <button key={x.group} onClick={() => follow(x.path)}>
+                  <small>{x.group}</small>
+                  {x.name}
+                  <ArrowUpRight size={15} />
+                </button>
+              ))}
+            </div>
+          </section>
           <details className="card releasePanel">
             <summary>
               P1 changes <span>6 phases · {changes.length} report items</span>
