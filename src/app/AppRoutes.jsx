@@ -1,3 +1,13 @@
+import { reportURL } from '../../fleetops/src/enterprise/reporting.ts';
+function VehicleReport({ path, children }) {
+  const url = reportURL(path, window.location.search);
+  const hasProfile = !!sessionStorage.getItem('fleetops-actor');
+  if (new URLSearchParams(window.location.search).get('legacy') === '1') return children;
+  return <section>
+    <p>FleetOps browser preview · Uses the active preview profile and its local records. <a href={url}>Open full report</a> · <a href="?legacy=1">Original VMS view</a></p>
+    {hasProfile ? <iframe title="FleetOps report" src={url} style={{ width: '100%', height: '80vh', border: 0 }} /> : children}
+  </section>;
+}
 import { Navigate, Route, Routes } from 'react-router-dom';
 import ProtectedRoute from '../components/ProtectedRoute';
 import MainLayout from '../layout/MainLayout';
@@ -174,16 +184,16 @@ export default function AppRoutes() {
                 <Route path="/vehicle-filters" element={<VehicleFilterPage />} />
                 <Route path="/suppliers" element={<SupplierManagementPage />} />
                 <Route path="/suppliers/details" element={<SupplierManagementPage />} />
-                <Route path="/vehicle-reports/dashboard" element={<VehicleReportDashboardPage />} />
-                <Route path="/vehicle-reports/license" element={<VehicleLicenseReportPage />} />
-                <Route path="/vehicle-reports/insurance" element={<VehicleInsuranceReportPage />} />
-                <Route path="/vehicle-reports/fitness" element={<VehicleFitnessReportPage />} />
-                <Route path="/vehicle-reports/emission" element={<VehicleEmissionReportPage />} />
-                <Route path="/vehicle-reports/company-wise" element={<CompanyWiseVehicleReportPage />} />
-                <Route path="/vehicle-reports/project-wise" element={<ProjectWiseVehicleReportPage />} />
-                <Route path="/vehicle-reports/location-wise" element={<ProjectWiseVehicleReportPage />} />
-                <Route path="/vehicle-reports/running-details" element={<VehicleRunningDetailReportPage />} />
-                <Route path="/vehicle-reports/abnormal-detections" element={<VehicleAbnormalDetectionReportPage />} />
+                <Route path="/vehicle-reports/dashboard" element={<VehicleReport path="dashboard"><VehicleReportDashboardPage /></VehicleReport>} />
+                <Route path="/vehicle-reports/license" element={<VehicleReport path="license"><VehicleLicenseReportPage /></VehicleReport>} />
+                <Route path="/vehicle-reports/insurance" element={<VehicleReport path="insurance"><VehicleInsuranceReportPage /></VehicleReport>} />
+                <Route path="/vehicle-reports/fitness" element={<VehicleReport path="fitness"><VehicleFitnessReportPage /></VehicleReport>} />
+                <Route path="/vehicle-reports/emission" element={<VehicleReport path="emission"><VehicleEmissionReportPage /></VehicleReport>} />
+                <Route path="/vehicle-reports/company-wise" element={<VehicleReport path="company-wise"><CompanyWiseVehicleReportPage /></VehicleReport>} />
+                <Route path="/vehicle-reports/project-wise" element={<VehicleReport path="project-wise"><ProjectWiseVehicleReportPage /></VehicleReport>} />
+                <Route path="/vehicle-reports/location-wise" element={<VehicleReport path="location-wise"><ProjectWiseVehicleReportPage /></VehicleReport>} />
+                <Route path="/vehicle-reports/running-details" element={<VehicleReport path="running-details"><VehicleRunningDetailReportPage /></VehicleReport>} />
+                <Route path="/vehicle-reports/abnormal-detections" element={<VehicleReport path="abnormal-detections"><VehicleAbnormalDetectionReportPage /></VehicleReport>} />
                 <Route path="/dashboard-config" element={<AdminOnly><DashboardConfigPage /></AdminOnly>} />
                 <Route path="/admin-console" element={<AdminOnly><AdminApiConsolePage /></AdminOnly>} />
                 <Route path="/enum-lookup-tables" element={<AdminOnly><EnumLookupTablesPage /></AdminOnly>} />

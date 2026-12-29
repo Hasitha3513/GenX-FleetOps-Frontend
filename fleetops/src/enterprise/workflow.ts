@@ -1,3 +1,4 @@
+import { openSignals } from './reporting.ts'
 import { openForEntry } from './periods.ts'
 import { day, get, type Db } from '../domain.ts'
 import { can, canAct, scoped, ensure, entry, record, records, type Actor, type Entry } from './access.ts'
@@ -54,6 +55,8 @@ export function choices(d: Db, kind: string): [string, string][] | null {
     return records(d, kind.slice(1))
       .filter((x) => x.state !== 'Superseded')
       .map((x) => [x.id, caption(d, x)])
+  if (kind === 'signal')
+    return openSignals(d).map((x) => [x.id, [x.name, x.when, x.reason, x.id.slice(0, 6)].join(' · ')])
   if (kind === 'staff') return (d.office?.accounts ?? []).map((x) => [x.id, x.name + ' · ' + x.role])
   if (kind === 'run')
     return d.runs.map((x) => [
@@ -114,7 +117,10 @@ export const sheet = (title: string, columns: string, rows: Sheet['rows']): Shee
   rows,
 })
 function permit(d: Db, f: Feature, a: Actor, e: Entry) {
-  ensure(can(a, d, f.area), 'Permission denied')
+  ensure(
+    can(a, d, f.area) || (f.key === 'inspection' && a.role === 'Driver' && can(a, d, 'field')),
+    'Permission denied',
+  )
   if (a.project) {
     const project = e.project || (f.area === 'supply' && get(d.stores, e.store)?.project)
     ensure(project === a.project, 'Choose a record from your site')
@@ -129,9 +135,12 @@ function permit(d: Db, f: Feature, a: Actor, e: Entry) {
   if (a.role === 'Owner') ensure(e.owner === a.person, 'Outside owner account')
 }
 export function post(d: Db, f: Feature, values: Record<string, string>, a: Actor) {
-  ensure(can(a, d, f.area), 'Permission denied')
+  ensure(
+    can(a, d, f.area) || (f.key === 'inspection' && a.role === 'Driver' && can(a, d, 'field')),
+    'Permission denied',
+  )
   ensure(canAct(a, d, 'post'), 'Posting permission denied')
-  const view = a.project ? scoped(d, a) : d
+  const view = a.project || f.key === 'event' ? scoped(d, a) : d
   if (['shipment', 'tankMove'].includes(f.key))
     ensure(!values.received, 'Only the receiver enters measured quantity')
   const data: Record<string, string> = {}
@@ -170,6 +179,7 @@ export function post(d: Db, f: Feature, values: Record<string, string>, a: Actor
       ...data,
       project:
         data.project ||
+        entry(d, data.source)?.project ||
         get(d.runs, data.run)?.project ||
         prev?.project ||
         v?.project ||

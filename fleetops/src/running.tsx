@@ -283,7 +283,7 @@ export function RunForm({ id = '', driver = '' }: { id?: string; driver?: string
       <Field label={tr('Vehicle')} full>
         <Select
           required
-          label="Vehicle"
+          label={tr('Vehicle')}
           value={vehicle}
           disabled={!!id}
           onChange={(e) => {
@@ -300,7 +300,7 @@ export function RunForm({ id = '', driver = '' }: { id?: string; driver?: string
       <Field label={tr('Driver')} full>
         <Select
           required
-          label="Driver"
+          label={tr('Driver')}
           disabled={!!r || !!driver || actor.role === 'Driver'}
           value={d}
           onChange={(e) => select(e.target.value)}
@@ -316,19 +316,20 @@ export function RunForm({ id = '', driver = '' }: { id?: string; driver?: string
       {v && (
         <>
           <p className="muted full">
-            {get(db.projects, v.project)?.name || 'Unassigned'} • {status(db, v)} •{' '}
-            {get(db.owners, v.owner)?.name || 'Company'}
+            {get(db.projects, v.project)?.name || 'Unassigned'} • {tr(status(db, v))} •{' '}
+            {get(db.owners, v.owner)?.name || tr('Company')}
             <br />
             {r
-              ? 'Started ' +
+              ? tr('Started') +
+                ' ' +
                 nice(day(r.start)) +
-                ' at ' +
+                ' · ' +
                 stamp(r.start) +
                 ' • ' +
                 num(r.from) +
                 ' ' +
                 r.unit
-              : 'Last reading • ' + num(v.meter) + ' ' + v.unit}
+              : tr('Last reading') + ' • ' + num(v.meter) + ' ' + v.unit}
           </p>
           <Input
             full
@@ -341,11 +342,12 @@ export function RunForm({ id = '', driver = '' }: { id?: string; driver?: string
           />
           {r && (
             <div className="full info">
-              Usage • {num(Math.max(0, round(+meter - r.from)))} {v.unit}
+              {tr('Usage')} • {num(Math.max(0, round(+meter - r.from)))} {v.unit}
               {hr && (
                 <>
                   <br />
-                  Elapsed • {num(elapsed)} hr. Adjust the reading to match the hour meter.
+                  {tr('Elapsed')} • {num(elapsed)} HR ·{' '}
+                  {tr('Adjust the reading to match the hour meter.')}
                 </>
               )}
             </div>

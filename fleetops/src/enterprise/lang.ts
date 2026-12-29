@@ -1,4 +1,95 @@
 const phrases: Record<string, [string, string]> = {
+  'Correct returned run': ['ආපසු එවූ ධාවනය නිවැරදි කරන්න', 'திருப்பி அனுப்பிய பயணத்தைத் திருத்தவும்'],
+  'Correction notes': ['නිවැරදි කිරීමේ හේතුව', 'திருத்தக் காரணம்'],
+  Resubmit: ['නැවත යවන්න', 'மீண்டும் அனுப்பு'],
+  'Correction sent for review': ['සංශෝධනය අනුමැතියට යැව්වා', 'திருத்தம் பரிசீலனைக்கு அனுப்பப்பட்டது'],
+  'Low data · smaller photos': ['අඩු දත්ත භාවිතය · කුඩා ඡායාරූප', 'குறைந்த தரவு · சிறிய படங்கள்'],
+  'Shift inspection': ['වාහන පරීක්ෂාව', 'வாகனச் சோதனை'],
+  'Inspection saved': ['පරීක්ෂාව සටහන් කළා', 'சோதனை சேமிக்கப்பட்டது'],
+  'Save inspection': ['පරීක්ෂාව සුරකින්න', 'சோதனையைச் சேமி'],
+  phase: ['අවස්ථාව', 'கட்டம்'],
+  brakes: ['තිරිංග', 'பிரேக்'],
+  tyres: ['ටයර්', 'டயர்கள்'],
+  lights: ['ලාම්පු', 'விளக்குகள்'],
+  leaks: ['කාන්දුවීම්', 'கசிவுகள்'],
+  result: ['ප්‍රතිඵලය', 'முடிவு'],
+  'Pre-start': ['ඇරඹීමට පෙර', 'தொடங்குமுன்'],
+  End: ['අවසන් වූ පසු', 'முடிந்த பின்'],
+  Pass: ['හොඳයි', 'சரி'],
+  Fail: ['දෝෂයක් ඇත', 'குறைபாடு'],
+  Advisory: ['අවධානය අවශ්‍යයි', 'கவனம் தேவை'],
+  Critical: ['බරපතළයි', 'ஆபத்தானது'],
+  Findings: ['නිරීක්ෂණ', 'கண்டறிந்தவை'],
+  'Run started': ['ධාවනය ඇරඹුවා', 'பயணம் தொடங்கியது'],
+  'Run closed • pending supervisor approval': [
+    'ධාවනය අවසන්. අධීක්ෂක අනුමැතිය අවශ්‍යයි',
+    'பயணம் முடிந்தது. மேற்பார்வையாளர் அனுமதி தேவை',
+  ],
+  'Last reading': ['අවසාන මීටර අගය', 'கடைசி அளவீடு'],
+  Usage: ['භාවිතය', 'பயன்பாடு'],
+  Started: ['ආරම්භය', 'தொடக்கம்'],
+  Elapsed: ['ගත වූ කාලය', 'கடந்த நேரம்'],
+  Company: ['ආයතනය', 'நிறுவனம்'],
+  Available: ['ලබා ගත හැක', 'கிடைக்கும்'],
+  Running: ['ධාවනය වෙමින්', 'இயங்குகிறது'],
+  'Adjust the reading to match the hour meter.': [
+    'පැය මීටරය අනුව අගය සකසන්න.',
+    'மணிநேர அளவியைப் பார்த்து திருத்தவும்.',
+  ],
+  Cancel: ['අවලංගු කරන්න', 'ரத்து செய்'],
+  Close: ['වසන්න', 'மூடு'],
+  Online: ['සම්බන්ධයි', 'இணைக்கப்பட்டது'],
+  Offline: ['සම්බන්ධතාව නැත', 'இணைப்பில்லை'],
+  'Browser only': ['මෙම බ්‍රවුසරයේ පමණි', 'இந்த உலாவியில் மட்டும்'],
+  'My QR': ['මගේ QR', 'எனது QR'],
+  'Record a defect for a failed check': [
+    'දෝෂය ප්‍රතිඵලයේ සඳහන් කරන්න',
+    'குறைபாட்டை முடிவில் குறிக்கவும்',
+  ],
+  'End reading must exceed the start reading.': [
+    'අවසාන අගය ආරම්භක අගයට වඩා වැඩි විය යුතුයි.',
+    'முடிவு அளவீடு தொடக்கத்தை விட அதிகமாக இருக்க வேண்டும்.',
+  ],
+  'Start reading cannot be below the last reading.': [
+    'පෙර අගයට වඩා අඩු අගයක් ඇතුළත් කළ නොහැක.',
+    'முந்தைய அளவீட்டை விட குறைவாக இருக்க முடியாது.',
+  ],
+  'Enter a valid end reading within the next start reading.': [
+    'ඊළඟ ආරම්භක අගය නොඉක්මවන නිවැරදි අගයක් දෙන්න.',
+    'அடுத்த தொடக்க அளவீட்டை மீறாத சரியான அளவை உள்ளிடவும்.',
+  ],
+  'Code not recognized. Use a FleetOps QR code or exact plate number.': [
+    'කේතය වැරදියි. QR හෝ නිවැරදි වාහන අංකය දෙන්න.',
+    'குறியீடு தவறு. QR அல்லது சரியான வாகன எண்ணைத் தரவும்.',
+  ],
+  'No QR detected. Use a clearer photo.': [
+    'පැහැදිලි QR ඡායාරූපයක් දෙන්න.',
+    'தெளிவான QR படத்தைத் தரவும்.',
+  ],
+  'Unable to open image. Try a PNG or JPEG.': [
+    'PNG හෝ JPEG ගොනුවක් දෙන්න.',
+    'PNG அல்லது JPEG படத்தைத் தரவும்.',
+  ],
+  'Camera unavailable. Allow camera access on HTTPS or localhost, or use an image or plate.': [
+    'කැමරාව භාවිත කළ නොහැක. රූපය හෝ අංකය දෙන්න.',
+    'கேமரா கிடைக்கவில்லை. படம் அல்லது வாகன எண்ணைப் பயன்படுத்தவும்.',
+  ],
+  'Rest required. Record a new eligibility check before dispatch.': [
+    'විවේකය අවශ්‍යයි. නැවත සුදුසුකම් පරීක්ෂා කරන්න.',
+    'ஓய்வு தேவை. தகுதியை மீண்டும் சரிபார்க்கவும்.',
+  ],
+  'Critical defect awaiting release': [
+    'බරපතළ දෝෂය සඳහා අනුමැතිය අවශ්‍යයි',
+    'கடுமையான குறைபாட்டிற்கு அனுமதி தேவை',
+  ],
+  'Pre-start inspection required today': [
+    'අද පූර්ව පරීක්ෂාව සම්පූර්ණ කරන්න',
+    'இன்றைய முன் சோதனையை முடிக்கவும்',
+  ],
+  'Missing document': ['අවශ්‍ය ලේඛනය නැත', 'ஆவணம் தேவை'],
+  'Expired document': ['කල් ඉකුත් වූ ලේඛනය', 'காலாவதியான ஆவணம்'],
+  'Queue checked locally': ['පෝලිම පරීක්ෂා කළා', 'வரிசை சரிபார்க்கப்பட்டது'],
+  'Reconnect to retry': ['නැවත සම්බන්ධ වන්න', 'மீண்டும் இணைக்கவும்'],
   'Scan QR': ['QR කේතය කියවන්න', 'QR குறியீட்டை ஸ்கேன் செய்யவும்'],
   'Scan a vehicle or driver code to start a run. Scan again to close the active run.': [
     'ධාවනය ඇරඹීමට වාහනයේ හෝ රියදුරුගේ කේතය කියවන්න. අවසන් කිරීමට නැවත කියවන්න.',
@@ -23,5 +114,11 @@ const phrases: Record<string, [string, string]> = {
 }
 export function tr(s: string) {
   const lang = localStorage.getItem('driver-lang')
-  return phrases[s]?.[lang === 'සිංහල' ? 0 : lang === 'தமிழ்' ? 1 : (-1 as number)] || s
+  const i = lang === 'සිංහල' ? 0 : lang === 'தமிழ்' ? 1 : -1
+  if (i < 0) return s
+  if (phrases[s]) return phrases[s][Number(i)]
+  return s
+    .split(' · ')
+    .map((k) => phrases[k]?.[Number(i)] || k)
+    .join(' · ')
 }

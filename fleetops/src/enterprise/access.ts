@@ -167,10 +167,19 @@ export function scoped(d: Db, a: Actor): Db {
   const o = setup(d)
   if (a.role === 'Administrator' && a.company === 'FleetOps') return d
   const privacy = (x: Entry) => {
-    const k = x.kind === 'position' ? 'Location' : x.kind === 'document' ? 'Document' : ''
+    const kind = x.kind === 'event' ? x.sourceType : x.kind
+    const k = ['position', 'telemetry', 'pair', 'fence'].includes(kind)
+      ? 'Location'
+      : kind === 'document'
+        ? 'Document'
+        : ''
     if (!k) return true
     const rule = o.entries.find((r) => r.kind === 'privacy' && r.resource === k)
-    return !rule || (rule.audience === a.role && x.date >= shift(day(), -Number(rule.retention)))
+    return (
+      !rule ||
+      (rule.audience === a.role &&
+        (x.timestamp || x.date).slice(0, 10) >= shift(day(), -Number(rule.retention)))
+    )
   }
   const owns = a.role === 'Owner',
     drives = a.role === 'Driver'
@@ -302,6 +311,11 @@ export function track(
           ensure(
             key === 'entries' ||
               key === 'vehicles' ||
+              (key === 'jobs' &&
+                !was &&
+                office.entries.some(
+                  (e) => e.kind === 'inspection' && e.job === x.id && e.driver === a.person,
+                )) ||
               (key === 'runs' && 'driver' in x && x.driver === a.person),
             'Only your own runs are allowed',
           )

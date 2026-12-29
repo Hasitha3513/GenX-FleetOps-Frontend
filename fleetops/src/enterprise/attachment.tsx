@@ -24,7 +24,10 @@ export function Photo({
           try {
             const img = await createImageBitmap(file),
               c = document.createElement('canvas'),
-              scale = Math.min(1, 740 / Math.max(img.width, img.height))
+              scale = Math.min(
+                1,
+                (localStorage.getItem('low-data') === '1' ? 360 : 740) / Math.max(img.width, img.height),
+              )
             c.width = img.width * scale
             c.height = img.height * scale
             c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)

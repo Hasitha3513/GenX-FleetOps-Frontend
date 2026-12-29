@@ -1,3 +1,4 @@
+import { reportView } from './reporting'
 import { changedStatement, ownerAccount } from './payments'
 import { liveCard } from './workshop'
 import { roleName } from './admin'
@@ -38,6 +39,9 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
   const { db, actor, save, go } = useApp()
   const all = features.filter((f) => f.area === area),
     f = all.find((x) => x.key === arg) || all[0]
+  const params = new URLSearchParams(location.search)
+  const [project, pick] = useState(params.get('project') || '')
+  const [period, periodSet] = useState(params.get('date') || params.get('month') || '')
   const [adding, add] = useState(false),
     [q, search] = useState(''),
     [detail, set] = useState('')
@@ -276,7 +280,49 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
               </>
             )}
           </section>
-          {f.analysis && <Sheets sheets={f.analysis(db)} />}
+          {area === 'reports' && f.analysis && (
+            <div className="checks card block">
+              <Field label="Report project">
+                <Select label="Report project" value={project} onChange={(e) => pick(e.target.value)}>
+                  <option value="">All visible projects</option>
+                  {project && !db.projects.some((p) => p.id === project) && (
+                    <option value={project}>Project unavailable</option>
+                  )}
+                  {db.projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Input
+                type="month"
+                label="Report month"
+                required={false}
+                value={period.slice(0, 7)}
+                onChange={(e) => periodSet(e.target.value)}
+              />
+              <Input
+                type="date"
+                label="Exact day"
+                required={false}
+                value={period.length === 10 ? period : ''}
+                onChange={(e) => periodSet(e.target.value)}
+              />
+              <button
+                className="outline"
+                onClick={() => {
+                  pick('')
+                  periodSet('')
+                }}
+              >
+                Clear filters
+              </button>
+            </div>
+          )}
+          {f.analysis && (
+            <Sheets sheets={f.analysis(area === 'reports' ? reportView(db, project, period) : db)} />
+          )}
           {(!!fields.length || !!rows.length) && (
             <section className="card">
               <div className="cardhead">
