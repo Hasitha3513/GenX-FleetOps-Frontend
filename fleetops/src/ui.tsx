@@ -14,6 +14,7 @@ export type Popup = { name: string; id?: string; sub?: string }
 export type Commit = (fn: (db: Db) => void, message: string) => boolean
 export const Ctx = createContext<{
   db: Db
+  actor: import('./enterprise/access').Actor
   open: (name: string, id?: string, sub?: string) => void
   close: () => void
   save: Commit
@@ -73,7 +74,13 @@ export function Pill({ s }: { s: string }) {
   )
 }
 export function Machine({ v }: { v: Vehicle }) {
-  return <img className="vehicle" src={'/fleetops/machine-' + v.img + (v.img === 9 ? '.svg' : '.webp')} alt="" />
+  return (
+    <img
+      className="vehicle"
+      src={'/fleetops/machine-' + v.img + (v.img === 9 ? '.svg' : '.webp')}
+      alt=""
+    />
+  )
 }
 export function VehicleName({ id }: { id: string }) {
   const { db, go } = useApp(),

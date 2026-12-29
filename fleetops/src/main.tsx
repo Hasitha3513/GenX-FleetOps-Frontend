@@ -51,7 +51,10 @@ import {
   JobForm,
 } from './resources'
 import './style.css'
-const groups = [
+import './enterprise/style.css'
+import { actors, can, scoped, setup, track, ensure } from './enterprise/access'
+import { Access } from './enterprise/Access'
+const groups: { name: string; links: [string, string, typeof Truck][] }[] = [
   {
     name: 'Workspace',
     links: [
@@ -78,7 +81,7 @@ const groups = [
       ['stores', 'Stores', Warehouse],
     ],
   },
-] as const
+]
 const dbKey = 'fleetops.lk.v1'
 let version: string | null = null
 function load() {
@@ -96,7 +99,10 @@ function load() {
   }
 }
 function App() {
-  const [db, setDb] = useState<Db>(load),
+  const [profile, switchProfile] = useState(
+    () => sessionStorage.getItem('fleetops-actor') || 'Administrator',
+  )
+  const [raw, setDb] = useState<Db>(load),
     [route, setRoute] = useState(location.hash),
     [modal, setModal] = useState<Popup | null>(null),
     [sidebar, toggle] = useState(false)
@@ -106,6 +112,14 @@ function App() {
   const timer = useRef(0)
   const [page, arg = ''] = route.slice(1).split('/'),
     current = page || 'dashboard'
+  const actor = actors(raw).find((a) => a.id === profile) || actors(raw)[0]
+  const db = scoped(raw, actor)
+  const allowed = (key: string) => key === 'access' || can(actor, raw, key)
+  const change = (id: string) => {
+    sessionStorage.setItem('fleetops-actor', id)
+    switchProfile(id)
+    go('dashboard')
+  }
   const count = db.runs.filter((r) => eligible(r, now)).length
   function notify(message: string) {
     show(message)
@@ -114,6 +128,19 @@ function App() {
   }
   function open(name: string, id?: string, sub?: string) {
     setError('')
+    if (
+      actor.role !== 'Administrator' &&
+      !(['scan', 'run', 'code'].includes(name)
+        ? allowed('scan')
+        : name === 'review'
+          ? allowed('approvals')
+          : ['alerts', 'search'].includes(name)
+            ? false
+            : allowed(current) && ['fuel', 'inventory', 'stores', 'maintenance'].includes(current))
+    ) {
+      setError('This action is unavailable for your profile.')
+      return
+    }
     setModal({ name, id, sub })
   }
   function close() {
@@ -168,8 +195,10 @@ function App() {
   }
   const save: Commit = (fn, message) => {
     try {
-      const d = structuredClone(db)
+      const d = structuredClone(raw)
+      ensure(allowed(current) || (modal?.name === 'run' && allowed('scan')), 'Permission denied')
       fn(d)
+      track(raw, d, actor, message)
       write(d)
       notify(message)
       return true
@@ -180,6 +209,10 @@ function App() {
   }
   function reset(useDemo: boolean) {
     try {
+      ensure(
+        actor.role === 'Administrator' && setup(raw).mode === 'Sandbox',
+        'Only sandbox administrators can reset data',
+      )
       write(useDemo ? demo() : empty())
       go('dashboard')
       notify('Workspace updated')
@@ -189,6 +222,29 @@ function App() {
   }
   const v = get(db.vehicles, arg)
   const content = () => {
+    if (page === 'access') return <Access change={change} />
+    if (!allowed(current))
+      return (
+        <div className="card block">
+          <h2>
+            {actor.name} · {actor.role}
+          </h2>
+          <p className="muted">Select an authorized workspace for this profile.</p>
+          <div className="actions">
+            {groups
+              .flatMap((g) => g.links)
+              .filter(([k]) => allowed(k))
+              .map(([k, t]) => (
+                <button key={k} className="outline" onClick={() => go(k)}>
+                  {t}
+                </button>
+              ))}
+            <button className="primary" onClick={() => go('access')}>
+              Switch profile
+            </button>
+          </div>
+        </div>
+      )
     switch (page) {
       case 'vehicles':
         return v ? <VehicleDetail v={v} /> : <Fleet arg={arg} />
@@ -215,7 +271,7 @@ function App() {
     }
   }
   return (
-    <Ctx.Provider value={{ db, open, close, save, go, error, setError, reset }}>
+    <Ctx.Provider key={actor.id} value={{ actor, db, open, close, save, go, error, setError, reset }}>
       <div className={'app ' + (sidebar ? 'toggled' : '')}>
         {sidebar && <button className="shade" onClick={() => toggle(false)} aria-label="Close menu" />}
         <aside>
@@ -224,32 +280,42 @@ function App() {
             FleetOps
           </button>
           <nav>
-            {groups.map((g) => (
-              <div key={g.name}>
-                <h4>{g.name}</h4>
-                {g.links.map(([key, name, Icon]) => (
-                  <button
-                    key={key}
-                    className={current === key ? 'active' : ''}
-                    aria-current={current === key ? 'page' : undefined}
-                    onClick={() => go(key)}
-                  >
-                    <Icon />
-                    {name}
-                    {key === 'approvals' && count > 0 && <em>{count}</em>}
-                  </button>
-                ))}
-              </div>
-            ))}
+            {groups
+              .filter((g) => g.links.some(([k]) => allowed(k)))
+              .map((g) => (
+                <div key={g.name}>
+                  <h4>{g.name}</h4>
+                  {g.links
+                    .filter(([k]) => allowed(k))
+                    .map(([key, name, Icon]) => (
+                      <button
+                        key={key}
+                        className={current === key ? 'active' : ''}
+                        aria-current={current === key ? 'page' : undefined}
+                        onClick={() => go(key)}
+                      >
+                        <Icon />
+                        {name}
+                        {key === 'approvals' && count > 0 && <em>{count}</em>}
+                      </button>
+                    ))}
+                </div>
+              ))}
           </nav>
           <div className="bottom">
-            <button className={current === 'settings' ? 'active' : ''} onClick={() => go('settings')}>
-              <Settings />
-              Settings
+            <button onClick={() => go('access')}>
+              <UsersRound />
+              Access & identity
             </button>
-            <button className="user" onClick={() => open('manager')}>
+            {allowed('settings') && (
+              <button className={current === 'settings' ? 'active' : ''} onClick={() => go('settings')}>
+                <Settings />
+                Settings
+              </button>
+            )}
+            <button className="user" onClick={() => go('access')}>
               <span>
-                {db.manager
+                {actor.name
                   .split(' ')
                   .map((n) => n[0])
                   .join('')
@@ -257,8 +323,8 @@ function App() {
                   .toUpperCase()}
               </span>
               <div>
-                {db.manager}
-                <small>Fleet manager</small>
+                {actor.name}
+                <small>{actor.role} · Preview</small>
               </div>
               <ChevronDown />
             </button>
@@ -279,23 +345,31 @@ function App() {
               FleetOps
             </span>
             <span className="divider" />
-            <button className="find" aria-label="Search workspace" onClick={() => open('search')}>
-              <Search />
-              <span>Search vehicles, projects, drivers...</span>
-              <kbd>Ctrl K</kbd>
-            </button>
+            {allowed('search') && (
+              <button className="find" aria-label="Search workspace" onClick={() => open('search')}>
+                <Search />
+                <span>Search vehicles, projects, drivers...</span>
+                <kbd>Ctrl K</kbd>
+              </button>
+            )}
             <div className="right">
-              <button className="icon bell" aria-label="Notifications" onClick={() => open('alerts')}>
-                <Bell />
-                {(count > 0 ||
-                  db.jobs.some((x) => !x.done && x.due <= now) ||
-                  db.stores.some((x) => db.parts.some((p) => stock(db, p.id, x.id) <= p.min))) && <i />}
-              </button>
+              {allowed('alerts') && (
+                <button className="icon bell" aria-label="Notifications" onClick={() => open('alerts')}>
+                  <Bell />
+                  {(count > 0 ||
+                    db.jobs.some((x) => !x.done && x.due <= now) ||
+                    db.stores.some((x) => db.parts.some((p) => stock(db, p.id, x.id) <= p.min))) && (
+                    <i />
+                  )}
+                </button>
+              )}
               <span className="divider" />
-              <button className="primary" onClick={() => open('scan')}>
-                <ScanLine />
-                Scan QR
-              </button>
+              {allowed('scan') && (
+                <button className="primary" onClick={() => open('scan')}>
+                  <ScanLine />
+                  Scan QR
+                </button>
+              )}
             </div>
           </header>
           <main key={route}>

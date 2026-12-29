@@ -66,6 +66,7 @@ export type Movement = {
   price: number
 }
 export type Db = {
+  office?: import('./enterprise/access').Office
   projects: Project[]
   owners: Person[]
   drivers: Person[]

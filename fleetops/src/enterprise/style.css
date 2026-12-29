@@ -1,0 +1,46 @@
+.block {
+  padding: 20px;
+  margin-bottom: 16px;
+}
+.block p {
+  line-height: 1.55;
+  margin: 10px 0 16px;
+}
+.checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.checks label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  min-width: 0;
+}
+.checks label:has(input[type='checkbox']) {
+  align-items: center;
+  flex-direction: row;
+  text-transform: capitalize;
+}
+.checks input[type='checkbox']:not([hidden]) {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  box-shadow: none;
+  accent-color: var(--blue);
+}
+.block .select {
+  max-width: 100%;
+}
+details pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 340px;
+}
+summary {
+  color: var(--blue);
+  cursor: pointer;
+}
