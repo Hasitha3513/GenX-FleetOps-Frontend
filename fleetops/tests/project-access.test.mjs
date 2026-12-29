@@ -16,7 +16,8 @@ function staff(d, role, project = '') {
 test('G31 store balances, transfer legs, inventory breakdown and CSV source rows agree by project', () => {
   const d = demo()
   move(d, 'a0', 's0', 'Receive', 12)
-  move(d, 'a0', 's0', 'Transfer', 4, 's1')
+  // A prior-version transfer remains readable in both scoped views.
+  d.moves.unshift({ ...d.moves[0], id: 'historical', action: 'Transfer', qty: 4, target: 's1' })
   move(d, 'a0', 's0', 'Issue', 2, '', d.vehicles.find((v) => v.project === 'p2').id)
   for (const store of d.stores) {
     const db = scoped(d, staff(d, 'Storekeeper', store.project))
@@ -50,7 +51,16 @@ test('G31 legacy stores require assignment, reject foreign store links, parts ed
   assert.throws(() => advance(d, count, foreign.id, actor, 'ok'), /your site/)
   assert.ok(!scoped(d, actor).office.entries.some((x) => x.id === foreign.id))
   const draft = structuredClone(d)
-  move(draft, 'a1', 's0', 'Transfer', 1, 's1')
+  assert.throws(() => move(draft, 'a1', 's0', 'Transfer', 1, 's1'), /Project transfers/)
+  draft.moves.unshift({
+    ...d.moves[0],
+    id: 'crafted',
+    store: 's0',
+    project: 'p0',
+    action: 'Transfer',
+    qty: 1,
+    target: 's1',
+  })
   assert.throws(() => track(d, draft, actor, 'Transfer'), /Store outside/)
   const item = structuredClone(d)
   item.parts[0].price++

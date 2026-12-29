@@ -1,4 +1,4 @@
-import { canAct } from './enterprise/access'
+import { canAct, can } from './enterprise/access'
 import { post } from './enterprise/workflow'
 import { features } from './enterprise/registry'
 import { records } from './enterprise/access'
@@ -58,7 +58,7 @@ const sources = {
   Refill: 'Tank refill',
 }
 export function FuelPage() {
-  const { db, open, actor } = useApp(),
+  const { db, open, actor, go } = useApp(),
     writable = canAct(actor, db, 'post'),
     [project, pick] = useState(''),
     [month, set] = useState(day().slice(0, 7)),
@@ -94,6 +94,11 @@ export function FuelPage() {
   return (
     <>
       <Heading title="Fuel management">
+        {can(actor, db, 'transfers') && (
+          <button className="outline" onClick={() => go('transfers')}>
+            Project transfers
+          </button>
+        )}
         {writable && (
           <button className="outline" onClick={() => open('refill', project)}>
             <Droplets />
@@ -458,6 +463,11 @@ export function Stores() {
   return (
     <>
       <Heading title="Stores">
+        {can(actor, db, 'transfers') && (
+          <button className="outline" onClick={() => go('transfers')}>
+            Project transfers
+          </button>
+        )}
         {writable && (
           <button className="primary" onClick={() => open('store')}>
             <Plus />
@@ -507,11 +517,15 @@ export function Stores() {
   )
 }
 export function Inventory({ id }: { id: string }) {
-  const { db, open, actor } = useApp(),
+  const { db, open, actor, go } = useApp(),
     writable = canAct(actor, db, 'post'),
     [q, set] = useState(''),
     [store, pick] = useState(id),
     [view, choose] = useState('Stock')
+  const movement = (m: Movement) =>
+    m.transfer
+      ? (m.qty < 0 ? 'Transfer out · ' : 'Transfer in · ') + 'TR-' + m.transfer.slice(0, 8).toUpperCase()
+      : m.action
   const st = (id: string) => get(db.stores, id)?.name || '—'
   const rows = db.stores
     .filter((s) => !store || s.id === store)
@@ -525,6 +539,11 @@ export function Inventory({ id }: { id: string }) {
   return (
     <>
       <Heading title="Inventory">
+        {can(actor, db, 'transfers') && (
+          <button className="outline" onClick={() => go('transfers')}>
+            Project transfers
+          </button>
+        )}
         <Export
           compact
           onClick={() =>
@@ -548,7 +567,7 @@ export function Inventory({ id }: { id: string }) {
                     m.day,
                     get(db.parts, m.part).name,
                     st(m.store),
-                    m.action,
+                    movement(m),
                     get(db.vehicles, m.vehicle)?.assetLabel! || st(m.target),
                     m.qty,
                     round(m.qty * m.price),
@@ -633,7 +652,7 @@ export function Inventory({ id }: { id: string }) {
                 <td>{nice(m.day)}</td>
                 <td>{get(db.parts, m.part).name}</td>
                 <td>{st(m.store)}</td>
-                <td>{m.action}</td>
+                <td>{movement(m)}</td>
                 <td>{get(db.vehicles, m.vehicle)?.assetLabel! || st(m.target)}</td>
                 <td>{num(m.qty)}</td>
                 <td>{cash(round(m.qty * m.price))}</td>
@@ -682,7 +701,8 @@ export function StoreForm({ id, part, project }: { id?: string; part: boolean; p
           if (
             x?.project &&
             x.project !== project &&
-            (d.moves.some((m) => m.store === id || m.target === id) ||
+            (d.transfers?.some((t) => t.from === id || t.to === id) ||
+              d.moves.some((m) => m.store === id || m.target === id) ||
               d.office?.entries.some(
                 (e) => e.store === id || (e.kind === 'shipment' && e.target === id),
               ))
@@ -776,9 +796,13 @@ export function MoveForm({ id, sub }: { id?: string; sub?: string }) {
         </Field>
       )}
       {action === 'Transfer' && (
-        <Field label="Destination store" full>
+        <Field label="Destination store · same project" full>
           <Select label="Destination store" name="target" required>
-            <Options rows={db.stores.filter((x) => x.id !== store)} />
+            <Options
+              rows={db.stores.filter(
+                (x) => x.id !== store && x.project && x.project === get(db.stores, store)?.project,
+              )}
+            />
           </Select>
         </Field>
       )}

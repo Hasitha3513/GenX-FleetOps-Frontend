@@ -515,6 +515,7 @@ export const sitesFeatures = [
     (d, e) => {
       const t = tank(d, e.tank),
         to = tank(d, e.target)
+      ensure(t.project && t.project === to.project, 'Use Project transfers for cross-project fuel.')
       ensure(
         t.id !== to.id && t.grade === to.grade && +e.sent <= +t.level,
         'Check grade, quantity and destination',

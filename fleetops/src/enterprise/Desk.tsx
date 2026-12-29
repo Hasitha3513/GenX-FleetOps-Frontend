@@ -8,7 +8,7 @@ import { useState } from 'react'
 import { Plus, Printer, ArrowRight, ChevronRight } from 'lucide-react'
 import { useApp, Heading, Input, Field, Select, Table, Export, csv, SearchBox, num } from '../ui'
 import { day } from '../domain'
-import { records, canAct, type Entry } from './access'
+import { records, can, canAct, type Entry } from './access'
 import { choices, post, advance, specs, type Sheet } from './workflow'
 import { features, areas } from './registry'
 import { Photo } from './attachment'
@@ -106,6 +106,11 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
               )}
             </div>
             <p className="muted">{f.help}</p>
+            {['shipment', 'tankMove'].includes(f.key) && can(actor, db, 'transfers') && (
+              <button className="outline" onClick={() => go('transfers')}>
+                Project transfers →
+              </button>
+            )}
             {f.key === 'blindCount' && !adding && canAct(actor, db, 'export') && <BinScan print />}
             {canAct(actor, db, 'post') &&
               ['telemetry', 'measurement', 'ack', 'attempt'].includes(f.key) && (

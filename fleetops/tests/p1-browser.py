@@ -23,10 +23,19 @@ with sync_playwright() as pw:
         sizes.append(p.locator('.phaseCards button').count())
         assert p.evaluate("document.documentElement.scrollWidth") <= 391
     assert sizes==[5,6,5,7,4,4],sizes
+    # Same-project shipment, inter-project approvals are covered in transfer-browser.py.
+    visit('stores')
+    click('Add store')
+    p.select_option('dialog [name=project]','p0')
+    for k,v in [('name','Annex'),('site','North'),('keeper','Storekeeper')]:
+        p.fill('dialog [name='+k+']',v)
+    p.locator("dialog button.primary").click()
+    annex=state('d.stores.at(-1).id')
+    visit('overview')
     p.get_by_label('Find any feature').fill('G09')
     p.locator('.adminResults button').first.click()
     click('New record')
-    for name,value in [('part','a1'),('store','s0'),('target','s1')]:
+    for name,value in [('part','a1'),('store','s0'),('target',annex)]:
         p.select_option('[name='+name+']',value)
     assert not p.locator('input[name=received]').count()
     p.fill('[name=qty]','3')

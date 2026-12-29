@@ -112,6 +112,65 @@ export function validate(d: Db) {
       o.grants,
     'Invalid office',
   )
+  const transferIds = new Set<string>()
+  for (const t of d.transfers ?? []) {
+    ensure(
+      t.id &&
+        !transferIds.has(t.id) &&
+        ['Stock', 'Fuel'].includes(t.kind) &&
+        t.source !== t.destination &&
+        get(d.projects, t.source) &&
+        get(d.projects, t.destination) &&
+        t.qty > 0 &&
+        Number.isFinite(t.qty) &&
+        t.received >= 0 &&
+        t.received <= t.qty &&
+        Array.isArray(t.events) &&
+        t.events.length,
+      'Invalid transfer',
+    )
+    transferIds.add(t.id)
+    const approvals = t.events.filter((x) => x.action === 'Approve'),
+      sends = t.events.filter((x) => x.action === 'Dispatch'),
+      receipts = t.events.filter((x) => x.action === 'Receive')
+    ensure(
+      [
+        'Destination review',
+        'Source review',
+        'Approved',
+        'In transit',
+        'Received',
+        'Rejected',
+        'Cancelled',
+      ].includes(t.state) &&
+        approvals.length <= 2 &&
+        !approvals.some((x) => x.actor === t.maker) &&
+        new Set(approvals.map((x) => x.actor)).size === approvals.length,
+      'Invalid transfer approvals',
+    )
+    if (['Approved', 'In transit', 'Received'].includes(t.state))
+      ensure(approvals.length === 2, 'Missing transfer approvals')
+    ensure(
+      sends.length === (['In transit', 'Received'].includes(t.state) ? 1 : 0) &&
+        (!sends.length || sends[0].amount === t.qty) &&
+        Math.round(receipts.reduce((n, e) => n + Number(e.amount), 0) * 100) ===
+          Math.round(t.received * 100) &&
+        (t.state === 'Received') === (t.received === t.qty),
+      'Transfer quantities do not reconcile',
+    )
+    if (t.kind === 'Stock')
+      for (const event of [...sends, ...receipts])
+        ensure(
+          d.moves.some(
+            (m) =>
+              m.id === event.movement &&
+              m.transfer === t.id &&
+              m.part === t.part &&
+              m.qty === (event.action === 'Dispatch' ? -1 : 1) * Number(event.amount),
+          ),
+          'Transfer movement missing',
+        )
+  }
   return prepare(d)
 }
 export function importRows(d: Db, text: string) {

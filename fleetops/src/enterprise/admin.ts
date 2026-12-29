@@ -67,6 +67,7 @@ export function searchAdmin(input: string) {
       group: 'Settings',
       path: 'settings/projects',
     },
+    { name: 'Project transfers and stock requests', group: 'Stores', path: 'transfers' },
     ...advancedLinks,
     ...changes,
     ...directory.map(([id, name, path]) => ({ name, path, group: id })),

@@ -1,0 +1,46 @@
+.trList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 370px), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.trTicket h2 {
+  margin: 14px 0 0;
+}
+.trNext {
+  border-left: 3px solid #07846f;
+  background: #edf9f6;
+  color: #096453;
+  border-radius: 5px;
+  padding: 10px 12px;
+  font-size: 14px;
+}
+.trTicket .cpGrid {
+  border-top: 1px solid #dae4ec;
+  padding-top: 15px;
+}
+.transfers label,
+.transfers .select,
+.transfers select,
+.company .cpGrid label .select {
+  max-width: 100%;
+  min-width: 0;
+}
+.transfers .select select,
+.company .cpGrid select {
+  text-overflow: ellipsis;
+}
+.transfers .cpActions {
+  align-items: center;
+}
+.trTicket small {
+  color: #607181;
+  letter-spacing: 0.03em;
+}
+.trTicket details p {
+  font-size: 13px;
+}
+.transfers input,
+.transfers select {
+  font-size: 14px;
+}

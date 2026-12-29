@@ -28,6 +28,7 @@ import {
   addMilestone,
   fuelTrend,
 } from './projectConfig'
+import { TransferRules } from './TransferDesk'
 import { budget } from './finance'
 import { features } from './registry'
 import { post } from './workflow'
@@ -39,6 +40,7 @@ const tabs = [
   'Project profile',
   'Fuel storage',
   'Plant & stores',
+  'Transfers',
   'Team',
   'Budget',
   'Milestones',
@@ -761,6 +763,7 @@ export function ProjectSettings({ id }: { id: string }) {
           </Panel>
         </>
       )}
+      {tab === 'Transfers' && <TransferRules p={p} />}
       {tab === 'Team' && (
         <>
           <Panel title="Site contacts">

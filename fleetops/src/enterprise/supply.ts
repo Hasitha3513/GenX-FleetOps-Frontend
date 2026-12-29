@@ -218,11 +218,17 @@ export const supplyFeatures = [
     'supply',
     'shipment',
     'Transfers in transit',
-    'Dispatch to another store. The receiver confirms quantity and reports shortages.',
+    'For two stores within the same project. Use Project transfers for cross-project approval.',
     'part:part store:store target:store qty:positive ref lot?:@batch',
     (d, e) => {
       unique(records(d, e.kind), e)
       ensure(e.store !== e.target, 'Check destination and quantities')
+      const source = get(d.stores, e.store),
+        target = get(d.stores, e.target)
+      ensure(
+        source?.project && source.project === target?.project,
+        'Use Project transfers for cross-project movements. Assign both stores first.',
+      )
       adjust(d, e, -e.qty)
     },
     'Dispatched>Received',

@@ -1,3 +1,5 @@
+import { TransferDesk } from './enterprise/TransferDesk'
+import { currentDuty, directory as transferDirectory } from './enterprise/exchange'
 import { ProjectDirectory, ProjectSettings, ProjectShortcut } from './enterprise/CompanyProjects'
 import { storage } from './enterprise/projectConfig'
 import { Rules } from './enterprise/Rules'
@@ -96,6 +98,7 @@ const groups: { name: string; links: [string, string, typeof Truck][] }[] = [
       ['approvals', 'Approvals', ListChecks],
       ['maintenance', 'Maintenance', Wrench],
       ['fuel', 'Fuel management', Fuel],
+      ['transfers', 'Project transfers', Warehouse],
     ],
   },
   {
@@ -184,6 +187,11 @@ function App({ initial }: { initial: Db }) {
             : 'dashboard',
     )
   }
+  const incomingActions =
+    db.transfers?.filter((t) => {
+      const step = currentDuty(t)
+      return step && db.projects.find((p) => p.id === step[0])?.routing?.[step[1]] === actor.id
+    }).length || 0
   const count = db.runs.filter((r) => eligible(r, now)).length
   function notify(message: string) {
     show(message)
@@ -333,6 +341,24 @@ function App({ initial }: { initial: Db }) {
         </>
       )
     switch (page) {
+      case 'transfers':
+        return (
+          <TransferDesk
+            sites={transferDirectory(raw, actor)}
+            initial={arg}
+            names={
+              new Map(
+                (db.transfers || []).map((t) => {
+                  const next = currentDuty(t),
+                    site = next && raw.projects.find((p) => p.id === next[0])
+                  const staff =
+                    next && raw.office?.accounts.find((a) => a.id === site?.routing?.[next[1]])
+                  return [t.id, staff && next ? site?.name + ' · ' + next[1] + ' · ' + staff.name : '']
+                }),
+              )
+            }
+          />
+        )
       case 'plants':
         return <Plant />
       case 'vehicles':
@@ -387,6 +413,7 @@ function App({ initial }: { initial: Db }) {
                       >
                         <Icon />
                         {name}
+                        {key === 'transfers' && incomingActions > 0 && <em>{incomingActions}</em>}
                         {key === 'approvals' && count > 0 && <em>{count}</em>}
                       </button>
                     ))}

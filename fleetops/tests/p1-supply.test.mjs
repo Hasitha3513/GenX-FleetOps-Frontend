@@ -39,6 +39,8 @@ test('G09 G25 receiver counts independently and each leg balances by lot and bin
   const batch = add('batch', values)
   const opts = { part: 'a0', store: 's0', target: 's1', ref: 'T', qty: '6', lot: batch.id }
   assert.throws(() => add('shipment', { ...opts, received: '5' }), /receiver/)
+  assert.throws(() => add('shipment', opts), /Project transfers/)
+  d.stores[1].project = 'p0'
   const e = add('shipment', opts)
   assert.equal(e.received, undefined)
   assert.throws(() => next(e, a), /different/)
@@ -147,17 +149,12 @@ test('G25 the receiving site can select transferred lots without disclosing the 
     packSize: '1',
     price: '15',
   })
-  const send = add('shipment', {
-    part: 'a0',
-    store: 's0',
-    target: 's1',
-    ref: 'T',
-    qty: '3',
-    lot: batch.id,
-  })
-  next(send, b, 'Counted', { received: '2' })
+  const send = createRequest(d, { part: 'a0', lot: batch.id, qty: 3 })
+  processRequest(d, send, 2)
   const view = scoped(d, { ...b, project: 'p2' })
   const received = records(view, 'batch').find((x) => x.id === batch.id)
   assert.ok(received && !received.store)
   assert.equal(lotQuantity(view, 'a0', 's1', received.id), 2)
 })
+
+import { createRequest, processRequest } from './transfer-fixture.mjs'

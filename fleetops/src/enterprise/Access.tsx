@@ -57,6 +57,7 @@ export function Access({ change, list }: { list: Actor[]; change: (id: string) =
           <div className="card block">
             <h2>Role permissions</h2>
             <p className="muted">
+              Project transfers also requires a named assignment under Company projects → Transfers.
               Choose which workspaces this role can operate. Owner and driver profiles have fixed
               personal access.
             </p>

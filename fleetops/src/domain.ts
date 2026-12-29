@@ -3,6 +3,7 @@ import { checkLot, lotFields } from './enterprise/lots.ts'
 import { checkClearance } from './enterprise/clearance.ts'
 import type { Profile, FuelPlan, Milestone } from './enterprise/projectConfig.ts'
 export type Project = {
+  routing?: import('./enterprise/exchange.ts').Routing
   profile?: Profile
   storage?: FuelPlan
   milestones?: Milestone[]
@@ -88,6 +89,7 @@ export type Job = {
 export type Store = { project?: string; id: string; name: string; site: string; keeper: string }
 export type Part = { id: string; sku: string; name: string; price: number; min: number }
 export type Movement = {
+  transfer?: string
   lot?: string
   bin?: string
   expiry?: string
@@ -105,6 +107,7 @@ export type Movement = {
   price: number
 }
 export type Db = {
+  transfers?: import('./enterprise/exchange.ts').Transfer[]
   categories?: import('./enterprise/catalog.ts').Branch[]
   makes?: import('./enterprise/makes.ts').Make[]
   levels?: Record<string, import('./enterprise/makes.ts').Level[]>
@@ -410,8 +413,13 @@ export function move(
   check(Number.isInteger(qty), 'Enter a whole quantity.')
   if (action !== 'Receive')
     check(stock(db, part, store) >= qty, 'Insufficient stock at the selected store.')
-  if (action === 'Transfer')
+  if (action === 'Transfer') {
     check(get(db.stores, target) && store !== target, 'Choose a different destination store.')
+    check(
+      get(db.stores, store).project === get(db.stores, target).project,
+      'Use Project transfers for cross-project movements.',
+    )
+  }
   if (action === 'Issue') registered(db, v)
   const approval =
     action !== 'Receive' && checkLot(db, part, store, lot, qty, action === 'Issue' ? vehicle : '', date)

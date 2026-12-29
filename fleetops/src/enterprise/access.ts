@@ -37,6 +37,7 @@ export const permissions: Record<string, string[]> = {
   Administrator: ['*'],
   Executive: ['boards', 'reports'],
   Supervisor: [
+    'transfers',
     'boards',
     'field',
     'review',
@@ -48,14 +49,15 @@ export const permissions: Record<string, string[]> = {
     'scan',
   ],
   Driver: ['field', 'scan'],
-  Dispatcher: ['boards', 'dispatch', 'field', 'runs', 'safety'],
-  Storekeeper: ['boards', 'supply', 'energy', 'inventory', 'stores', 'fuel'],
-  Technician: ['boards', 'workshop', 'safety', 'maintenance'],
-  Accountant: ['boards', 'contracts', 'finance', 'reports', 'portal'],
+  Dispatcher: ['transfers', 'boards', 'dispatch', 'field', 'runs', 'safety'],
+  Storekeeper: ['transfers', 'boards', 'supply', 'energy', 'inventory', 'stores', 'fuel'],
+  Technician: ['transfers', 'boards', 'workshop', 'safety', 'maintenance'],
+  Accountant: ['transfers', 'boards', 'contracts', 'finance', 'reports', 'portal'],
   Owner: ['portal'],
   Analyst: ['boards', 'reports', 'signals'],
 }
 export const resources = [
+  'transfers',
   'boards',
   'field',
   'review',
@@ -225,6 +227,16 @@ export function scoped(d: Db, a: Actor): Db {
     )
   return {
     ...d,
+    transfers: (d.transfers || []).filter(
+      (t) =>
+        can(a, d, 'transfers') &&
+        d.projects.some(
+          (p) =>
+            (p.id === t.source || p.id === t.destination) &&
+            (!a.project || a.project === p.id) &&
+            Object.values(p.routing || {}).includes(a.id),
+        ),
+    ),
     stores,
     stockLedger,
     manager: a.name,
@@ -352,6 +364,17 @@ export function track(
       }
       add(key + '/' + x.id, was, x)
     }
+  }
+  for (const t of next.transfers || []) {
+    const prev = old.transfers?.find((x) => x.id === t.id)
+    if (JSON.stringify(t) === JSON.stringify(prev)) continue
+    ensure(
+      can(a, old, 'transfers') &&
+        (!a.project || [t.source, t.destination].includes(a.project)) &&
+        t.events.at(-1)?.actor === a.id,
+      'Unauthorized transfer change',
+    )
+    add('transfers/' + t.id, prev, t)
   }
   if (JSON.stringify(setup(old).actions) !== JSON.stringify(office.actions))
     add('Action permissions', setup(old).actions, office.actions)
