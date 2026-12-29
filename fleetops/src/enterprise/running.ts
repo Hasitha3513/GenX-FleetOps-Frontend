@@ -5,7 +5,7 @@ import { feature, sheet } from './workflow.ts'
 export const cutoff = (r: Run) => day(r.start).slice(0, 7)
 import { isClosed, periodTotals, protectPostings } from './periods.ts'
 export { isClosed } from './periods.ts'
-const plate = (d: Db, id: string) => get(d.vehicles, id)?.plate || 'Unassigned'
+const plate = (d: Db, id: string) => get(d.vehicles, id)?.assetLabel! || 'Unassigned'
 export function control(old: Db, d: Db, a: Actor, offline: boolean) {
   protectPostings(old, d)
   for (const j of d.jobs.filter((v) => v.done && !get(old.jobs, v.id)?.done)) {
@@ -135,7 +135,7 @@ export const fieldFeatures = [
         'Lifetime readings',
         'Vehicle|Meter|Lifetime|Unit',
         d.vehicles.map((v) => [
-          v.plate,
+          v.assetLabel!,
           v.meter,
           round(
             v.meter +
@@ -217,7 +217,7 @@ export const fieldFeatures = [
         'Vehicle|Project',
         d.vehicles
           .filter((v) => v.project && !d.runs.some((r) => r.vehicle === v.id && day(r.start) === day()))
-          .map((v) => [v.plate, get(d.projects, v.project)?.name || '—']),
+          .map((v) => [v.assetLabel!, get(d.projects, v.project)?.name || '—']),
       ),
     ],
   ),

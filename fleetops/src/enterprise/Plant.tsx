@@ -116,6 +116,9 @@ export function Plant() {
         title="Master Plant Register"
         sub="Register vehicles, equipment and tools here before allocating them to a project."
       >
+        <button className="outline" onClick={() => go('supply', 'custody')}>
+          Tool checkout
+        </button>
         <button className="outline" onClick={() => go('settings')}>
           Types & patterns
         </button>

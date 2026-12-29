@@ -1,8 +1,9 @@
+import { groupFault } from './reliabilityOps.ts'
 import { checkWheel, escalation } from './workshopOps.ts'
 import { day, get, round, uid, shift, finishJob, type Db, type Vehicle } from '../domain.ts'
 import { records, entry, ensure, type Entry } from './access.ts'
 import { sheet, total, feature, unique } from './workflow.ts'
-const plate = (d: Db, x: Entry) => get(d.vehicles, x.vehicle)?.plate || ''
+const plate = (d: Db, x: Entry) => get(d.vehicles, x.vehicle)?.assetLabel! || ''
 const days = (a: string, b: string) => Math.floor((Date.parse(b) - Date.parse(a)) / 86400000)
 export function serviceDue(d: Db, e: Entry) {
   const v = get(d.vehicles, e.vehicle)
@@ -38,7 +39,7 @@ export function reliability(d: Db, v: Vehicle) {
         (repairs.length - 1)
       : null
   return [
-    v.plate,
+    v.assetLabel!,
     repairs.length,
     span === null ? '—' : round(span),
     repairs.length ? round(total(repairs, 'repair') / repairs.length) : '—',
@@ -288,14 +289,15 @@ export const workshopFeatures = [
     'card',
     'Job costing',
     'Start service in Maintenance. Only labour and external costs post here. Issued parts already count toward operating cost.',
-    'job:job fault cause repair estimate:positive labourHours:num hourlyRate:num other:num photo?:photo',
-    (d, e) => {
+    'job:job code?:@failureCode fault cause repair estimate:positive labourHours:num hourlyRate:num other:num photo?:photo',
+    (d, e, a) => {
       const j = get(d.jobs, e.job)
       ensure(j.status === 'In progress', 'Start service in Maintenance first')
       ensure(!records(d, e.kind).some((x) => x.id !== e.id && e.job === x.job), 'Card exists')
       e.vehicle = j.vehicle
       e.project = j.project
       priceCard(d, e)
+      groupFault(d, e, a)
     },
     'Quoted>Approved>Completed',
     (d, e, a) => {

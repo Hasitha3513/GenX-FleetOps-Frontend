@@ -9,7 +9,7 @@ export function Trace({ month, project, vehicle }: { month: string; project: str
     .map((x) => [
       x.date,
       x.id,
-      get(db.vehicles, x.vehicle)?.plate || x.vehicle,
+      get(db.vehicles, x.vehicle)?.assetLabel! || x.vehicle,
       x.line,
       x.income,
       x.cost,

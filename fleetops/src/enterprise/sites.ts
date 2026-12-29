@@ -66,7 +66,7 @@ function statements(d: Db) {
       d.vehicles
         .filter((v) => v.owner)
         .map((v) => [
-          v.plate,
+          v.assetLabel!,
           get(d.owners, v.owner)?.name || '',
           get(d.projects, v.project)?.name || '—',
           v.hire,
@@ -138,7 +138,7 @@ export function usage(d: Db, v: Vehicle) {
     : 0
   const s = stats(d, { vehicle: v.id })
   return [
-    v.plate,
+    v.assetLabel!,
     v.unit === 'KM' ? 'KM/L' : 'L/HR',
     v.unit === 'KM' ? s.km : s.hr,
     s.litres,
@@ -203,7 +203,7 @@ export const sitesFeatures = [
           .map((x) => [
             x.start,
             x.end,
-            get(d.vehicles, x.vehicle)?.plate || '',
+            get(d.vehicles, x.vehicle)?.assetLabel! || '',
             get(d.drivers, x.driver)?.name || '',
             x.task,
             x.run || '—',
@@ -290,7 +290,7 @@ export const sitesFeatures = [
         'Plate|Site|Type',
         d.vehicles
           .filter((v) => status(d, v) === 'Available')
-          .map((v) => [v.plate, get(d.projects, v.project)?.name || '', v.model]),
+          .map((v) => [v.assetLabel!, get(d.projects, v.project)?.name || '', v.model]),
       ),
     ],
   ),

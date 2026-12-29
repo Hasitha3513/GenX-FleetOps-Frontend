@@ -435,7 +435,7 @@ export function Dashboard() {
                 from,
                 today,
                 get(db.projects, project)?.name || 'All',
-                x.v.plate,
+                x.v.assetLabel!,
                 x.v.model,
                 x.p,
                 x.s,

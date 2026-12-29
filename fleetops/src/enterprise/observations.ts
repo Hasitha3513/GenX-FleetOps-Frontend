@@ -26,7 +26,7 @@ export function risk(d: Db, v: Vehicle) {
   const estimate = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length
   const prior = deltas.slice(0, -1)
   return [
-    v.plate,
+    v.assetLabel!,
     history.length,
     deltas.length >= 2
       ? shift(day(new Date(history.at(-1)!)), Math.max(1, Math.round(estimate(deltas))))
@@ -55,7 +55,7 @@ const doc = (type: string) =>
         records(d, 'document')
           .filter((x) => x.type === type && x.state !== 'Renewed')
           .map((x) => [
-            get(d.vehicles, x.vehicle)?.plate || '',
+            get(d.vehicles, x.vehicle)?.assetLabel! || '',
             x.ref,
             x.expires,
             x.responsible,
@@ -111,7 +111,7 @@ export const observationFeatures = [
         d.vehicles.map((v) => {
           const p = readings(d, v.id)[0]
           return [
-            v.plate,
+            v.assetLabel!,
             p?.timestamp || 'No signal',
             p?.offset || '—',
             p?.zone || '—',
@@ -184,7 +184,7 @@ export const observationFeatures = [
         'Plate|KM|HR|Revenue|Cost|Profit',
         d.vehicles.map((v) => {
           const s = stats(d, { vehicle: v.id })
-          return [v.plate, s.km, s.hr, s.revenue, s.cost, s.profit]
+          return [v.assetLabel!, s.km, s.hr, s.revenue, s.cost, s.profit]
         }),
       ),
       sheet('Follow-up', 'Record|When|Reason', alerts(d)),
@@ -205,7 +205,7 @@ export const observationFeatures = [
         'Run|Vehicle|Driver|Start|End|Status',
         d.runs.map((r) => [
           r.id,
-          get(d.vehicles, r.vehicle)?.plate || '—',
+          get(d.vehicles, r.vehicle)?.assetLabel! || '—',
           get(d.drivers, r.driver)?.name || '—',
           r.start,
           r.end || '—',
@@ -295,7 +295,7 @@ export const observationFeatures = [
           .map((v) => {
             const p = get(d.projects, v.project),
               e = readings(d, v.id)[0]
-            return [v.plate, p?.name || 'Unassigned', p?.site || '—', e?.lat || '—', e?.lng || '—']
+            return [v.assetLabel!, p?.name || 'Unassigned', p?.site || '—', e?.lat || '—', e?.lng || '—']
           }),
       ),
     ],

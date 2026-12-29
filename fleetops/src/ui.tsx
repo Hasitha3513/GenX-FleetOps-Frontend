@@ -94,7 +94,7 @@ export function VehicleName({ id }: { id: string }) {
     <button className="link name" onClick={() => go('vehicles', id)}>
       <Machine v={v} />
       <span>
-        {v.plate}
+        {v.assetLabel!}
         <small>{v.model}</small>
       </span>
     </button>
@@ -140,7 +140,7 @@ export function Options({ rows }: { rows: { id: string; name: string }[] }) {
 export function VehicleOptions({ list }: { list: Vehicle[] }) {
   return list.map((v) => (
     <option key={v.id} value={v.id}>
-      {v.plate} • {v.model}
+      {v.assetLabel!} • {v.model}
     </option>
   ))
 }

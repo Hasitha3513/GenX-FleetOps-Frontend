@@ -70,7 +70,7 @@ export function FuelPage() {
   const rows = list.map((f) => [
     nice(f.day),
     get(db.projects, f.project).name,
-    get(db.vehicles, f.vehicle)?.plate || '—',
+    get(db.vehicles, f.vehicle)?.assetLabel! || '—',
     f.void
       ? 'Reversed'
       : f.voucher && db.office?.entries.find((x) => x.id === f.voucher)?.payer === 'Site'
@@ -336,7 +336,7 @@ export function Maintenance() {
     [q, set] = useState(''),
     [filter, choose] = useState('')
   const jobs = db.jobs.filter(
-    (j) => hit(q, get(db.vehicles, j.vehicle).plate, j.title) && (!filter || j.status === filter),
+    (j) => hit(q, get(db.vehicles, j.vehicle).assetLabel!, j.title) && (!filter || j.status === filter),
   )
   return (
     <>
@@ -547,7 +547,7 @@ export function Inventory({ id }: { id: string }) {
                     get(db.parts, m.part).name,
                     st(m.store),
                     m.action,
-                    get(db.vehicles, m.vehicle)?.plate || st(m.target),
+                    get(db.vehicles, m.vehicle)?.assetLabel! || st(m.target),
                     m.qty,
                     round(m.qty * m.price),
                   ]),
@@ -632,7 +632,7 @@ export function Inventory({ id }: { id: string }) {
                 <td>{get(db.parts, m.part).name}</td>
                 <td>{st(m.store)}</td>
                 <td>{m.action}</td>
-                <td>{get(db.vehicles, m.vehicle)?.plate || st(m.target)}</td>
+                <td>{get(db.vehicles, m.vehicle)?.assetLabel! || st(m.target)}</td>
                 <td>{num(m.qty)}</td>
                 <td>{cash(round(m.qty * m.price))}</td>
               </tr>

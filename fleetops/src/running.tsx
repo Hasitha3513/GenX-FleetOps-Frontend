@@ -50,7 +50,7 @@ import {
 
 export function Code({ id, kind }: { id: string; kind: 'driver' | 'vehicle' }) {
   const { db, open, actor } = useApp(),
-    name = kind === 'vehicle' ? get(db.vehicles, id).plate : get(db.drivers, id).name
+    name = kind === 'vehicle' ? get(db.vehicles, id).assetLabel! : get(db.drivers, id).name
   const code = qrText(kind, (kind === 'vehicle' ? get(db.vehicles, id) : get(db.drivers, id)).qr || id)
   const qr = useRef<HTMLCanvasElement>(null)
   function download() {
@@ -432,7 +432,7 @@ export function Running({ id, approvals = false }: { id: string; approvals?: boo
       (!vehicle || vehicle === r.vehicle) &&
       (!p || p === r.project) &&
       (!state || r.state === state) &&
-      hit(q, get(db.drivers, r.driver).name, get(db.vehicles, r.vehicle).plate),
+      hit(q, get(db.drivers, r.driver).name, get(db.vehicles, r.vehicle).assetLabel!),
   )
   const sum = (unit: string) =>
     num(round(runs.filter((r) => r.unit === unit).reduce((n, r) => n + amount(r), 0)))
@@ -524,7 +524,7 @@ export function Running({ id, approvals = false }: { id: string; approvals?: boo
                   'Notes',
                 ],
                 ...runs.map((r) => [
-                  get(db.vehicles, r.vehicle).plate,
+                  get(db.vehicles, r.vehicle).assetLabel!,
                   get(db.drivers, r.driver).name,
                   get(db.projects, r.project).name,
                   r.start,
@@ -576,7 +576,7 @@ export function Review({ id }: { id: string }) {
     )
   return (
     <Modal title={eligible(r) && approve ? 'Supervisor review' : 'Run details'}>
-      <CardHead title={get(db.vehicles, r.vehicle).plate}>
+      <CardHead title={get(db.vehicles, r.vehicle).assetLabel!}>
         <Pill s={r.state} />
       </CardHead>
       <div className="details">

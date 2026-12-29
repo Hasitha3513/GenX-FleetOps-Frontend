@@ -36,7 +36,7 @@ export function openSignals(d: Db) {
   return [
     ...records(d, 'position')
       .filter((x) => x.flags)
-      .map((x) => to(x, get(d.vehicles, x.vehicle)?.plate || '', x.timestamp, x.flags)),
+      .map((x) => to(x, get(d.vehicles, x.vehicle)?.assetLabel! || '', x.timestamp, x.flags)),
     ...records(d, 'voucher')
       .filter((x) => x.flag !== 'Normal' && !['Reversed', 'Approved'].includes(x.state))
       .map((x) => to(x, x.ref, x.date, x.flag)),

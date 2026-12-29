@@ -154,7 +154,7 @@ export const connections = [
               last = xs[0]
             return [
               x.ref,
-              get(d.vehicles, x.vehicle)?.plate || '—',
+              get(d.vehicles, x.vehicle)?.assetLabel! || '—',
               last?.timestamp || '—',
               last?.km || '—',
               last?.hours || '—',

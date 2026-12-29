@@ -36,7 +36,7 @@ export function FieldTasks() {
             }}
           >
             <h3>
-              {tr('Correct returned run')} · {get(db.vehicles, r.vehicle)?.plate} · {day(r.start)}
+              {tr('Correct returned run')} · {get(db.vehicles, r.vehicle)?.assetLabel!} · {day(r.start)}
             </h3>
             <p>{r.reason}</p>
             <div className="checks">

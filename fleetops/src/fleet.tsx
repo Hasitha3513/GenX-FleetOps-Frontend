@@ -58,7 +58,7 @@ export function Fleet({ arg }: { arg: string }) {
     [owner, setOwner] = useState('')
   const list = db.vehicles.filter(
     (v) =>
-      hit(q, v.plate, v.model) &&
+      hit(q, v.assetLabel!, v.model) &&
       (!filter || status(db, v) === filter) &&
       (!project || v.project === project) &&
       (!owner || (owner === 'hired' ? v.owner : !v.owner)),
@@ -122,7 +122,7 @@ export function Fleet({ arg }: { arg: string }) {
               <td>
                 <button
                   className="icon"
-                  aria-label={'Vehicle QR ' + v.plate}
+                  aria-label={'Vehicle QR ' + v.assetLabel!}
                   onClick={() => open('code', v.id, 'vehicle')}
                 >
                   <QrCode />
@@ -144,7 +144,7 @@ export function VehicleDetail({ v }: { v: Vehicle }) {
       <button className="link back" onClick={() => go('vehicles')}>
         All vehicles
       </button>
-      <Heading title={v.plate} sub={v.model}>
+      <Heading title={v.assetLabel!} sub={v.model}>
         <PeriodSelect period={period} set={setPeriod} />
         <button className="outline" onClick={() => open('vehicle', v.id)}>
           <Pencil />
@@ -517,7 +517,7 @@ export function Assign({ id, project }: { id?: string; project?: string }) {
             .filter((v) => !id || v.id === id)
             .map((v) => (
               <option key={v.id} value={v.id}>
-                {v.plate} • {get(db.projects, v.project)?.name || 'Unassigned'}
+                {v.assetLabel!} • {get(db.projects, v.project)?.name || 'Unassigned'}
               </option>
             ))}
         </Select>
@@ -584,7 +584,7 @@ export function People({ owners, id }: { owners: boolean; id: string }) {
                     : get(
                         db.vehicles,
                         db.runs.find((r) => r.state === 'Running' && r.driver === x.id)?.vehicle || '',
-                      )?.plate || 'Available'}
+                      )?.assetLabel! || 'Available'}
                 </td>
                 <td>
                   {!owners && (
@@ -652,7 +652,14 @@ export function People({ owners, id }: { owners: boolean; id: string }) {
                 onClick={() =>
                   csv('Hire-' + month, [
                     ['Owner', 'Month', 'Plate', 'Approved hire', 'Company fuel', 'Net payable'],
-                    ...rows.map((x) => [p.name, month, x.v.plate, x.gross, x.deduction, x.payable]),
+                    ...rows.map((x) => [
+                      p.name,
+                      month,
+                      x.v.assetLabel!,
+                      x.gross,
+                      x.deduction,
+                      x.payable,
+                    ]),
                   ])
                 }
               />

@@ -117,7 +117,7 @@ export const workshopOps = [
           return [
             x.serial,
             entry(d, x.grn)?.ref || x.receiptRef || 'Legacy',
-            get(d.vehicles, x.vehicle)?.plate || '—',
+            get(d.vehicles, x.vehicle)?.assetLabel! || '—',
             x.operation,
             x.date,
             total(claims, 'claim'),

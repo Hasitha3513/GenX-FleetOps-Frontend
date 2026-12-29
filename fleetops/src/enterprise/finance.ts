@@ -124,7 +124,7 @@ export const financeFeatures = [
           .map((v) => {
             const x = asset(d, v)
             return [
-              v.plate,
+              v.assetLabel!,
               x.capital,
               x.depreciation,
               x.book,
@@ -141,7 +141,7 @@ export const financeFeatures = [
         'Vehicle|Installment|Principal|Interest|Payment',
         records(d, 'asset').flatMap((x) =>
           Array.from({ length: Math.min(+x.installments, 600) }, (_, i) => [
-            get(d.vehicles, x.vehicle).plate,
+            get(d.vehicles, x.vehicle).assetLabel!,
             i + 1,
             +x.principal,
             +x.interest,
@@ -213,7 +213,7 @@ export const financeFeatures = [
         'Scenario costs',
         'Vehicle|Keep|Buy|Hire|Months|Lowest',
         records(d, 'scenario').map((e) => [
-          get(d.vehicles, e.vehicle).plate,
+          get(d.vehicles, e.vehicle).assetLabel!,
           +e.keep,
           +e.buy,
           +e.hire,

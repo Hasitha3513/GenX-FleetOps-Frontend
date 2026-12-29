@@ -77,7 +77,7 @@ export function checkClearance(db: Db, v: Vehicle, driver: string, start: string
   )
   for (const type of documents) {
     const doc = docs.find((x) => x.type === type)
-    const holder = driverDoc(type) ? db.drivers.find((x) => x.id === driver)?.name : v.plate
+    const holder = driverDoc(type) ? db.drivers.find((x) => x.id === driver)?.name : v.assetLabel!
     const label = type.replaceAll('_', ' ') + ' · ' + holder
     if (doc && doc.expires < date) fail('Expired document · ' + label + ' · ' + doc.responsible)
     if (!doc && policy?.[type] === 'Yes') fail('Missing document · ' + label + ' · Add it in Safety')
@@ -96,7 +96,7 @@ export function checkClearance(db: Db, v: Vehicle, driver: string, start: string
     if (!inspection || !['Passed', 'Released'].includes(inspection.state))
       fail(
         'Pre-start inspection required today · ' +
-          v.plate +
+          v.assetLabel! +
           ' · ' +
           db.drivers.find((x) => x.id === driver)?.name,
       )

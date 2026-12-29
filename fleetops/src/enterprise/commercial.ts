@@ -79,7 +79,14 @@ export function remittance(d: Db, p: Entry) {
         ),
         'amount',
       )
-      return [v.plate, t.count, t.gross, t.deduction, extras, round(t.gross - t.deduction + extras)]
+      return [
+        v.assetLabel!,
+        t.count,
+        t.gross,
+        t.deduction,
+        extras,
+        round(t.gross - t.deduction + extras),
+      ]
     })
     .filter((x) => x.slice(1).some(Boolean))
   const held = total(
@@ -263,7 +270,7 @@ export const commercial = [
           const a = asset(d, v),
             base = records(d, 'asset').find((x) => x.vehicle === v.id)
           return [
-            v.plate,
+            v.assetLabel!,
             stats(d, { vehicle: v.id, from: base?.date }).profit,
             a.extra,
             a.shared,

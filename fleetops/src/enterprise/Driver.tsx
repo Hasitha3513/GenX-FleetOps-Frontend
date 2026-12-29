@@ -62,7 +62,7 @@ export function Driver() {
       <p>
         {db.runs
           .filter((r) => r.state === 'Running')
-          .map((x) => db.vehicles.find((v) => v.id === x.vehicle)?.plate)
+          .map((x) => db.vehicles.find((v) => v.id === x.vehicle)?.assetLabel!)
           .join(' · ')}
       </p>
     </section>

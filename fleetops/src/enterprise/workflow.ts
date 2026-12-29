@@ -70,12 +70,12 @@ export function choices(d: Db, kind: string): [string, string][] | null {
   if (kind === 'run')
     return d.runs.map((x) => [
       x.id,
-      [day(x.start), get(d.vehicles, x.vehicle)?.plate, x.state, x.from].join(' · '),
+      [day(x.start), get(d.vehicles, x.vehicle)?.assetLabel!, x.state, x.from].join(' · '),
     ])
   if (kind === 'job')
     return d.jobs.map((x) => [
       x.id,
-      x.title + ' · ' + get(d.vehicles, x.vehicle)?.plate + ' · ' + x.status,
+      x.title + ' · ' + get(d.vehicles, x.vehicle)?.assetLabel! + ' · ' + x.status,
     ])
   if (kind === 'issue')
     return d.moves
@@ -88,13 +88,16 @@ export function choices(d: Db, kind: string): [string, string][] | null {
           ' × ' +
           x.qty +
           ' · ' +
-          get(d.vehicles, x.vehicle)?.plate,
+          get(d.vehicles, x.vehicle)?.assetLabel!,
       ])
   if (kind === 'fuel')
     return d.fuel
       .filter((x) => x.vehicle)
-      .map((x) => [x.id, [x.day, get(d.vehicles, x.vehicle)?.plate, x.qty + ' L', x.source].join(' · ')])
-  if (kind === 'vehicle') return d.vehicles.map((x) => [x.id, x.plate + ' · ' + x.model])
+      .map((x) => [
+        x.id,
+        [x.day, get(d.vehicles, x.vehicle)?.assetLabel!, x.qty + ' L', x.source].join(' · '),
+      ])
+  if (kind === 'vehicle') return d.vehicles.map((x) => [x.id, x.assetLabel! + ' · ' + x.model])
   const list = {
     project: d.projects,
     driver: d.drivers,
@@ -107,7 +110,9 @@ export function choices(d: Db, kind: string): [string, string][] | null {
 export function caption(d: Db, x: Entry) {
   return [
     x.ref || x.title || x.name || x.supplier || x.serial || x.date,
-    get(d.vehicles, x.vehicle)?.plate || get(d.parts, x.part)?.name || get(d.projects, x.project)?.name,
+    get(d.vehicles, x.vehicle)?.assetLabel! ||
+      get(d.parts, x.part)?.name ||
+      get(d.projects, x.project)?.name,
     x.state,
     x.id.slice(0, 5),
   ]

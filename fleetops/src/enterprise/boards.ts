@@ -127,7 +127,7 @@ export function model(db: Db, name: Name, project: string, month: string, vehicl
       const v = fleet.find((x) => x.id === vehicle) || fleet[0],
         x = v ? stats(db, { ...s, vehicle: v.id }) : null
       return {
-        title: (v?.plate || 'Vehicle') + ' · six months',
+        title: (v?.assetLabel! || 'Vehicle') + ' · six months',
         link: v ? 'vehicles/' + v.id : 'vehicles',
         metrics: [
           ['Approved usage', v && x ? (v.unit === 'KM' ? x.km : x.hr) + ' ' + v.unit : '—'],
@@ -320,7 +320,7 @@ export function model(db: Db, name: Name, project: string, month: string, vehicl
         ],
         columns: ['Vehicle', 'KM/h', 'Zone', 'Last signal', 'Flags'],
         rows: last.map(({ v, r }) => [
-          v.plate,
+          v.assetLabel!,
           Number(r?.speed || 0),
           r?.zone || '—',
           r?.timestamp || 'No signal',

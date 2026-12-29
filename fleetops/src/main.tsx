@@ -602,7 +602,7 @@ function Finder() {
   const { db, go } = useApp(),
     [q, set] = useState('')
   const rows = [
-    ...db.vehicles.map((v) => ['vehicles', v.id, v.plate + ' • ' + v.model]),
+    ...db.vehicles.map((v) => ['vehicles', v.id, v.assetLabel! + ' • ' + v.model]),
     ...directory.map(([id, label, route]) => {
       const [page, arg = ''] = route.split('/')
       return [page, arg, id + ' · ' + label]

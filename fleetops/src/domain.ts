@@ -181,6 +181,11 @@ export function allocate(db: Db, id: string, project: string) {
   )
   const v = get(db.vehicles, id)
   registered(db, v)
+  check(
+    project === v.project ||
+      !db.office?.entries.some((x) => x.kind === 'custody' && x.vehicle === id && x.state === 'Issued'),
+    'Return the asset before reassignment.',
+  )
   check(!active(db, id), 'End the current run before reallocating this vehicle.')
   check(!project || get(db.projects, project), 'Choose a project.')
   v.project = project
@@ -401,6 +406,12 @@ export function beginJob(db: Db, id: string) {
   const j = get(db.jobs, id),
     v = get(db.vehicles, j.vehicle)
   registered(db, v)
+  check(
+    !db.office?.entries.some(
+      (x) => x.kind === 'custody' && x.vehicle === j.vehicle && x.state === 'Issued',
+    ),
+    'Return the asset before service.',
+  )
   check(
     j.status === 'Scheduled' && !['Running', 'Maintenance'].includes(status(db, v)),
     'End the open run or existing service first.',
