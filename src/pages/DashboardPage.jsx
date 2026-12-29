@@ -1,5 +1,5 @@
 import {
-  Alert, Box, Card, CardContent, Chip, Grid, LinearProgress, Stack, Typography,
+  Alert, Box, Button, Card, CardContent, Chip, Grid, LinearProgress, Stack, Typography,
 } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
 import DashboardRoundedIcon from '@mui/icons-material/DashboardRounded';
@@ -144,7 +144,7 @@ export default function DashboardPage() {
   return (
     <Stack spacing={3.5}>
       <Box>
-        <Stack direction="row" alignItems="center" spacing={2}>
+        <Stack direction="row" alignItems="center" spacing={2} useFlexGap flexWrap="wrap">
           <Box sx={{
             width: 48,
             height: 48,
@@ -163,10 +163,13 @@ export default function DashboardPage() {
           }}>
             <DashboardRoundedIcon sx={{ color: '#fff', fontSize: 24 }} />
           </Box>
-          <Box>
+          <Box sx={{ flex: 1 }}>
             <Typography variant="h4" sx={{ fontWeight: 800, letterSpacing: '-0.025em' }}>Dashboard</Typography>
             <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 500 }}>Vehicle Management System Overview</Typography>
           </Box>
+          <Button href="/fleetops/" variant="outlined" startIcon={<DirectionsCarRoundedIcon />}>
+            FleetOps demo
+          </Button>
         </Stack>
       </Box>
       {error && <Alert severity="error" sx={{ borderRadius: 1 }}>{error}</Alert>}

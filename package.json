@@ -5,20 +5,31 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "dev:fleetops": "vite --open /fleetops/",
+    "typecheck:fleetops": "tsc -p fleetops/tsconfig.json --noEmit",
+    "test": "node --experimental-strip-types --test fleetops/tests/*.test.mjs",
+    "build": "npm run typecheck:fleetops && vite build",
     "preview": "vite preview"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.0",
+    "@fontsource-variable/dm-sans": "6.0.1",
     "@mui/icons-material": "^7.0.1",
     "@mui/material": "^7.0.1",
+    "jsqr": "1.4.0",
+    "lucide-react": "0.542.0",
+    "qrcode.react": "4.2.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "react-router-dom": "^6.28.0"
+    "react-router-dom": "^6.28.0",
+    "recharts": "3.8.0"
   },
   "devDependencies": {
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "^4.4.1",
+    "typescript": "5.9.3",
     "vite": "^6.2.0"
   }
 }
