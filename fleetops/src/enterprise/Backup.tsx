@@ -30,11 +30,8 @@ export function Backup() {
       </button>
       <h3>Review CSV or rehearse recovery</h3>
       <p className="muted">
-        CSV columns for company vehicles or drivers. Use plain comma-delimited values without embedded
-        commas. Set rates after import.
+        Import drivers only. Register vehicles, equipment and tools through Master Plant.
       </p>
-      <code>plate,model,unit,meter,project</code>
-      <br />
       <code>name,phone,reference</code>
       <p>
         <input

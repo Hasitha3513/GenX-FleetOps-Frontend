@@ -1,4 +1,4 @@
-import { vehicleClasses } from './enterprise/clearance'
+import { numberFor, register } from './enterprise/plants'
 import { useState } from 'react'
 import {
   Plus,
@@ -66,9 +66,9 @@ export function Fleet({ arg }: { arg: string }) {
   return (
     <>
       <Heading title="Vehicles" sub={list.length + ' vehicles'}>
-        <button className="primary" onClick={() => open('vehicle')}>
+        <button className="primary" onClick={() => go('plants')}>
           <Plus />
-          Add vehicle
+          Master Plant
         </button>
       </Heading>
       <div className="card">
@@ -230,12 +230,14 @@ export function VehicleDetail({ v }: { v: Vehicle }) {
 export function VehicleForm({ id }: { id?: string }) {
   const { db, save } = useApp(),
     v = get(db.vehicles, id || '')
+  const [type, choose] = useState(v?.typeId || db.plantTypes!.find((x) => x.enabled)?.id || '')
+  const current = db.plantTypes!.find((x) => x.id === type)
   const [owner, setOwner] = useState(v?.owner || ''),
     [unit, setUnit] = useState(v?.unit || 'KM')
   return (
     <Form
-      title={v ? 'Edit vehicle' : 'Add vehicle'}
-      button={v ? 'Save vehicle' : 'Add vehicle'}
+      title={v ? 'Edit ' + v.plantNo : 'Register asset'}
+      button={v ? 'Save asset' : 'Register asset'}
       submit={(s) =>
         save((d) => {
           const plate = s.plate.toUpperCase()
@@ -248,7 +250,7 @@ export function VehicleForm({ id }: { id?: string }) {
           const base = {
             plate,
             model: s.model,
-            img: +s.img,
+            img: current!.img,
             charge: +s.charge,
             hire: owner ? +s.hire : 0,
             owner,
@@ -257,38 +259,60 @@ export function VehicleForm({ id }: { id?: string }) {
           if (v) {
             allocate(d, v.id, s.project)
             Object.assign(get(d.vehicles, v.id), base)
-          } else d.vehicles.push({ ...base, id: uid(), meter: +s.meter, project: s.project })
+          } else
+            register(d, type, {
+              ...base,
+              meter: +s.meter,
+              unit: current!.group === 'Tool' ? 'HR' : (unit as Vehicle['unit']),
+            })
         }, 'Vehicle saved')
       }
     >
       <Input
-        label="Registration"
+        label="Registration or serial"
         name="plate"
         defaultValue={v?.plate}
         placeholder="WP CAB-1234"
         maxLength={24}
       />
       <Input label="Make & model" name="model" defaultValue={v?.model} />
-      <Field label="Vehicle type">
-        <Select label="Vehicle type" name="img" defaultValue={v?.img}>
-          {vehicleClasses.map((n, i) => (
-            <option key={i} value={i}>
-              {n}
-            </option>
-          ))}
+      <Field label="Plant type">
+        <Select
+          label="Plant type"
+          required
+          disabled={!!v}
+          value={type}
+          onChange={(e) => {
+            choose(e.target.value)
+            if (get(db.plantTypes!, e.target.value)?.group === 'Tool') setUnit('HR')
+          }}
+        >
+          <option value="">Select type</option>
+          {db
+            .plantTypes!.filter((t) => t.enabled || v?.typeId === t.id)
+            .map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
         </Select>
       </Field>
-      <Field label="Project">
-        <Select label="Vehicle project" name="project" defaultValue={v?.project}>
-          <option value="">Unassigned</option>
-          <Options rows={db.projects} />
-        </Select>
-      </Field>
+      <div className="info" role="status">
+        Plant no. <b>{v?.plantNo || (current ? numberFor(current) : 'Choose a type')}</b>
+      </div>
+      {v && (
+        <Field label="Project">
+          <Select label="Vehicle project" name="project" defaultValue={v.project}>
+            <option value="">Unassigned</option>
+            <Options rows={db.projects} />
+          </Select>
+        </Field>
+      )}
       <Field label="Meter unit">
         <Select
           label="Meter unit"
-          disabled={!!v}
-          value={unit}
+          disabled={!!v || current?.group === 'Tool'}
+          value={current?.group === 'Tool' ? 'HR' : unit}
           onChange={(e) => setUnit(e.target.value as Vehicle['unit'])}
         >
           <option>KM</option>
@@ -321,8 +345,8 @@ export function VehicleForm({ id }: { id?: string }) {
         label={'Revenue / ' + unit + ' (Rs.)'}
         name="charge"
         type="number"
-        defaultValue={v?.charge}
-        min=".01"
+        defaultValue={v?.charge ?? 0}
+        min="0"
       />
       {owner && (
         <Input

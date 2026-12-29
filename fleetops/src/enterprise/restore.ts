@@ -1,3 +1,4 @@
+import { prepare } from './plants.ts'
 import { ensure, setup } from './access.ts'
 import { get, uid, type Db } from '../domain.ts'
 export function validate(d: Db) {
@@ -72,7 +73,7 @@ export function validate(d: Db) {
       o.grants,
     'Invalid office',
   )
-  return d
+  return prepare(d)
 }
 export function importRows(d: Db, text: string) {
   const rows = text
@@ -80,49 +81,24 @@ export function importRows(d: Db, text: string) {
       .trim()
       .split(/\r?\n/),
     h = rows.shift()?.trim()
-  ensure(
-    h === 'plate,model,unit,meter,project' || h === 'name,phone,reference',
-    'Use the exact column headers below',
-  )
-  const driver = h.startsWith('name')
-  const seen = new Set(
-    driver
-      ? d.drivers.map((x) => x.details.toLowerCase())
-      : d.vehicles.map((x) => x.plate.toLowerCase()),
-  )
+  ensure(h === 'name,phone,reference', 'Use the exact column headers below')
+  const seen = new Set(d.drivers.map((x) => x.details.toLowerCase()))
   return rows.map((r, i) => {
     const cells = r.split(',').map((x) => x.trim()),
-      key = (driver ? cells[2] : cells[0])?.toLowerCase()
+      key = cells[2]?.toLowerCase()
     const problem =
-      cells.length !== (driver ? 3 : 5) || cells.some((x) => !x)
+      cells.length !== 3 || cells.some((x) => !x)
         ? 'Missing or extra column'
         : seen.has(key)
           ? 'Duplicate identity'
-          : !driver && (!['KM', 'HR'].includes(cells[2]) || !Number.isFinite(+cells[3]) || +cells[3] < 0)
-            ? 'Check meter'
-            : !driver && !d.projects.some((x) => x.name === cells[4])
-              ? 'Unknown project'
-              : ''
+          : ''
     seen.add(key)
-    return { cells, problem, driver, row: i + 2 }
+    return { cells, problem, driver: true, row: i + 2 }
   })
 }
 export function mergeRows(d: Db, text: string) {
   const rows = importRows(d, text)
   ensure(rows.length > 0 && !rows.some((x) => x.problem), 'Resolve all input errors first')
-  for (const { driver, cells } of rows)
-    if (driver) d.drivers.push({ id: uid(), name: cells[0], phone: cells[1], details: cells[2] })
-    else
-      d.vehicles.push({
-        id: uid(),
-        plate: cells[0],
-        model: cells[1],
-        unit: cells[2] as 'KM' | 'HR',
-        meter: +cells[3],
-        project: d.projects.find((x) => x.name === cells[4])!.id,
-        owner: '',
-        charge: 0,
-        hire: 0,
-        img: 9,
-      })
+  for (const { cells } of rows)
+    d.drivers.push({ id: uid(), name: cells[0], phone: cells[1], details: cells[2] })
 }

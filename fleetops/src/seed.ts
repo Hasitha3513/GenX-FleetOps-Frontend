@@ -1,3 +1,4 @@
+import { prepare } from './enterprise/plants.ts'
 import {
   at,
   day,
@@ -121,6 +122,7 @@ export function demo(): Db {
       charge: hr ? 5500 : 235,
     }
   })
+  prepare(db)
   db.stores = ['Main Store', 'Site Store', 'Workshop'].map((name, i) => ({
     id: 's' + i,
     project: ['p0', 'p2', 'p3'][i],

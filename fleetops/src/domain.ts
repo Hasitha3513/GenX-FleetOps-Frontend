@@ -1,8 +1,12 @@
+import { registered, type PlantType } from './enterprise/plants.ts'
 import { checkLot, lotFields } from './enterprise/lots.ts'
 import { checkClearance } from './enterprise/clearance.ts'
 export type Project = { id: string; name: string; site: string; cap: number; level: number }
 export type Person = { qr?: string; id: string; name: string; phone: string; details: string }
 export type Vehicle = {
+  plantNo?: string
+  typeId?: string
+  assetLabel?: string
   qr?: string
   id: string
   plate: string
@@ -87,6 +91,7 @@ export type Movement = {
   price: number
 }
 export type Db = {
+  plantTypes?: PlantType[]
   office?: import('./enterprise/access').Office
   projects: Project[]
   owners: Person[]
@@ -175,6 +180,7 @@ export function allocate(db: Db, id: string, project: string) {
     'Disposed vehicle',
   )
   const v = get(db.vehicles, id)
+  registered(db, v)
   check(!active(db, id), 'End the current run before reallocating this vehicle.')
   check(!project || get(db.projects, project), 'Choose a project.')
   v.project = project
@@ -188,6 +194,7 @@ export function startRun(
   now = new Date(),
 ) {
   const v = get(db.vehicles, id)
+  registered(db, v)
   check(v && status(db, v) === 'Available', 'Choose an available vehicle allocated to a project.')
   check(get(db.drivers, driver), 'Choose a driver.')
   check(
@@ -330,6 +337,7 @@ export function fuelEntry(
     check(round(p.level + qty) <= p.cap, 'Not enough free tank capacity.')
     p.level = round(p.level + qty)
   } else {
+    registered(db, v)
     check(v && v.project === project, 'Select a vehicle allocated to this project.')
     check(source !== 'Owner' || v.owner, 'Owner-paid fuel requires a hired vehicle.')
     if (source === 'Tank') {
@@ -371,7 +379,7 @@ export function move(
     check(stock(db, part, store) >= qty, 'Insufficient stock at the selected store.')
   if (action === 'Transfer')
     check(get(db.stores, target) && store !== target, 'Choose a different destination store.')
-  if (action === 'Issue') check(v, 'Select a vehicle.')
+  if (action === 'Issue') registered(db, v)
   const approval =
     action !== 'Receive' && checkLot(db, part, store, lot, qty, action === 'Issue' ? vehicle : '', date)
   db.moves.unshift({
@@ -392,6 +400,7 @@ export function move(
 export function beginJob(db: Db, id: string) {
   const j = get(db.jobs, id),
     v = get(db.vehicles, j.vehicle)
+  registered(db, v)
   check(
     j.status === 'Scheduled' && !['Running', 'Maintenance'].includes(status(db, v)),
     'End the open run or existing service first.',
@@ -506,7 +515,10 @@ export function resolveCode(db: Db, code: string) {
   }
 
   const v = db.vehicles.find(
-    (v) => qrText('vehicle', v.qr || v.id).toLowerCase() === s || v.plate.toLowerCase() === s,
+    (v) =>
+      qrText('vehicle', v.qr || v.id).toLowerCase() === s ||
+      v.plate.toLowerCase() === s ||
+      v.plantNo?.toLowerCase() === s,
   )
   if (v) return { vehicle: v.id, driver: active(db, v.id)?.driver || '' }
   const d = db.drivers.find((d) => qrText('driver', d.qr || d.id).toLowerCase() === s)

@@ -12,12 +12,23 @@ export const administrator = (list: Actor[]) =>
 
 export const dashboardRoutes = names.map((name) => ({ name, path: 'boards/' + name.replace(' ', '-') }))
 const sections = [
-  ['Fleet & projects', 'vehicles', 'projects', 'drivers', 'owners', 'dispatch', 'contracts', 'portal'],
+  [
+    'Fleet & projects',
+    'plants',
+    'vehicles',
+    'projects',
+    'drivers',
+    'owners',
+    'dispatch',
+    'contracts',
+    'portal',
+  ],
   ['Daily operations', 'field', 'runs', 'approvals', 'review', 'fuel', 'energy'],
   ['Workshop & stores', 'maintenance', 'workshop', 'safety', 'inventory', 'stores', 'supply'],
   ['Business & access', 'finance', 'reports', 'signals', 'access', 'settings'],
 ]
 const main: Record<string, string> = {
+  plants: 'Master Plant Register',
   vehicles: 'Vehicles',
   projects: 'Projects',
   drivers: 'Drivers',

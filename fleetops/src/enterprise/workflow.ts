@@ -1,3 +1,4 @@
+import { registered } from './plants.ts'
 import { openSignals } from './reporting.ts'
 import { openForEntry } from './periods.ts'
 import { day, get, type Db } from '../domain.ts'
@@ -156,6 +157,7 @@ export function post(d: Db, f: Feature, values: Record<string, string>, a: Actor
     const v = values[key]?.trim() || ''
     ensure(!required || v, 'Enter ' + label)
     if (!v) continue
+    if (kind === 'vehicle') registered(d, get(d.vehicles, v))
     const opts = choices(view, kind)
     if (opts)
       ensure(

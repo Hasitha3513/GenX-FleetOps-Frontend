@@ -8,6 +8,8 @@ import { Boards } from './enterprise/Boards'
 import { Backup } from './enterprise/Backup'
 import { checkFree } from './enterprise/supply'
 import { tr } from './enterprise/lang'
+import { Plant, Patterns } from './enterprise/Plant'
+import { prepare } from './enterprise/plants'
 import { Desk } from './enterprise/Desk'
 import { areas } from './enterprise/registry'
 import { Driver } from './enterprise/Driver'
@@ -76,6 +78,7 @@ const groups: { name: string; links: [string, string, typeof Truck][] }[] = [
       ['overview', 'Super Admin', ShieldCheck],
       ['dashboard', 'Dashboard', LayoutDashboard],
       ['boards', 'Analytics · 12', PanelLeft],
+      ['plants', 'Master Plant', Truck],
       ['vehicles', 'Vehicles', Truck],
       ['projects', 'Projects', FolderClosed],
       ['drivers', 'Drivers', UsersRound],
@@ -117,8 +120,8 @@ let version: string | null = null
 function load() {
   try {
     version = localStorage.getItem(dbKey)
-    if (version) return JSON.parse(version) as Db
-    const db = field ? empty() : examples(demo())
+    if (version) return prepare(JSON.parse(version) as Db)
+    const db = prepare(field ? empty() : examples(demo()))
     if (field) setup(db).mode = 'Field preview'
     const s = JSON.stringify(db)
     localStorage.setItem(dbKey, s)
@@ -126,7 +129,7 @@ function load() {
     return db
   } catch {
     version = null
-    return field ? empty() : demo()
+    return prepare(field ? empty() : demo())
   }
 }
 // This launch URL selects a FleetOps simulation profile only. It never changes VMS sessions.
@@ -187,6 +190,10 @@ function App({ initial }: { initial: Db }) {
   }
   function open(name: string, id?: string, sub?: string) {
     setError('')
+    if (name === 'vehicle' && !id && current !== 'plants') {
+      go('plants')
+      return
+    }
     if (
       (name !== 'review' && !canAct(actor, raw, 'post')) ||
       (name === 'part' && !!actor.project) ||
@@ -246,6 +253,7 @@ function App({ initial }: { initial: Db }) {
     }
   }, [])
   function write(d: Db) {
+    prepare(d)
     const data = JSON.stringify(d)
     if (localStorage.getItem(dbKey) !== version)
       throw Error('Data changed in another tab. Reload to continue.')
@@ -323,6 +331,8 @@ function App({ initial }: { initial: Db }) {
         </>
       )
     switch (page) {
+      case 'plants':
+        return <Plant />
       case 'vehicles':
         return v ? <VehicleDetail v={v} /> : <Fleet arg={arg} />
       case 'owners':
@@ -637,6 +647,7 @@ function Preferences() {
   return (
     <>
       <Heading title="Settings" />
+      <Patterns />
       <Rules />
       <Backup />
       <Checks />

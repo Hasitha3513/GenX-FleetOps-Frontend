@@ -1,0 +1,42 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { demo, empty } from '../src/seed.ts'
+import { register, configure, prepare } from '../src/enterprise/plants.ts'
+import { allocate, resolveCode, startRun, fuelEntry, beginJob } from '../src/domain.ts'
+import { mergeRows } from '../src/enterprise/restore.ts'
+const asset = (plate) => ({ plate, model: 'Model', meter: 0, owner: '', charge: 0, hire: 0, unit: 'HR' })
+test('plant numbering is independent, stable across patterns and never bypassed by vehicle CSV', () => {
+  const d = prepare(empty()),
+    add = (i, p) => register(d, 'type' + i, asset(p))
+  const a = add(2, 'ABC')
+  assert.equal(a.plantNo, 'DT 001')
+  assert.equal(add(1, 'B').plantNo, 'TE 001')
+  assert.equal(add(2, 'D').plantNo, 'DT 002')
+  const type = d.plantTypes[2]
+  assert.throws(() => configure(d, { ...type, prefix: 'TE' }))
+  assert.throws(() => configure(d, { ...type, next: 1 }))
+  configure(d, { ...type, prefix: 'DTX', digits: 4 })
+  assert.equal(add(2, 'C').plantNo, 'DTX 0003')
+  assert.equal(prepare(d).vehicles[0].plantNo, 'DT 001')
+  assert.throws(() => mergeRows(d, 'plate,model,unit,meter,project\nX,Y,KM,0,P'))
+  assert.throws(() => add(2, 'ABC'))
+  assert.throws(() => add(2, 'DT001'))
+})
+test('legacy assets migrate once, unregistered assets cannot operate', () => {
+  const d = demo()
+  delete d.plantTypes
+  for (const v of d.vehicles) delete v.plantNo
+  const v = prepare(d).vehicles[0]
+  assert.equal(resolveCode(d, v.plantNo).vehicle, v.id)
+  assert.equal(resolveCode(d, v.plate).vehicle, v.id)
+  delete v.plantNo
+  d.jobs.push({ id: 'test', vehicle: v.id, status: 'Scheduled' })
+  for (const op of [
+    () => prepare(d),
+    () => allocate(d, v.id, 'p0'),
+    () => startRun(d, v.id, 'd1', 1, ''),
+    () => fuelEntry(d, v.project, v.id, 'Station', 1, 1),
+    () => beginJob(d, 'test'),
+  ])
+    assert.throws(op, /Master Plant/)
+})

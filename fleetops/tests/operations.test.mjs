@@ -1,3 +1,4 @@
+import { prepare } from '../src/enterprise/plants.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createElement } from 'react'
@@ -57,6 +58,7 @@ function setup() {
   ]
   d.parts = [{ id: 'filter', price: 100 }]
   d.stores = [{ id: 'S' }, { id: 'T' }]
+  prepare(d)
   d.jobs = [{ id: 'j', vehicle: 'A', project: 'P', status: 'Scheduled' }]
   return d
 }
