@@ -29,6 +29,7 @@ const ledgers = new Set([
   'vendorReturn',
   'batch',
   'count',
+  'blindCount',
   'shipment',
   'return',
   'reservation',

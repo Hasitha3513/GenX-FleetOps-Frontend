@@ -1,3 +1,4 @@
+import { BinScan } from './BinScan'
 import { PacketImport } from './PacketImport'
 import { reportView } from './reporting'
 import { changedStatement, ownerAccount } from './payments'
@@ -51,7 +52,8 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
     rows = records(db, f.key),
     labels = new Map(fields.map((x) => [x.key, x.label]))
   const options = new Map(fields.map((x) => [x.key, new Map(choices(db, x.kind) || [])]))
-  const display = (x: Entry, key: string) => options.get(key)?.get(x[key]) || x[key] || '—'
+  const display = (x: Entry, key: string) =>
+    key === 'scan' && x.description ? x.description : options.get(key)?.get(x[key]) || x[key] || '—'
   const selected = rows.find((x) => x.id === detail)
   const priced =
     selected?.kind === 'card' && selected.state !== 'Completed' ? liveCard(db, selected) : null
@@ -104,6 +106,7 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
               )}
             </div>
             <p className="muted">{f.help}</p>
+            {f.key === 'blindCount' && !adding && canAct(actor, db, 'export') && <BinScan print />}
             {canAct(actor, db, 'post') &&
               ['telemetry', 'measurement', 'ack', 'attempt'].includes(f.key) && (
                 <PacketImport key={f.key} f={f} />
@@ -131,6 +134,7 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
               >
                 <div className="checks">
                   {fields.map(({ key, kind, label, required }) => {
+                    if (kind === 'scan') return <BinScan key={key} />
                     if (kind === 'certificates')
                       return (
                         <Field key={key} full label="Additional certificates (optional)">
@@ -217,7 +221,16 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
                 )}
                 <dl className="previewData">
                   {Object.keys(selected)
-                    .filter((k) => !['kind', 'id'].includes(k) && selected[k])
+                    .filter(
+                      (k) =>
+                        !['kind', 'id'].includes(k) &&
+                        selected[k] &&
+                        !(
+                          selected.kind === 'blindCount' &&
+                          ['book', 'variance'].includes(k) &&
+                          (actor.id === selected.by || !canAct(actor, db, 'approve'))
+                        ),
+                    )
                     .map((k) => (
                       <div key={k}>
                         <dt>{labels.get(k) || k}</dt>
@@ -231,54 +244,56 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
                       </div>
                     ))}
                 </dl>
-                {next && canAct(actor, db, 'approve') && (
-                  <form
-                    className="checks"
-                    onSubmit={(e) => {
-                      e.preventDefault()
-                      const reason = new FormData(e.currentTarget).get('reason') as string
-                      if (
-                        save(
-                          (d) =>
-                            advance(
-                              d,
-                              f,
-                              selected.id,
-                              actor,
-                              reason,
-                              Object.fromEntries(new FormData(e.currentTarget)) as Record<
-                                string,
-                                string
-                              >,
-                            ),
-                          f.title +
-                            (stale
-                              ? ' · Statement refreshed. Review again.'
-                              : changed
-                                ? ' · Quote refreshed. Approval required.'
-                                : ' · ' + next),
-                          'approve',
+                {next &&
+                  !(selected.kind === 'blindCount' && actor.id === selected.by) &&
+                  canAct(actor, db, 'approve') && (
+                    <form
+                      className="checks"
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        const reason = new FormData(e.currentTarget).get('reason') as string
+                        if (
+                          save(
+                            (d) =>
+                              advance(
+                                d,
+                                f,
+                                selected.id,
+                                actor,
+                                reason,
+                                Object.fromEntries(new FormData(e.currentTarget)) as Record<
+                                  string,
+                                  string
+                                >,
+                              ),
+                            f.title +
+                              (stale
+                                ? ' · Statement refreshed. Review again.'
+                                : changed
+                                  ? ' · Quote refreshed. Approval required.'
+                                  : ' · ' + next),
+                            'approve',
+                          )
                         )
-                      )
-                        set('')
-                    }}
-                  >
-                    {['shipment', 'tankMove'].includes(f.key) && (
-                      <Input
-                        name="received"
-                        type="number"
-                        min="0"
-                        step="any"
-                        label="Actual received quantity"
-                      />
-                    )}
-                    <Input name="reason" label="Reason or evidence" />
-                    <button className="primary">
-                      {changed ? 'Refresh quote' : stale ? 'Refresh statement' : next}
-                      <ChevronRight />
-                    </button>
-                  </form>
-                )}
+                          set('')
+                      }}
+                    >
+                      {['shipment', 'tankMove'].includes(f.key) && (
+                        <Input
+                          name="received"
+                          type="number"
+                          min="0"
+                          step="any"
+                          label="Actual received quantity"
+                        />
+                      )}
+                      <Input name="reason" label="Reason or evidence" />
+                      <button className="primary">
+                        {changed ? 'Refresh quote' : stale ? 'Refresh statement' : next}
+                        <ChevronRight />
+                      </button>
+                    </form>
+                  )}
                 <button className="outline" onClick={() => set('')}>
                   Close details
                 </button>

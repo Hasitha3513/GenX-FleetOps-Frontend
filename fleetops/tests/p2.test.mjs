@@ -55,3 +55,17 @@ test('equipment custody prevents double issue and transfer before return', () =>
   next(e)
   allocate(d, v.id, '')
 })
+import { labels } from '../src/enterprise/mobileStock.ts'
+test('G30 scan matches one bin, mismatched recount and self approval are blocked', () => {
+  const { d, b, add, next } = fixture(),
+    scan = labels(d)[0].code
+  const count = (v) => add('blindCount', { scan, counted: '7', recount: v }, b)
+  assert.throws(() => count('6'), /differ/)
+  const e = count('7')
+  assert.throws(() => next(e, b), /different/)
+  next(e)
+  assert.equal(stock(d, e.part, e.store), 7)
+  const stale = count('7')
+  move(d, e.part, e.store, 'Receive', 2)
+  assert.throws(() => next(stale), /changed/)
+})
