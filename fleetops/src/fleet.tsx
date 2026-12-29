@@ -1,3 +1,5 @@
+import { Cascade, selection, matches } from './enterprise/Categories'
+import { available } from './enterprise/catalog'
 import { numberFor, register } from './enterprise/plants'
 import { useState } from 'react'
 import {
@@ -230,7 +232,13 @@ export function VehicleDetail({ v }: { v: Vehicle }) {
 export function VehicleForm({ id }: { id?: string }) {
   const { db, save } = useApp(),
     v = get(db.vehicles, id || '')
-  const [type, choose] = useState(v?.typeId || db.plantTypes!.find((x) => x.enabled)?.id || '')
+  const [type, choose] = useState(v?.typeId || '')
+  const [branch, change] = useState(
+    selection(
+      db,
+      db.plantTypes!.find((t) => t.id === v?.typeId),
+    ),
+  )
   const current = db.plantTypes!.find((x) => x.id === type)
   const [owner, setOwner] = useState(v?.owner || ''),
     [unit, setUnit] = useState(v?.unit || 'KM')
@@ -240,6 +248,7 @@ export function VehicleForm({ id }: { id?: string }) {
       button={v ? 'Save asset' : 'Register asset'}
       submit={(s) =>
         save((d) => {
+          if (!current) throw Error('Choose a category, family and plant type.')
           const plate = s.plate.toUpperCase()
           if (
             d.vehicles.some(
@@ -276,20 +285,32 @@ export function VehicleForm({ id }: { id?: string }) {
         maxLength={24}
       />
       <Input label="Make & model" name="model" defaultValue={v?.model} />
+      <Cascade
+        value={branch}
+        onChange={(x) => {
+          change(x)
+          choose('')
+        }}
+        active={!v}
+        required
+        locked={!!v}
+      />
       <Field label="Plant type">
         <Select
           label="Plant type"
           required
-          disabled={!!v}
+          disabled={!!v || !branch.family}
           value={type}
           onChange={(e) => {
             choose(e.target.value)
-            if (get(db.plantTypes!, e.target.value)?.group === 'Tool') setUnit('HR')
+            setUnit(branch.group === 'Vehicle' ? 'KM' : 'HR')
           }}
         >
           <option value="">Select type</option>
           {db
-            .plantTypes!.filter((t) => t.enabled || v?.typeId === t.id)
+            .plantTypes!.filter(
+              (t) => v?.typeId === t.id || (available(db, t) && matches(db, t, branch)),
+            )
             .map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name}

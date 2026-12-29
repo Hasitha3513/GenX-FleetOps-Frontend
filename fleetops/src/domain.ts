@@ -91,6 +91,7 @@ export type Movement = {
   price: number
 }
 export type Db = {
+  categories?: import('./enterprise/catalog.ts').Branch[]
   plantTypes?: PlantType[]
   office?: import('./enterprise/access').Office
   projects: Project[]

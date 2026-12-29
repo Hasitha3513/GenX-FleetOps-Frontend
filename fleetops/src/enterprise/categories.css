@@ -1,0 +1,59 @@
+.taxonomy,
+.typeShelf {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 12px;
+}
+.taxonomy label,
+.taxonomy .select,
+.taxonomy select,
+.catalogActions input {
+  min-width: 0;
+  max-width: 100%;
+}
+.catalogActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 14px 0;
+}
+.typeShelf {
+  max-height: 260px;
+  overflow: auto;
+  padding: 3px;
+  grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
+}
+.typeShelf button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px;
+  text-align: left;
+  border-radius: 10px;
+  padding: 12px;
+  border: 1px solid #dbe4ea;
+  color: inherit;
+  background: transparent;
+  overflow-wrap: anywhere;
+}
+.typeShelf button:hover {
+  border-color: #089681;
+  background: #0b997508;
+}
+.typeShelf small {
+  grid-column: 1/-1;
+  opacity: 0.75;
+}
+.typeShelf b {
+  color: #05715b;
+  background: #dbf7ef;
+  border-radius: 5px;
+  font-size: 12px;
+  padding: 3px 6px;
+}
+#patterns {
+  scroll-margin-top: 85px;
+}
+#catalog h2 {
+  margin-bottom: 6px;
+}

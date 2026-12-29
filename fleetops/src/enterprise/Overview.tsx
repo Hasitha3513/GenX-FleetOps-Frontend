@@ -101,7 +101,7 @@ export function Overview() {
               Master Plant Register <ArrowRight size={16} />
             </button>
             <button className="outline" onClick={() => go('settings')}>
-              Types & patterns
+              Categories & patterns
             </button>
             <button className="outline" onClick={() => follow('supply/custody')}>
               Tool checkout

@@ -1,5 +1,7 @@
 import type { Db, Vehicle } from '../domain.ts'
+import { available, migrateCatalog, setBranch } from './catalog.ts'
 export type PlantType = {
+  family?: string
   id: string
   name: string
   group: 'Vehicle' | 'Equipment' | 'Tool'
@@ -37,6 +39,8 @@ export const defaults = () =>
 export const numberFor = (t: PlantType) => t.prefix + ' ' + String(t.next).padStart(t.digits, '0')
 const norm = (s: string) => s.trim().toUpperCase().replace(/[ -]/g, '')
 export function configure(d: Db, t: PlantType) {
+  if (!d.categories?.some((x) => x.parent && x.id === t.family && x.group === t.group))
+    throw Error('Choose a matching category and family.')
   const list = d.plantTypes!
   const old = list.find((x) => x.id === t.id)
   const name = t.name.trim(),
@@ -84,8 +88,16 @@ export function registered(d: Db, v: Vehicle | undefined) {
 }
 export function prepare(d: Db) {
   if (!d.plantTypes) {
+    delete d.categories
     d.plantTypes = defaults()
     for (const v of d.vehicles) assign(v, d.plantTypes[v.img] || d.plantTypes[9])
+  }
+  migrateCatalog(d)
+  const branches = d.categories!
+  d.categories = []
+  for (const b of branches) {
+    if (d.categories.some((x) => x.id === b.id)) throw Error('Duplicate category ID')
+    setBranch(d, b)
   }
   const ids = new Set<string>()
   const types = d.plantTypes
@@ -105,8 +117,8 @@ export function prepare(d: Db) {
   return d
 }
 export function register(d: Db, type: string, asset: Omit<Vehicle, 'img' | 'project' | 'id'>) {
-  const t = d.plantTypes?.find((x) => x.id === type && x.enabled)
-  if (!t) throw Error('Choose an active plant type.')
+  const t = d.plantTypes?.find((x) => x.id === type && available(d, x))
+  if (!t) throw Error('Choose an active plant type and category.')
   const plate = asset.plate.trim().toUpperCase()
   if (
     !plate ||
