@@ -27,36 +27,14 @@ function noOverlap(d: Db, e: Entry) {
     'Overlapping driver or vehicle assignment',
   )
 }
-export function ownerAccount(d: Db, id: string, month: string) {
-  const s = stats(d, { owner: id, from: month + '-01', until: month + '-31' })
-  const adjustments = records(d, 'special').filter(
-    (x) => x.owner === id && x.month === month && x.state === 'Approved',
-  )
-  const payable = round(s.payable + total(adjustments, 'amount'))
-  const paid = total(
-    records(d, 'payment').filter((x) => x.owner === id && x.date.startsWith(month)),
-    'amount',
-  )
-  const before =
-    stats(d, { owner: id, until: shift(month + '-01', -1) }).payable +
-    total(
-      records(d, 'special').filter((x) => x.owner === id && x.month < month && x.state === 'Approved'),
-      'amount',
-    ) -
-    total(
-      records(d, 'payment').filter((x) => x.owner === id && x.date.slice(0, 7) < month),
-      'amount',
-    )
-  return {
-    opening: round(before),
-    gross: s.gross,
-    fuel: s.deduction,
-    adjusted: round(total(adjustments, 'amount')),
-    payable,
-    paid: round(paid),
-    balance: round(before + payable - paid),
-  }
-}
+import {
+  ownerAccount,
+  availableSettlement,
+  postPayment,
+  updateStatement,
+  confirmStatement,
+} from './payments.ts'
+export { ownerAccount } from './payments.ts'
 function statements(d: Db) {
   const m = day().slice(0, 7)
   return [
@@ -64,6 +42,19 @@ function statements(d: Db) {
       'Owner balances · ' + m,
       'Owner|Opening|Gross|Fuel|Extras|Net|Paid|Outstanding',
       d.owners.map((o) => [o.name, ...Object.values(ownerAccount(d, o.id, m))]),
+    ),
+    sheet(
+      'Approved statements · available to pay',
+      'Owner|Reference|Period|Approved balance|Available LKR',
+      records(d, 'statement')
+        .filter((x) => x.state === 'Approved')
+        .map((x) => [
+          get(d.owners, x.owner)?.name || '',
+          x.ref,
+          x.month,
+          +x.balance,
+          availableSettlement(d, x),
+        ]),
     ),
     sheet(
       'Contract vehicles',
@@ -342,9 +333,12 @@ export const sitesFeatures = [
     'contracts',
     'payment',
     'Advances & payments',
-    'Positive payments reduce balances. Negative balances roll forward as owner credit.',
-    'owner:owner ref date:date type:Advance|Partial|Settlement amount:positive',
-    (d, e) => unique(records(d, e.kind), e),
+    'Advances use the monthly owner limit from Settings. Partial or final payments require an approved statement. Open disputes reduce the available balance.',
+    'owner:owner ref date:date type:Advance|Partial|Settlement statement?:@statement:Approved_statement amount:positive',
+    (d, e) => {
+      unique(records(d, e.kind), e)
+      postPayment(d, e)
+    },
     '',
     undefined,
     statements,
@@ -357,17 +351,10 @@ export const sitesFeatures = [
     'owner:owner month:month ref billed:num',
     (d, e) => {
       unique(records(d, e.kind), e)
-      const calc = ownerAccount(d, e.owner, e.month)
-      for (const [k, v] of Object.entries(calc)) e[k] = String(v)
-      e.difference = n(+e.billed - calc.payable)
+      updateStatement(d, e)
     },
     'Submitted>Approved',
-    (d, e) =>
-      ensure(
-        +e.difference === 0 ||
-          records(d, 'dispute').some((x) => x.statement === e.id && x.state === 'Resolved'),
-        'Resolve the difference first',
-      ),
+    confirmStatement,
   ),
   feature(
     'portal',
@@ -377,8 +364,23 @@ export const sitesFeatures = [
     'statement:@statement contested:positive reason',
     (d, e) => {
       const s = entry(d, e.statement)!
-      ensure(+e.contested <= +s.billed, 'Exceeds invoice')
-      e.undisputed = n(+s.billed - +e.contested)
+      const held = total(
+        records(d, 'dispute').filter((x) => x.id !== e.id && x.statement === s.id && x.state === 'Open'),
+        'contested',
+      )
+      ensure(+e.contested + held <= +s.billed, 'Exceeds invoice')
+      if (s.state === 'Approved')
+        ensure(
+          +e.contested +
+            held +
+            total(
+              records(d, 'payment').filter((x) => x.statement === s.id),
+              'amount',
+            ) <=
+            Number(s.authorized ?? s.balance),
+          'Dispute exceeds unpaid statement',
+        )
+      e.undisputed = n(+s.billed - +e.contested - held)
     },
     'Open>Resolved',
     (_, e, a) => ensure(a.role !== 'Owner', 'An accounts reviewer must resolve this'),

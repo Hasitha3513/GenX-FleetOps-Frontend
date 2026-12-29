@@ -1,3 +1,4 @@
+import { openForEntry } from './periods.ts'
 import { day, get, type Db } from '../domain.ts'
 import { can, ensure, entry, record, records, type Actor, type Entry } from './access.ts'
 export type Event = (db: Db, e: Entry, a: Actor) => void
@@ -161,6 +162,7 @@ export function post(d: Db, f: Feature, values: Record<string, string>, a: Actor
   )
   try {
     permit(d, f, a, e)
+    openForEntry(d, e)
     f.submit?.(d, e, a)
     permit(d, f, a, e)
     return e
@@ -180,6 +182,7 @@ export function advance(d: Db, f: Feature, id: string, a: Actor, reason: string)
   if (['Approved', 'Released', 'Certified', 'Verified', 'Received', 'Reopened'].includes(next))
     ensure(e.by !== a.id, 'A different authorized user must confirm this step')
   ensure(reason.trim(), 'Enter a reason or evidence')
+  openForEntry(d, e)
   const prior = { ...e }
   e.state = next
   e.decision = reason.trim()

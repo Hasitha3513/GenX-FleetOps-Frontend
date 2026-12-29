@@ -1,3 +1,4 @@
+import { changedStatement, ownerAccount } from './payments'
 import { liveCard } from './workshop'
 import { roleName } from './admin'
 import { useState } from 'react'
@@ -61,6 +62,8 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
   const priced =
     selected?.kind === 'card' && selected.state !== 'Completed' ? liveCard(db, selected) : null
   const changed = priced && (priced.parts !== selected?.parts || priced.external !== selected?.external)
+  const stale =
+    selected?.kind === 'statement' && selected.state === 'Submitted' && changedStatement(db, selected)
   const list = rows.filter((x) =>
     [x.date, x.state, x.id, ...fields.map((t) => display(x, t.key))]
       .join(' ')
@@ -182,6 +185,13 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
                     cancel in Correct fuel.
                   </p>
                 )}
+                {stale && (
+                  <p className="info" role="status">
+                    Statement changed. Current balance · Rs.{' '}
+                    {num(ownerAccount(db, selected.owner, selected.month).balance)}. Refresh and review
+                    before approval.
+                  </p>
+                )}
                 <dl className="previewData">
                   {Object.keys(selected)
                     .filter((k) => !['kind', 'id'].includes(k) && selected[k])
@@ -207,7 +217,12 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
                       if (
                         save(
                           (d) => advance(d, f, selected.id, actor, reason),
-                          f.title + (changed ? ' · Quote refreshed. Approval required.' : ' · ' + next),
+                          f.title +
+                            (stale
+                              ? ' · Statement refreshed. Review again.'
+                              : changed
+                                ? ' · Quote refreshed. Approval required.'
+                                : ' · ' + next),
                         )
                       )
                         set('')
@@ -215,7 +230,7 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
                   >
                     <Input name="reason" label="Reason or evidence" />
                     <button className="primary">
-                      {changed ? 'Refresh quote' : next}
+                      {changed ? 'Refresh quote' : stale ? 'Refresh statement' : next}
                       <ChevronRight />
                     </button>
                   </form>

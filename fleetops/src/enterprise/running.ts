@@ -2,10 +2,11 @@ import { active, day, round, shift, get, stats, amount, eligible, type Db, type 
 import { ensure, records, record, type Actor } from './access.ts'
 import { feature, sheet } from './workflow.ts'
 export const cutoff = (r: Run) => day(r.start).slice(0, 7)
-export const isClosed = (d: Db, month: string, project: string) =>
-  records(d, 'period').some((x) => x.month === month && x.project === project && x.state === 'Closed')
+import { isClosed, periodTotals, protectPostings } from './periods.ts'
+export { isClosed } from './periods.ts'
 const plate = (d: Db, id: string) => get(d.vehicles, id)?.plate || 'Unassigned'
 export function control(old: Db, d: Db, a: Actor, offline: boolean) {
+  protectPostings(old, d)
   for (const j of d.jobs.filter((v) => v.done && !get(old.jobs, v.id)?.done)) {
     ensure(
       !records(d, 'card').some((x) => x.job === j.id && x.state !== 'Completed'),
@@ -262,7 +263,15 @@ export const fieldFeatures = [
       )
       const runs = d.runs.filter((x) => x.project === e.project && cutoff(x) === e.month)
       ensure(!runs.some((x) => x.state !== 'Approved'), 'Resolve outstanding runs before closing')
-      const s = stats(d, { project: e.project, from: e.month + '-01', until: e.month + '-31' })
+      const s = periodTotals(d, e.project, e.month)
+      const prior = records(d, 'period').find(
+        (x) => x.id !== e.id && x.project === e.project && x.month === e.month && x.state === 'Reopened',
+      )
+      if (prior) {
+        e.previousClose = prior.reconciliation
+        e.reopenedBy = prior.reviewer
+        e.reason = prior.decision
+      }
       e.reconciliation = JSON.stringify(s)
       e.overnight = String(runs.filter((r) => day(r.end!).slice(0, 7) !== e.month).length)
     },
