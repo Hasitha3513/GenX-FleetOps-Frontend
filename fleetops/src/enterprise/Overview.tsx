@@ -19,7 +19,7 @@ import {
   X,
 } from 'lucide-react'
 import { useApp } from '../ui'
-import { advancedLinks, dashboardRoutes, categories, searchAdmin } from './admin'
+import { advancedLinks, dashboardRoutes, moduleGroups, searchAdmin } from './admin'
 import { directory } from './directory'
 import { changes } from './p1'
 import { features } from './registry'
@@ -183,7 +183,7 @@ export function Overview() {
             </span>
           </div>
           <div className="adminGroups">
-            {categories.map(({ title, items }) => (
+            {moduleGroups.map(({ title, items }) => (
               <section key={title} className="card">
                 <h3>{title}</h3>
                 {items.map((x) => (

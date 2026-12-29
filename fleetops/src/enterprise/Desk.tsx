@@ -76,7 +76,10 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
     selected && f.steps?.includes(selected.state) && f.steps[f.steps.indexOf(selected.state) + 1]
   return (
     <>
-      <Heading title={areas[area]} sub={db.office?.mode + ' · ' + roleName(actor) + ' · Local records'}>
+      <Heading
+        title={area === 'energy' ? 'Fuel' : areas[area]}
+        sub={db.office?.mode + ' · ' + roleName(actor) + ' · Local records'}
+      >
         {canAct(actor, db, 'export') && (
           <button className="outline" onClick={() => window.print()}>
             <Printer />
@@ -84,10 +87,12 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
           </button>
         )}
       </Heading>
-      <div className="desk">
-        <section className="card menu">
-          <SearchMenu area={area} active={f.key} />
-        </section>
+      <div className={area === 'energy' ? 'fuelDesk' : 'desk'}>
+        {area !== 'energy' && (
+          <section className="card menu">
+            <SearchMenu area={area} active={f.key} />
+          </section>
+        )}
         <div className="station">
           <section className="card block">
             <div className="workspaceTitle">
@@ -96,6 +101,9 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
                 <button
                   className="primary"
                   onClick={() => {
+                    if (actor.role === 'Administrator') {
+                      if (['tank', 'receipt'].includes(f.key)) return go('fuel', 'storage~~' + f.key)
+                    }
                     add(!adding)
                     set('')
                   }}
@@ -106,11 +114,6 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
               )}
             </div>
             <p className="muted">{f.help}</p>
-            {f.key === 'supplier' && actor.role === 'Administrator' && (
-              <button className="outline" onClick={() => go('suppliers')}>
-                Open supplier profiles
-              </button>
-            )}
             {['shipment', 'tankMove'].includes(f.key) && can(actor, db, 'transfers') && (
               <button className="outline" onClick={() => go('transfers')}>
                 Project transfers →
@@ -413,7 +416,7 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
   )
 }
 function SearchMenu({ area, active }: { area: string; active: string }) {
-  const { go } = useApp(),
+  const { go, actor } = useApp(),
     [q, set] = useState('')
   return (
     <>
@@ -426,7 +429,9 @@ function SearchMenu({ area, active }: { area: string; active: string }) {
           <button
             className={active === f.key ? 'chosen' : ''}
             key={f.key}
-            onClick={() => go(area, f.key)}
+            onClick={() =>
+              f.key === 'supplier' && actor.role === 'Administrator' ? go('suppliers') : go(area, f.key)
+            }
           >
             {f.title}
             <ChevronRight size={15} />

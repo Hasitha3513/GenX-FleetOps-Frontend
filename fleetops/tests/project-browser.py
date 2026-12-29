@@ -59,6 +59,7 @@ with sync_playwright() as pw:
         p.fill('details[open] [name='+key+'] >> nth=0',val)
     click('Post receipt')
     expect(p.locator('.company')).to_contain_text('670 L')
+    click('Back to project')
     click('Budget')
     p.fill('[name=budget]','350000')
     p.fill('[name=revision]','Initial plan')

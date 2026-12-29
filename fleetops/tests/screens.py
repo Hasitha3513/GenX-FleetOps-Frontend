@@ -44,10 +44,19 @@ with sync_playwright() as pw:
         for feature in features:
             address=feature["area"]+"/"+feature["key"]
             p.goto(base+"#"+address)
+            if feature['key']=='supplier':
+                p.get_by_role('button',name='Register supplier').click()
+                p.get_by_role('button',name='Save supplier').wait_for()
+                verify(address)
+                continue
             expect(p.locator(".station .workspaceTitle h2")).to_have_text(feature["title"])
             if feature["fields"]:
                 p.get_by_role("button", name="New record",exact=True).click()
-                p.locator(".station form").first.wait_for()
+                if feature['key'] in ('tank','receipt'):
+                    p.get_by_label('Storage project').select_option(index=1)
+                    p.get_by_text('Add another tank',exact=True).wait_for()
+                else:
+                    p.locator(".station form").first.wait_for()
             verify(address)
         print(f"PASS · {width}px · {len(boards)} boards and {len(features)} workflows")
     browser.close()

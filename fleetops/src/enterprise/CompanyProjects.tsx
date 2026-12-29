@@ -196,7 +196,7 @@ export function ProjectDirectory() {
             ])
           }
         />
-        <button className="primary" onClick={() => open('project', '', 'directory')}>
+        <button className="primary" onClick={() => open('project')}>
           <Plus />
           New project
         </button>
@@ -365,8 +365,69 @@ function Profile({ p, done }: { p: Project; done: () => void }) {
     </Panel>
   )
 }
-function FuelStorage({ p }: { p: Project }) {
-  const { db, save, open, actor, go } = useApp(),
+export function StorageWorkspace({ id, task }: { id: string; task: string }) {
+  const { db, go } = useApp()
+  const p = db.projects.find((x) => x.id === id)
+  const choose = (site: string) => go('fuel', 'storage~' + site + (task ? '~' + task : ''))
+
+  return (
+    <div className="company">
+      <Heading
+        title="Fuel storage"
+        sub={
+          task === 'tank'
+            ? 'Select a project and add a tank under Additional fuel storage.'
+            : task === 'receipt'
+              ? 'Select a project, then receive a delivery under the destination tank.'
+              : 'Select a project to manage its main tank, additional tanks and deliveries.'
+        }
+      >
+        {p && (
+          <button className="outline" onClick={() => go('settings', 'project~' + p.id)}>
+            Back to project
+          </button>
+        )}
+      </Heading>
+      <section className="card block">
+        <Field label="Storage project">
+          <Select label="Storage project" value={p?.id || ''} onChange={(e) => choose(e.target.value)}>
+            <option value="">Select project</option>
+            {db.projects.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </section>
+      {p ? (
+        <FuelStorage key={p.id} p={p} task={task} />
+      ) : (
+        <div className="cpCards">
+          {db.projects.map((x) => {
+            const s = storage(db, x)
+            return (
+              <button className="card cpCard" key={x.id} onClick={() => choose(x.id)}>
+                <strong>{x.name}</strong>
+                <span>
+                  {s.tanks.length} tanks · {litres(s.level)} / {litres(s.cap)}
+                </span>
+                <Meter level={s.level} cap={s.cap} />
+              </button>
+            )
+          })}
+          {!db.projects.length && (
+            <button className="outline" onClick={() => go('projects')}>
+              Create a project first
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+function FuelStorage({ p, task }: { p: Project; task: string }) {
+  const { db, save, open, actor } = useApp(),
     cfg = plan(p),
     s = storage(db, p),
     trend = fuelTrend(db, p)
@@ -457,7 +518,7 @@ function FuelStorage({ p }: { p: Project }) {
                     />
                   </Editor>
                 </details>
-                <details>
+                <details open={task === 'receipt' && s.tanks.length === 2}>
                   <summary>Receive delivery</summary>
                   <Editor
                     button="Post receipt"
@@ -521,7 +582,7 @@ function FuelStorage({ p }: { p: Project }) {
         </Editor>
       </Panel>
       <Panel title="Additional fuel storage">
-        <details>
+        <details open={task === 'tank'}>
           <summary>Add another tank</summary>
           <Editor button="Add tank" onSave={(v) => postEntry('tank', v)}>
             <Input name="name" label="Additional tank name" />
@@ -531,17 +592,6 @@ function FuelStorage({ p }: { p: Project }) {
             <Input type="number" name="price" min=".01" label="Opening LKR per litre" />
           </Editor>
         </details>
-        <div className="cpActions">
-          {[
-            ['Transfers', 'tankMove'],
-            ['Dip checks', 'dip'],
-            ['Fuel vouchers', 'voucher'],
-          ].map(([name, key]) => (
-            <button key={key} className="outline" onClick={() => go('energy', key)}>
-              {name} ↗
-            </button>
-          ))}
-        </div>
       </Panel>
       <Panel title="Recent fuel activity">
         <Table
@@ -599,7 +649,11 @@ export function ProjectSettings({ id }: { id: string }) {
       </Heading>
       <nav className="cpTabs" aria-label="Project options">
         {tabs.map((t) => (
-          <button key={t} aria-pressed={tab === t} onClick={() => set(t)}>
+          <button
+            key={t}
+            aria-pressed={tab === t}
+            onClick={() => (t === 'Fuel storage' ? go('fuel', 'storage~' + id) : set(t))}
+          >
             {t}
           </button>
         ))}
@@ -609,6 +663,8 @@ export function ProjectSettings({ id }: { id: string }) {
           <Metrics
             items={[
               ['Allocated assets', assets.length],
+              ['Net profit', cash(k.profit)],
+              ['Project ROI', pct(k.roi)],
               ['Fuel in storage', litres(s.level)],
               ['Tank capacity', litres(s.cap)],
               ['Budget left', money.allocated ? cash(money.available) : 'Not set'],
@@ -666,7 +722,7 @@ export function ProjectSettings({ id }: { id: string }) {
                   Inspection {cfg.inspection <= day() ? 'due' : 'scheduled'} · {cfg.inspection}
                 </p>
               )}
-              <button className="link" onClick={() => set('Fuel storage')}>
+              <button className="link" onClick={() => go('fuel', 'storage~' + id)}>
                 Manage storage →
               </button>
             </Panel>
@@ -688,7 +744,7 @@ export function ProjectSettings({ id }: { id: string }) {
         </>
       )}
       {tab === 'Project profile' && <Profile p={p} done={() => set('Overview')} />}
-      {tab === 'Fuel storage' && <FuelStorage p={p} />}
+
       {tab === 'Plant & stores' && (
         <>
           <Panel title="Allocated plant">

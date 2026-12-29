@@ -1568,3 +1568,47 @@ video {
     background: white;
   }
 }
+
+main nav.workspaceTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 5px;
+  margin: 0 0 18px;
+  border-radius: 13px;
+  background: #e7eef3;
+  overflow: visible;
+}
+main nav.workspaceTabs button {
+  display: block;
+  flex: none;
+  width: auto;
+  height: auto;
+  min-height: 36px;
+  padding: 8px 13px;
+  border-radius: 9px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #41576b;
+  font-weight: 600;
+  white-space: normal;
+}
+main nav.workspaceTabs button:hover {
+  background: #f4f9fb;
+}
+main nav.workspaceTabs button[aria-current] {
+  background: white;
+  color: #006650;
+  box-shadow: 0 1px 4px #153c4e20;
+}
+@media (max-width: 600px) {
+  main nav.workspaceTabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  main nav.workspaceTabs button {
+    padding: 7px 3px;
+    font-size: 12px;
+    min-height: 40px;
+  }
+}

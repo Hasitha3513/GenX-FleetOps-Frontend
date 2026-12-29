@@ -1,10 +1,22 @@
 import { TransferDesk } from './enterprise/TransferDesk'
 import { currentDuty, directory as transferDirectory } from './enterprise/exchange'
-import { ProjectDirectory, ProjectSettings, ProjectShortcut } from './enterprise/CompanyProjects'
+import {
+  ProjectDirectory,
+  ProjectSettings,
+  ProjectShortcut,
+  StorageWorkspace,
+} from './enterprise/CompanyProjects'
 import { storage } from './enterprise/projectConfig'
 import { Rules } from './enterprise/Rules'
 import { Overview } from './enterprise/Overview'
-import { administrator, roleName } from './enterprise/admin'
+import {
+  administrator,
+  roleName,
+  workspaces,
+  homeOf,
+  visiblePages,
+  uniquePaths,
+} from './enterprise/admin'
 import { directory } from './enterprise/directory'
 import { Checks } from './enterprise/Trace'
 import { examples } from './enterprise/samples'
@@ -19,7 +31,7 @@ import { Suppliers } from './enterprise/Suppliers'
 import { HR } from './enterprise/HR'
 const prepare = (d: Db) => preparePeople(preparePlants(d))
 import { Desk } from './enterprise/Desk'
-import { areas } from './enterprise/registry'
+import { features, areas } from './enterprise/registry'
 import { Driver } from './enterprise/Driver'
 import { control, flush } from './enterprise/running'
 import { useState, useEffect, useRef } from 'react'
@@ -39,7 +51,6 @@ import {
   Wrench,
   Fuel,
   Boxes,
-  Warehouse,
   Settings,
   ScanLine,
   Download,
@@ -55,7 +66,7 @@ import { demo, empty } from './seed'
 import { Ctx, useApp, Heading, CardHead, Modal, Form, Input, hit, type Popup, type Commit } from './ui'
 import { Dashboard } from './charts'
 import { RunForm, Code, Scan, Running, Review } from './running'
-import { Fleet, VehicleForm, ProjectForm, Projects, Assign, People, VehicleDetail } from './fleet'
+import { Fleet, VehicleForm, ProjectForm, Assign, People, VehicleDetail } from './fleet'
 import {
   FuelPage,
   FuelForm,
@@ -76,9 +87,7 @@ const groups: { name: string; links: [string, string, typeof Truck][] }[] = [
     links: [
       ['overview', 'Super Admin', ShieldCheck],
       ['dashboard', 'Dashboard', LayoutDashboard],
-      ['boards', 'Analytics · 12', PanelLeft],
       ['plants', 'Master Plant', Truck],
-      ['vehicles', 'Vehicles', Truck],
       ['projects', 'Projects', FolderClosed],
       ['hr', 'Human resources', UsersRound],
       ['suppliers', 'Suppliers', Contact],
@@ -88,12 +97,9 @@ const groups: { name: string; links: [string, string, typeof Truck][] }[] = [
     name: 'Operations',
     links: [
       ['field', 'Driver desk', ScanLine],
-      ['review', 'Daily control', CalendarDays],
       ['runs', 'Running charts', ClipboardList],
-      ['approvals', 'Approvals', ListChecks],
       ['maintenance', 'Maintenance', Wrench],
       ['fuel', 'Fuel management', Fuel],
-      ['transfers', 'Project transfers', Warehouse],
     ],
   },
   {
@@ -103,14 +109,9 @@ const groups: { name: string; links: [string, string, typeof Truck][] }[] = [
       ['signals', 'Telematics', ScanLine],
       ['finance', 'Finance', ClipboardList],
       ['safety', 'Safety', ListChecks],
-      ['workshop', 'Workshop', Wrench],
-      ['supply', 'Purchasing & stock', Boxes],
-      ['energy', 'Fuel control', Fuel],
-      ['portal', 'Hire supplier portal', UsersRound],
       ['contracts', 'Hire accounts', Contact],
       ['dispatch', 'Dispatch', Truck],
       ['inventory', 'Inventory', Boxes],
-      ['stores', 'Stores', Warehouse],
     ],
   },
 ]
@@ -169,6 +170,41 @@ function App({ initial }: { initial: Db }) {
   const actor = actors(raw).find((a) => a.id === profile) || actors(raw)[0]
   const db = scoped(raw, actor)
   const allowed = (key: string) => key === 'access' || can(actor, raw, key)
+  const home =
+    current === 'supply' && arg === 'supplier' && allowed('suppliers')
+      ? 'suppliers'
+      : current === 'settings' && (arg === 'projects' || arg.startsWith('project~'))
+        ? 'projects'
+        : homeOf(current)
+  const navigation = groups
+    .map((g) => ({
+      ...g,
+      links: g.links.flatMap(([key, name, Icon]) => {
+        const pages = visiblePages(key, allowed)
+        if (!pages.length) return []
+        return [
+          {
+            key,
+            name: pages.length > 1 ? workspaces[key].title : workspaces[key]?.pages[pages[0]] || name,
+            Icon,
+            target: pages[0],
+            pages,
+          },
+        ]
+      }),
+    }))
+    .filter((g) => g.links.length)
+  const tabs = visiblePages(home, allowed).flatMap((key) => {
+    if (!workspaces[home]) return []
+    if (key === 'energy')
+      return features
+        .filter((f) => f.area === key)
+        .map((f) => ({ page: key, id: f.key, label: f.title }))
+    const items = [{ page: key, id: '', label: workspaces[home].pages[key] }]
+    if (key === 'fuel' && allowed('settings'))
+      items.push({ page: key, id: 'storage', label: 'Fuel storage' })
+    return items
+  })
   const change = (id: string) => {
     sessionStorage.setItem('fleetops-actor', id)
     switchProfile(id)
@@ -324,12 +360,11 @@ function App({ initial }: { initial: Db }) {
           </h2>
           <p className="muted">Select an authorized workspace for this profile.</p>
           <div className="actions">
-            {groups
+            {navigation
               .flatMap((g) => g.links)
-              .filter(([k]) => allowed(k))
-              .map(([k, t]) => (
-                <button key={k} className="outline" onClick={() => go(k)}>
-                  {t}
+              .map(({ key, target, name }) => (
+                <button key={key} className="outline" onClick={() => go(target)}>
+                  {name}
                 </button>
               ))}
             <button className="primary" onClick={() => go('access')}>
@@ -340,6 +375,7 @@ function App({ initial }: { initial: Db }) {
       )
     if (current === 'overview') return <Overview />
     if (current === 'boards') return <Boards arg={arg} />
+    if (current === 'supply' && arg === 'supplier' && allowed('suppliers')) return <Suppliers id="" />
     if (areas[current])
       return (
         <>
@@ -380,14 +416,18 @@ function App({ initial }: { initial: Db }) {
           return page === 'owners' ? <Suppliers id="" /> : <HR arg="drivers" />
         return <People owners={page === 'owners'} id={arg} />
       case 'projects':
-        return <Projects id={arg} />
+        return arg ? <ProjectSettings key={arg} id={arg} /> : <ProjectDirectory />
       case 'runs':
       case 'approvals':
         return <Running id={arg} approvals={page === 'approvals'} />
       case 'maintenance':
         return <Maintenance />
       case 'fuel':
-        return <FuelPage />
+        return arg.startsWith('storage') && allowed('settings') ? (
+          <StorageWorkspace id={arg.split('~')[1] || ''} task={arg.split('~')[2] || ''} />
+        ) : (
+          <FuelPage />
+        )
       case 'inventory':
         return <Inventory id={arg} />
       case 'stores':
@@ -410,28 +450,24 @@ function App({ initial }: { initial: Db }) {
             FleetOps
           </button>
           <nav>
-            {groups
-              .filter((g) => g.links.some(([k]) => allowed(k)))
-              .map((g) => (
-                <div key={g.name}>
-                  <h4>{g.name}</h4>
-                  {g.links
-                    .filter(([k]) => allowed(k))
-                    .map(([key, name, Icon]) => (
-                      <button
-                        key={key}
-                        className={current === key ? 'active' : ''}
-                        aria-current={current === key ? 'page' : undefined}
-                        onClick={() => go(key)}
-                      >
-                        <Icon />
-                        {name}
-                        {key === 'transfers' && incomingActions > 0 && <em>{incomingActions}</em>}
-                        {key === 'approvals' && count > 0 && <em>{count}</em>}
-                      </button>
-                    ))}
-                </div>
-              ))}
+            {navigation.map((g) => (
+              <div key={g.name}>
+                <h4>{g.name}</h4>
+                {g.links.map(({ key, name, Icon, target, pages }) => (
+                  <button
+                    key={key}
+                    className={home === key ? 'active' : ''}
+                    aria-current={home === key ? 'page' : undefined}
+                    onClick={() => go(target)}
+                  >
+                    <Icon />
+                    {name}
+                    {pages.includes('transfers') && incomingActions > 0 && <em>{incomingActions}</em>}
+                    {pages.includes('approvals') && count > 0 && <em>{count}</em>}
+                  </button>
+                ))}
+              </div>
+            ))}
           </nav>
           <div className="bottom">
             <button onClick={() => go('access')}>
@@ -439,7 +475,7 @@ function App({ initial }: { initial: Db }) {
               Access & identity
             </button>
             {allowed('settings') && (
-              <button className={current === 'settings' ? 'active' : ''} onClick={() => go('settings')}>
+              <button className={home === 'settings' ? 'active' : ''} onClick={() => go('settings')}>
                 <Settings />
                 Settings
               </button>
@@ -518,6 +554,33 @@ function App({ initial }: { initial: Db }) {
                 </button>
               </div>
             )}
+            {allowed(current) && tabs.length > 1 && (
+              <nav className="workspaceTabs" aria-label={workspaces[home].title}>
+                {tabs.map((t) => (
+                  <button
+                    key={t.page + t.id}
+                    aria-current={
+                      current === t.page &&
+                      (current === 'energy'
+                        ? t.id === (arg || 'tank')
+                        : current === 'fuel'
+                          ? t.id === (arg.startsWith('storage') ? 'storage' : '')
+                          : true)
+                        ? 'page'
+                        : undefined
+                    }
+                    onClick={() => go(t.page, t.id)}
+                  >
+                    {t.label}
+                    {t.page === 'approvals' && count > 0
+                      ? ' (' + count + ')'
+                      : t.page === 'transfers' && incomingActions > 0
+                        ? ' (' + incomingActions + ')'
+                        : ''}
+                  </button>
+                ))}
+              </nav>
+            )}
             {content()}
           </main>
         </div>
@@ -546,7 +609,7 @@ function Dialogs({ name, id, sub }: Popup) {
     case 'vehicle':
       return <VehicleForm id={id} />
     case 'project':
-      return <ProjectForm id={id} directory={sub === 'directory'} />
+      return <ProjectForm />
     case 'assign':
       return <Assign id={id} project={sub} />
 
@@ -655,7 +718,9 @@ function Finder() {
     ...suppliers(db).map((o) => ['suppliers', o.id, o.name]),
     ...db.stores.map((s) => ['inventory', s.id, s.name]),
   ]
-  const matches = rows.filter((x) => hit(q, x[2], x[0]))
+  const matches = uniquePaths(
+    rows.filter((x) => hit(q, x[2], x[0])).map((row) => ({ row, path: row[0] + '/' + row[1] })),
+  ).map((x) => x.row)
   return (
     <Modal title="Search workspace">
       <input

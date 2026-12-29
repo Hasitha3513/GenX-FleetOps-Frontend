@@ -94,6 +94,7 @@ export function FuelPage() {
   return (
     <>
       <Heading title="Fuel management">
+        {' '}
         {can(actor, db, 'transfers') && (
           <button className="outline" onClick={() => go('transfers')}>
             Project transfers
@@ -121,9 +122,9 @@ export function FuelPage() {
               {writable && actor.role === 'Administrator' && (
                 <button
                   className="icon"
-                  title="Edit capacity"
-                  aria-label={'Edit capacity ' + p.name}
-                  onClick={() => open('project', p.id)}
+                  title="Manage fuel storage"
+                  aria-label={'Manage fuel storage ' + p.name}
+                  onClick={() => go('fuel', 'storage~' + p.id)}
                 >
                   <Settings2 />
                 </button>
@@ -217,7 +218,7 @@ export function FuelForm({ refill, id }: { refill: boolean; id?: string }) {
             if (source !== 'Tank') requireReceipt(s.receipt)
             if (+qty > +s.capacity)
               throw Error(
-                'Above capacity. Correct the litres or submit a run voucher in Fuel control for review.',
+                'Above capacity. Correct the litres or submit a run voucher in Fuel → Fuel vouchers for review.',
               )
           }
           fuelEntry(d, project, vehicle, source, +qty, +rate, day(), refill ? '' : run)
@@ -463,11 +464,6 @@ export function Stores() {
   return (
     <>
       <Heading title="Stores">
-        {can(actor, db, 'transfers') && (
-          <button className="outline" onClick={() => go('transfers')}>
-            Project transfers
-          </button>
-        )}
         {writable && (
           <button className="primary" onClick={() => open('store')}>
             <Plus />
@@ -517,7 +513,7 @@ export function Stores() {
   )
 }
 export function Inventory({ id }: { id: string }) {
-  const { db, open, actor, go } = useApp(),
+  const { db, open, actor } = useApp(),
     writable = canAct(actor, db, 'post'),
     [q, set] = useState(''),
     [store, pick] = useState(id),
@@ -539,11 +535,6 @@ export function Inventory({ id }: { id: string }) {
   return (
     <>
       <Heading title="Inventory">
-        {can(actor, db, 'transfers') && (
-          <button className="outline" onClick={() => go('transfers')}>
-            Project transfers
-          </button>
-        )}
         <Export
           compact
           onClick={() =>

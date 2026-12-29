@@ -4,7 +4,7 @@ import { Cascade, selection, matches } from './enterprise/Categories'
 import { available } from './enterprise/catalog'
 import { nextPlant, register } from './enterprise/plants'
 import { useState } from 'react'
-import { Plus, QrCode, Pencil, ScanLine, MapPin, Truck, BriefcaseBusiness } from 'lucide-react'
+import { Plus, QrCode, Pencil, ScanLine, Truck } from 'lucide-react'
 import {
   useApp,
   Heading,
@@ -23,7 +23,6 @@ import {
   cash,
   num,
   Machine,
-  pct,
   Export,
   csv,
 } from './ui'
@@ -38,7 +37,6 @@ import {
   stamp,
   nice,
   amount,
-  setCapacity,
   type Vehicle,
 } from './domain'
 import { Performance, PeriodSelect } from './charts'
@@ -417,149 +415,26 @@ export function VehicleForm({ id }: { id?: string }) {
     </Form>
   )
 }
-export function Projects({ id }: { id: string }) {
-  const { db, open, go } = useApp(),
-    p = get(db.projects, id)
-  if (p) {
-    const list = db.vehicles.filter((v) => v.project === id),
-      s = stats(db, { project: id })
-    return (
-      <>
-        <button className="link back" onClick={() => go('projects')}>
-          All projects
-        </button>
-        <Heading title={p.name} sub={p.site + ' • All time'}>
-          <button className="outline" onClick={() => go('settings', 'project~' + id)}>
-            Project settings
-          </button>
-          <button className="outline" onClick={() => open('project', id)}>
-            <Pencil />
-            Edit project
-          </button>
-          <button className="primary" onClick={() => open('assign', '', id)}>
-            Allocate vehicle
-          </button>
-        </Heading>
-        <Metrics
-          items={[
-            ['Allocated vehicles', list.length],
-            ['Main fuel tank', num(p.level) + ' / ' + num(p.cap) + ' L'],
-            ['Net profit', cash(s.profit)],
-            ['Project ROI', pct(s.roi)],
-          ]}
-        />
-        <div className="card">
-          <CardHead title="Allocated vehicles" />
-          <Table
-            list={list}
-            heads={['Vehicle', 'Owner', 'Status', 'Meter', '']}
-            row={(v) => (
-              <tr key={v.id}>
-                <td>
-                  <VehicleName id={v.id} />
-                </td>
-                <td>{get(db.owners, v.owner)?.name || 'Company'}</td>
-                <td>
-                  <Pill s={status(db, v)} />
-                </td>
-                <td>
-                  {num(v.meter)} {v.unit}
-                </td>
-                <td>
-                  <button className="link" onClick={() => open('assign', v.id)}>
-                    Reassign
-                  </button>
-                </td>
-              </tr>
-            )}
-          />
-        </div>
-      </>
-    )
-  }
-  return (
-    <>
-      <Heading title="Projects">
-        <button className="outline" onClick={() => go('settings', 'projects')}>
-          Company projects
-        </button>
-        <button className="primary" onClick={() => open('project')}>
-          <Plus />
-          New project
-        </button>
-      </Heading>
-      <div className="tiles">
-        {db.projects.map((p) => (
-          <section className="card tile" key={p.id}>
-            <BriefcaseBusiness />
-            <h2>{p.name}</h2>
-            <p>
-              <MapPin />
-              {p.site}
-            </p>
-            <div className="details">
-              <div>
-                Vehicles<b>{db.vehicles.filter((v) => v.project === p.id).length}</b>
-              </div>
-              <div>
-                Main fuel tank
-                <b>
-                  {num(p.level)} / {num(p.cap)} L
-                </b>
-              </div>
-            </div>
-            <div className="actions">
-              <button className="link" onClick={() => go('projects', p.id)}>
-                View project
-              </button>
-              <button className="outline" onClick={() => open('assign', '', p.id)}>
-                Allocate vehicle
-              </button>
-            </div>
-          </section>
-        ))}
-      </div>
-      {!db.projects.length && <p>Create a project to set up its fuel tank and assign vehicles.</p>}
-    </>
-  )
-}
-export function ProjectForm({ id, directory }: { id?: string; directory?: boolean }) {
+export function ProjectForm() {
   const [newId] = useState(uid)
-  const { db, save, go } = useApp(),
-    p = get(db.projects, id || '')
+  const { save, go } = useApp()
   return (
     <Form
-      title={p ? 'Edit project' : 'New project'}
-      button={p ? 'Save changes' : 'Create project'}
+      title="New project"
+      button="Create project"
       submit={(s) => {
         const ok = save((d) => {
-          if (d.projects.some((x) => x.id !== id && x.name.toLowerCase() === s.name.toLowerCase()))
+          if (d.projects.some((x) => x.name.toLowerCase() === s.name.toLowerCase()))
             throw Error('Project name already exists.')
-          if (p) {
-            const x = get(d.projects, p.id)
-            setCapacity(x, +s.cap)
-            x.site = s.site
-            x.name = s.name
-          } else d.projects.push({ id: newId, name: s.name, site: s.site, cap: +s.cap, level: 0 })
+          d.projects.push({ id: newId, name: s.name, site: s.site, cap: +s.cap, level: 0 })
         }, 'Project saved')
-        if (ok && directory) go('settings', 'project~' + newId)
+        if (ok) go('settings', 'project~' + newId)
       }}
     >
-      <Input label="Project name" name="name" defaultValue={p?.name} />
-      <Input label="Location" name="site" defaultValue={p?.site} />
-      <Input
-        full
-        label="Fuel tank capacity (L)"
-        type="number"
-        name="cap"
-        min={p?.level || 0.01}
-        defaultValue={p?.cap}
-      />
-      <p className="muted full">
-        {p
-          ? 'Current tank balance • ' + num(p.level) + ' L'
-          : 'An empty tank is created for this project. Record deliveries in Fuel management.'}
-      </p>
+      <Input label="Project name" name="name" />
+      <Input label="Location" name="site" />
+      <Input full label="Fuel tank capacity (L)" type="number" name="cap" min={0.01} />
+      <p className="muted full">An empty tank is created for this project. Record deliveries in Fuel.</p>
     </Form>
   )
 }

@@ -76,3 +76,28 @@ test('The detailed P1 index has 31 unique IDs with reachable routes across six p
     else assert.ok(categories.flatMap((c) => c.items).some((m) => m.key === area))
   }
 })
+
+import { moduleGroups, homeOf, visiblePages, workspaces } from '../src/enterprise/admin.ts'
+test('Each workflow has one module and scoped tabs never expand grants', () => {
+  const flows = moduleGroups.flatMap((c) => c.items.flatMap((x) => x.flows))
+  assert.equal(flows.length, features.length)
+  assert.deepEqual(new Set(flows), new Set(features))
+  const db = demo()
+  for (const actor of actors(db)) {
+    for (const [home, w] of Object.entries(workspaces)) {
+      const tabs = visiblePages(home, (k) => can(actor, db, k))
+      for (const key of Object.keys(w.pages)) {
+        assert.equal(homeOf(key), home)
+        assert.equal(tabs.includes(key), can(actor, db, key))
+      }
+    }
+  }
+  assert.deepEqual(
+    visiblePages('inventory', (x) => x === 'transfers'),
+    ['transfers'],
+  )
+  for (const query of ['fuel', 'tank', 'transfer', 'project', 'owner', 'supplier']) {
+    const paths = searchAdmin(query).map((x) => x.path)
+    assert.equal(paths.length, new Set(paths).size)
+  }
+})
