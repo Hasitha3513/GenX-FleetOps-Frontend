@@ -106,6 +106,9 @@ export function Overview() {
             <button className="outline" onClick={() => follow('supply/custody')}>
               Tool checkout
             </button>
+            <button className="outline" onClick={() => go('settings', 'projects')}>
+              Company projects
+            </button>
             <div className="p2Links">
               {advancedLinks.map((x) => (
                 <button key={x.group} onClick={() => follow(x.path)}>

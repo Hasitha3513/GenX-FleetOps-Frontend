@@ -456,7 +456,18 @@ export const sitesFeatures = [
     'Additional tanks',
     'Use the original project tank in Fuel management. Additional tanks track grade, litre capacity and weighted unit value.',
     'project:project name grade:Diesel|Petrol|Kerosene capacity:positive level:num price:positive',
-    (d, e) => ensure(+e.level <= +e.capacity, 'Above capacity'),
+    (d, e) => {
+      ensure(+e.level <= +e.capacity, 'Above capacity')
+      const p = get(d.projects, e.project)
+      ensure(
+        (p.storage?.name || 'Main tank').toLowerCase() !== e.name.toLowerCase() &&
+          !records(d, 'tank').some(
+            (t) =>
+              t.id !== e.id && t.project === e.project && t.name.toLowerCase() === e.name.toLowerCase(),
+          ),
+        'Tank name already used at this site.',
+      )
+    },
     '',
     undefined,
     (d) => [

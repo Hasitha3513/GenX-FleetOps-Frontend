@@ -1,3 +1,4 @@
+import { phases, grades } from './projectConfig.ts'
 import { prepare } from './plants.ts'
 import { ensure, setup } from './access.ts'
 import { get, uid, type Db } from '../domain.ts'
@@ -34,6 +35,44 @@ export function validate(d: Db) {
         p.cap > 0,
       'Invalid tank',
     )
+  const codes = new Set<string>()
+  for (const p of d.projects) {
+    const a = p.profile,
+      c = p.storage
+    if (a) {
+      ensure(
+        a.code?.trim() &&
+          !codes.has(a.code.toUpperCase()) &&
+          phases.includes(a.phase) &&
+          Number.isInteger(a.maxPlant) &&
+          a.maxPlant >= 0 &&
+          a.progress >= 0 &&
+          a.progress <= 100,
+        'Invalid project profile',
+      )
+      codes.add(a.code.toUpperCase())
+    }
+    if (c)
+      ensure(
+        c.name?.trim() && grades.includes(c.grade) && c.low > 0 && c.low < c.target && c.target <= 100,
+        'Invalid storage settings',
+      )
+    if (p.milestones)
+      ensure(
+        Array.isArray(p.milestones) && p.milestones.every((m) => m.id && m.title && m.due),
+        'Invalid milestones',
+      )
+  }
+  for (const t of d.office?.entries ?? [])
+    if (t.kind === 'tank')
+      ensure(
+        get(d.projects, t.project) &&
+          Number.isFinite(+t.capacity) &&
+          +t.capacity > 0 &&
+          +t.level >= 0 &&
+          +t.level <= +t.capacity,
+        'Invalid additional tank',
+      )
   for (const v of d.vehicles)
     ensure(
       v.plate &&

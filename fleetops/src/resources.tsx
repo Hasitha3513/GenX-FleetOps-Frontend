@@ -113,7 +113,7 @@ export function FuelPage() {
             <div className="tankhead">
               <Pump />
               <h3>{p.name}</h3>
-              {writable && (
+              {writable && actor.role === 'Administrator' && (
                 <button
                   className="icon"
                   title="Edit capacity"
@@ -125,12 +125,14 @@ export function FuelPage() {
               )}
             </div>
             <strong>{num(p.level)} L</strong>
-            <p>Capacity • {num(p.cap)} L</p>
+            <p>
+              {p.storage?.name || 'Main tank'} · {num(p.cap)} L capacity
+            </p>
             <div className="bar">
               <i
                 style={{
                   width: (p.level / p.cap) * 100 + '%',
-                  background: p.level / p.cap < 0.2 ? '#ec8942' : '',
+                  background: p.level / p.cap < (p.storage?.low ?? 20) / 100 ? '#ec8942' : '',
                 }}
               />
             </div>
@@ -643,7 +645,7 @@ export function Inventory({ id }: { id: string }) {
     </>
   )
 }
-export function StoreForm({ id, part }: { id?: string; part: boolean }) {
+export function StoreForm({ id, part, project }: { id?: string; part: boolean; project?: string }) {
   const { db, save, actor } = useApp(),
     p = get(db.parts, id || ''),
     x = get(db.stores, id || '')
@@ -699,7 +701,7 @@ export function StoreForm({ id, part }: { id?: string; part: boolean }) {
         <Select
           label="Store project"
           name="project"
-          defaultValue={x?.project || actor.project || ''}
+          defaultValue={x?.project || actor.project || project || ''}
           required
         >
           <option value="">Choose project</option>

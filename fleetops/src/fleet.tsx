@@ -2,7 +2,7 @@ import { ModelFields, none } from './enterprise/Models'
 import { resolveModel } from './enterprise/makes'
 import { Cascade, selection, matches } from './enterprise/Categories'
 import { available } from './enterprise/catalog'
-import { numberFor, register } from './enterprise/plants'
+import { nextPlant, register } from './enterprise/plants'
 import { useState } from 'react'
 import {
   Plus,
@@ -235,6 +235,7 @@ export function VehicleForm({ id }: { id?: string }) {
   const { db, save } = useApp(),
     v = get(db.vehicles, id || '')
   const [choice, pick] = useState({ brand: v?.brandId || '', model: v?.modelId || '' })
+  const [serial, setSerial] = useState(v?.plate || '')
   const [type, choose] = useState(v?.typeId || '')
   const [branch, change] = useState(
     selection(
@@ -243,6 +244,7 @@ export function VehicleForm({ id }: { id?: string }) {
     ),
   )
   const current = db.plantTypes!.find((x) => x.id === type)
+  const candidate = !v && current ? nextPlant(db, current, serial) : null
   const [owner, setOwner] = useState(v?.owner || ''),
     [unit, setUnit] = useState(v?.unit || 'KM')
   return (
@@ -287,7 +289,8 @@ export function VehicleForm({ id }: { id?: string }) {
       <Input
         label="Registration or serial"
         name="plate"
-        defaultValue={v?.plate}
+        value={serial}
+        onChange={(e) => setSerial(e.target.value)}
         placeholder="WP CAB-1234"
         maxLength={24}
       />
@@ -348,7 +351,14 @@ export function VehicleForm({ id }: { id?: string }) {
         defaultValue={v?.modelYear}
       />
       <div className="info" role="status">
-        Plant no. <b>{v?.plantNo || (current ? numberFor(current) : 'Choose a type')}</b>
+        Plant no.{' '}
+        <b>{v?.plantNo || (current ? candidate?.number || 'Sequence exhausted' : 'Choose a type')}</b>
+        {candidate && current && candidate.sequence > current.next && (
+          <small>
+            {' '}
+            · Skipped {candidate.sequence - current.next} reserved numbers across the register.
+          </small>
+        )}
       </div>
       {v && (
         <Field label="Project">
@@ -427,6 +437,9 @@ export function Projects({ id }: { id: string }) {
           All projects
         </button>
         <Heading title={p.name} sub={p.site + ' • All time'}>
+          <button className="outline" onClick={() => go('settings', 'project~' + id)}>
+            Project settings
+          </button>
           <button className="outline" onClick={() => open('project', id)}>
             <Pencil />
             Edit project
@@ -438,7 +451,7 @@ export function Projects({ id }: { id: string }) {
         <Metrics
           items={[
             ['Allocated vehicles', list.length],
-            ['Fuel tank', num(p.level) + ' / ' + num(p.cap) + ' L'],
+            ['Main fuel tank', num(p.level) + ' / ' + num(p.cap) + ' L'],
             ['Net profit', cash(s.profit)],
             ['Project ROI', pct(s.roi)],
           ]}
@@ -475,6 +488,9 @@ export function Projects({ id }: { id: string }) {
   return (
     <>
       <Heading title="Projects">
+        <button className="outline" onClick={() => go('settings', 'projects')}>
+          Company projects
+        </button>
         <button className="primary" onClick={() => open('project')}>
           <Plus />
           New project
@@ -494,7 +510,7 @@ export function Projects({ id }: { id: string }) {
                 Vehicles<b>{db.vehicles.filter((v) => v.project === p.id).length}</b>
               </div>
               <div>
-                Fuel tank
+                Main fuel tank
                 <b>
                   {num(p.level)} / {num(p.cap)} L
                 </b>
@@ -515,15 +531,16 @@ export function Projects({ id }: { id: string }) {
     </>
   )
 }
-export function ProjectForm({ id }: { id?: string }) {
-  const { db, save } = useApp(),
+export function ProjectForm({ id, directory }: { id?: string; directory?: boolean }) {
+  const [newId] = useState(uid)
+  const { db, save, go } = useApp(),
     p = get(db.projects, id || '')
   return (
     <Form
       title={p ? 'Edit project' : 'New project'}
       button={p ? 'Save changes' : 'Create project'}
-      submit={(s) =>
-        save((d) => {
+      submit={(s) => {
+        const ok = save((d) => {
           if (d.projects.some((x) => x.id !== id && x.name.toLowerCase() === s.name.toLowerCase()))
             throw Error('Project name already exists.')
           if (p) {
@@ -531,9 +548,10 @@ export function ProjectForm({ id }: { id?: string }) {
             setCapacity(x, +s.cap)
             x.site = s.site
             x.name = s.name
-          } else d.projects.push({ id: uid(), name: s.name, site: s.site, cap: +s.cap, level: 0 })
+          } else d.projects.push({ id: newId, name: s.name, site: s.site, cap: +s.cap, level: 0 })
         }, 'Project saved')
-      }
+        if (ok && directory) go('settings', 'project~' + newId)
+      }}
     >
       <Input label="Project name" name="name" defaultValue={p?.name} />
       <Input label="Location" name="site" defaultValue={p?.site} />

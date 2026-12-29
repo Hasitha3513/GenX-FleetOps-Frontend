@@ -62,6 +62,11 @@ export function searchAdmin(input: string) {
     ...dashboardRoutes.map((x) => ({ ...x, name: x.name + ' dashboard', group: 'Analytics' })),
     ...categories.flatMap((c) => c.items.map((x) => ({ name: x.title, path: x.key, group: c.title }))),
     ...features.map((f) => ({ name: f.title, path: f.area + '/' + f.key, group: areas[f.area] })),
+    {
+      name: 'Company projects · Project settings and fuel storage',
+      group: 'Settings',
+      path: 'settings/projects',
+    },
     ...advancedLinks,
     ...changes,
     ...directory.map(([id, name, path]) => ({ name, path, group: id })),

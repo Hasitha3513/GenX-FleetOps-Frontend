@@ -1,3 +1,5 @@
+import { ProjectDirectory, ProjectSettings, ProjectShortcut } from './enterprise/CompanyProjects'
+import { storage } from './enterprise/projectConfig'
 import { Rules } from './enterprise/Rules'
 import { Overview } from './enterprise/Overview'
 import { administrator, roleName } from './enterprise/admin'
@@ -352,6 +354,8 @@ function App({ initial }: { initial: Db }) {
       case 'stores':
         return <Stores />
       case 'settings':
+        if (arg === 'projects') return <ProjectDirectory />
+        if (arg.startsWith('project~')) return <ProjectSettings key={arg} id={arg.slice(8)} />
         return <Preferences />
       default:
         return <Dashboard />
@@ -502,7 +506,7 @@ function Dialogs({ name, id, sub }: Popup) {
     case 'vehicle':
       return <VehicleForm id={id} />
     case 'project':
-      return <ProjectForm id={id} />
+      return <ProjectForm id={id} directory={sub === 'directory'} />
     case 'assign':
       return <Assign id={id} project={sub} />
     case 'owners':
@@ -516,7 +520,7 @@ function Dialogs({ name, id, sub }: Popup) {
       return <FuelForm id={id} refill={name === 'refill'} />
     case 'store':
     case 'part':
-      return <StoreForm id={id} part={name === 'part'} />
+      return <StoreForm id={id} project={sub} part={name === 'part'} />
     case 'move':
       return <MoveForm id={id} sub={sub} />
     case 'search':
@@ -589,7 +593,8 @@ function Dialogs({ name, id, sub }: Popup) {
             </button>
             <button onClick={() => go('fuel')}>
               <Fuel />
-              {db.projects.filter((x) => x.level / x.cap < 0.2).length} tanks below 20%
+              {db.projects.flatMap((p) => storage(db, p).tanks).filter((t) => t.low).length} tanks below
+              threshold
             </button>
           </div>
         </Modal>
@@ -647,6 +652,7 @@ function Preferences() {
   return (
     <>
       <Heading title="Settings" />
+      <ProjectShortcut />
       <Patterns />
       <Rules />
       <Backup />

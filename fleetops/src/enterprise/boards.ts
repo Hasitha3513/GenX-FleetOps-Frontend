@@ -1,4 +1,5 @@
 import { day, amount, round, eligible, first, stats, stock, status, shift, type Db } from '../domain.ts'
+import { storage } from './projectConfig.ts'
 import { records, type Actor } from './access.ts'
 import { asset, budget, due } from './finance.ts'
 import { readings } from './observations.ts'
@@ -165,12 +166,9 @@ export function model(db: Db, name: Name, project: string, month: string, vehicl
         series: [1, 2],
       }
     case 'Fuel': {
-      const tanks = [
-        ...sites.map((p) => ({ name: p.name, cap: p.cap, level: p.level })),
-        ...records(db, 'tank')
-          .filter((x) => !project || x.project === project)
-          .map((x) => ({ name: x.name, cap: +x.capacity, level: +x.level })),
-      ]
+      const tanks = sites.flatMap((p) =>
+        storage(db, p).tanks.map((t) => ({ ...t, name: p.name + ' · ' + t.name })),
+      )
       return {
         title: 'Tank levels now · litres',
         link: 'energy/dip',
@@ -178,7 +176,7 @@ export function model(db: Db, name: Name, project: string, month: string, vehicl
           ['Issued · all sources', all.litres + ' L'],
           ['Company fuel', fmt(all.fuel)],
           ['Deducted from hire', fmt(all.deduction)],
-          ['Tanks below 20%', tanks.filter((x) => x.level < x.cap * 0.2).length],
+          ['Tanks below threshold', tanks.filter((x) => x.low).length],
         ],
         columns: ['Tank', 'In stock', 'Free space', 'Fill'],
         rows: tanks.map((x) => [x.name, x.level, round(x.cap - x.level), pc(x.level, x.cap)]),

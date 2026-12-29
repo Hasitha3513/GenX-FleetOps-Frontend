@@ -1,7 +1,17 @@
 import { registered, type PlantType } from './enterprise/plants.ts'
 import { checkLot, lotFields } from './enterprise/lots.ts'
 import { checkClearance } from './enterprise/clearance.ts'
-export type Project = { id: string; name: string; site: string; cap: number; level: number }
+import type { Profile, FuelPlan, Milestone } from './enterprise/projectConfig.ts'
+export type Project = {
+  profile?: Profile
+  storage?: FuelPlan
+  milestones?: Milestone[]
+  id: string
+  name: string
+  site: string
+  cap: number
+  level: number
+}
 export type Person = { qr?: string; id: string; name: string; phone: string; details: string }
 export type Vehicle = {
   plantNo?: string
@@ -195,6 +205,15 @@ export function allocate(db: Db, id: string, project: string) {
   )
   check(!active(db, id), 'End the current run before reallocating this vehicle.')
   check(!project || get(db.projects, project), 'Choose a project.')
+  const cfg = get(db.projects, project)?.profile
+  if (cfg && project !== v.project) {
+    check(cfg.phase !== 'Completed' && cfg.phase !== 'On hold', 'Project is closed to new allocations.')
+    check(!v.owner || cfg.hire, 'Hired plant is disabled for this project.')
+    check(
+      !cfg.maxPlant || db.vehicles.filter((x) => x.project === project).length < cfg.maxPlant,
+      'Project plant limit reached.',
+    )
+  }
   v.project = project
 }
 export function startRun(
@@ -208,6 +227,8 @@ export function startRun(
   const v = get(db.vehicles, id)
   registered(db, v)
   check(v && status(db, v) === 'Available', 'Choose an available vehicle allocated to a project.')
+  const cfg = get(db.projects, v.project)?.profile
+  check(!cfg || cfg.phase === 'Active', 'Project must be active to start a run.')
   check(get(db.drivers, driver), 'Choose a driver.')
   check(
     !db.runs.some((r) => r.driver === driver && r.state === 'Running'),

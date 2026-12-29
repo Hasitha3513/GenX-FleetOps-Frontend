@@ -36,13 +36,14 @@ export function Patterns() {
         <h2>Plant types & numbering patterns</h2>
         <p className="muted">
           Each type has a unique prefix and its own sequence. Changes apply to future registrations only.
-          Pausing a type stops new registrations.
+          The next number skips existing plant numbers and serials across all categories. Pausing a type
+          stops new registrations.
         </p>
         <Select label="Manage plant type" value={id} onChange={(e) => select(e.target.value)}>
           <option value="">+ New plant type</option>
           {types.map((x) => (
             <option value={x.id} key={x.id}>
-              {x.name} · {numberFor(x)}
+              {x.name} · {numberFor(db, x)}
               {available(db, x) ? '' : ' · Paused'}
             </option>
           ))}

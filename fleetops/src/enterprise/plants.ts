@@ -37,8 +37,22 @@ export const defaults = () =>
       enabled: true,
     }),
   )
-export const numberFor = (t: PlantType) => t.prefix + ' ' + String(t.next).padStart(t.digits, '0')
-const norm = (s: string) => s.trim().toUpperCase().replace(/[ -]/g, '')
+const norm = (s: string) => s.trim().toUpperCase().replace(/[\s-]/g, '')
+const numberKey = (s: string) => norm(s).replace(/^([A-Z]+)0+(?=\d+$)/, '$1')
+export function nextPlant(d: Db, t: PlantType, plate = '') {
+  const used = new Set([numberKey(plate)])
+  for (const v of d.vehicles) {
+    if (v.plantNo) used.add(numberKey(v.plantNo))
+    used.add(numberKey(v.plate || ''))
+  }
+  for (let sequence = t.next; sequence <= 999999999; sequence++) {
+    const number = t.prefix + ' ' + String(sequence).padStart(t.digits, '0')
+    if (!used.has(numberKey(number))) return { number, sequence }
+  }
+  return null
+}
+export const numberFor = (d: Db, t: PlantType, plate = '') =>
+  nextPlant(d, t, plate)?.number || 'Sequence exhausted'
 export function configure(d: Db, t: PlantType) {
   if (!d.categories?.some((x) => x.parent && x.id === t.family && x.group === t.group))
     throw Error('Choose a matching category and family.')
@@ -58,7 +72,7 @@ export function configure(d: Db, t: PlantType) {
     t.digits > 8 ||
     !Number.isSafeInteger(t.next) ||
     t.next < 1 ||
-    t.next > 999999999
+    t.next > 1000000000
   )
     throw Error('Check type, letter prefix, digits (1–8) and next sequence.')
   if (list.some((x) => x.id !== t.id && (norm(x.name) === norm(name) || x.prefix === prefix)))
@@ -70,11 +84,13 @@ export function configure(d: Db, t: PlantType) {
   if (old) Object.assign(old, value)
   else list.push(value)
 }
-function assign(v: Vehicle, t: PlantType) {
+function assign(d: Db, v: Vehicle, t: PlantType) {
+  const candidate = nextPlant(d, t, v.plate)
+  if (!candidate) throw Error('Sequence exhausted. Configure a new prefix.')
   v.typeId = t.id
-  v.plantNo = numberFor(t)
+  v.plantNo = candidate.number
   v.img = t.img
-  t.next++
+  t.next = candidate.sequence + 1
   v.assetLabel = v.plantNo + ' · ' + v.plate
 }
 export function registered(d: Db, v: Vehicle | undefined) {
@@ -91,7 +107,7 @@ export function prepare(d: Db) {
   if (!d.plantTypes) {
     delete d.categories
     d.plantTypes = defaults()
-    for (const v of d.vehicles) assign(v, d.plantTypes[v.img] || d.plantTypes[9])
+    for (const v of d.vehicles) assign(d, v, d.plantTypes[v.img] || d.plantTypes[9])
   }
   if (!d.categories) {
     delete d.makes
@@ -104,6 +120,7 @@ export function prepare(d: Db) {
     if (d.categories.some((x) => x.id === b.id)) throw Error('Duplicate category ID')
     setBranch(d, b)
   }
+  const numbers = new Set<string>()
   const ids = new Set<string>()
   const types = d.plantTypes
   d.plantTypes = []
@@ -113,6 +130,9 @@ export function prepare(d: Db) {
   }
   for (const v of d.vehicles) {
     registered(d, v)
+    const code = numberKey(v.plantNo!)
+    if (numbers.has(code)) throw Error('Duplicate plant number.')
+    numbers.add(code)
     for (const key of [v.plantNo!, v.plate]) {
       if (!key || ids.has(norm(key))) throw Error('Duplicate plant number or registration.')
       ids.add(norm(key))
@@ -134,16 +154,12 @@ export function register(d: Db, type: string, asset: Omit<Vehicle, 'img' | 'proj
   )
     throw Error('Check serial, model and readings.')
   if (t.group === 'Tool' && asset.unit !== 'HR') throw Error('Use hours for tools.')
-  const number = numberFor(t)
   if (
-    norm(plate) === norm(number) ||
-    d.vehicles.some((v) =>
-      [v.plantNo!, v.plate].some((x) => [norm(plate), norm(number)].includes(norm(x))),
-    )
+    d.vehicles.some((v) => norm(v.plate) === norm(plate) || numberKey(v.plantNo!) === numberKey(plate))
   )
     throw Error('Duplicate registration, serial or plant number. Check sequence settings.')
   const v: Vehicle = { ...asset, ...model, plate, id: crypto.randomUUID(), project: '', img: t.img }
-  assign(v, t)
+  assign(d, v, t)
   d.vehicles.push(v)
   return v
 }

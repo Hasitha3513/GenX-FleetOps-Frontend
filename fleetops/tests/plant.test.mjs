@@ -82,3 +82,34 @@ test('pause, rename and invalid category assignments', () => {
   setBranch(d, { ...category, enabled: true })
   assert.equal(register(d, t.id, asset('E2', t.id)).plantNo, 'WE 002')
 })
+import { numberFor } from '../src/enterprise/plants.ts'
+test('number preview and save skip historical numbers from a different category and reserved serials', () => {
+  const d = prepare(empty()),
+    truck = d.plantTypes[2],
+    excavator = d.plantTypes[1]
+  const old = register(d, truck.id, asset('EX-123', truck.id))
+  configure(d, { ...truck, prefix: 'TIP' })
+  configure(d, { ...excavator, prefix: 'DT', digits: 4 })
+  assert.equal(numberFor(d, excavator), 'DT 0002')
+  register(d, truck.id, asset('dt-0002', truck.id))
+  assert.equal(numberFor(d, excavator), 'DT 0003')
+  assert.equal(numberFor(d, excavator, 'DT-003'), 'DT 0004')
+  const added = register(d, excavator.id, asset('DT-003'))
+  assert.equal(added.plantNo, 'DT 0004')
+  assert.equal(old.plantNo, 'DT 001')
+  assert.equal(excavator.next, 5)
+  assert.throws(() => register(d, excavator.id, asset('dt-01')), /Duplicate/)
+  added.plantNo = 'DT 0001'
+  assert.throws(() => prepare(d), /Duplicate plant/)
+})
+test('stale restored counters cannot reuse plant numbers and failed attempts do not consume numbers', () => {
+  const d = prepare(empty()),
+    t = d.plantTypes[1]
+  register(d, t.id, asset('ABC'))
+  register(d, t.id, asset('DEF'))
+  t.next = 1
+  prepare(d)
+  assert.equal(numberFor(d, t), 'TE 003')
+  assert.throws(() => register(d, t.id, asset('DEF')))
+  assert.equal(register(d, t.id, asset('NEW')).plantNo, 'TE 003')
+})
