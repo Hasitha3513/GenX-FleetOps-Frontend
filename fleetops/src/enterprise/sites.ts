@@ -1,3 +1,4 @@
+import { contractDays, remittance } from './commercial.ts'
 import { checkClearance } from './clearance.ts'
 import {
   day,
@@ -109,10 +110,12 @@ function issueVoucher(d: Db, e: Entry) {
     +e.litres,
     +e.price,
     e.date,
+    r.id,
   )
   if (t) t.level = n(+t.level - +e.litres)
   d.fuel[0].voucher = e.id
-  d.fuel[0].included = r.included
+  e.terms = r.included ? 'Included' : 'Deduct'
+  e.deducted = n(e.payer !== 'Owner' && r.owner && !r.included ? +e.price * +e.litres : 0)
   e.issue = d.fuel[0].id
 }
 export function usage(d: Db, v: Vehicle) {
@@ -296,16 +299,42 @@ export const sitesFeatures = [
     'contract',
     'Hire agreements',
     'Rates apply to new runs in the inclusive date range. Minimums and special charges are settled separately.',
-    'vehicle:vehicle ref start:date end:date rate:positive minimum:num overtime:num standby:num daily:num monthly:num fuelPolicy:Deduct|Included',
+    'vehicle:vehicle ref start:date end:date rate:positive minimum:num overtime:num standby:num daily:num monthly:num fuelPolicy:Deduct|Included previous?:@contract:Amends_agreement',
     (d, e) => {
       unique(records(d, e.kind), e)
       ensure(e.owner && e.end >= e.start, 'Choose a hired vehicle and valid term')
+      const prior = entry(d, e.previous)
+      if (prior) {
+        ensure(
+          prior.vehicle === e.vehicle &&
+            e.start > prior.start &&
+            e.start <= prior.end &&
+            !d.runs.some((r) => r.contract === prior.id && day(r.start) >= e.start),
+          'Amend only unused future dates of this agreement',
+        )
+        ensure(
+          !['special', 'offHire'].some((k) =>
+            records(d, k).some((x) => x.agreement === prior.id && (x.end || x.month + '-31') >= e.start),
+          ),
+          'Existing adjustment or pause conflicts',
+        )
+      }
       ensure(
         !records(d, e.kind).some(
-          (x) => x.id !== e.id && x.vehicle === e.vehicle && e.start <= x.end && x.start <= e.end,
+          (x) =>
+            x.id !== e.id &&
+            x.id !== prior?.id &&
+            x.vehicle === e.vehicle &&
+            e.start <= x.end &&
+            x.start <= e.end,
         ),
         'Contract dates overlap',
       )
+      if (prior) {
+        prior.originalEnd = prior.end
+        prior.end = shift(e.start, -1)
+        prior.successor = e.id
+      }
     },
   ),
   feature(
@@ -333,12 +362,16 @@ export const sitesFeatures = [
         (x) => x.contract === c.id && x.state === 'Approved' && day(x.start).startsWith(e.month),
       )
       const base = list.reduce((s, r) => s + amount(r) * r.hire, 0)
+      const { active, days } = contractDays(d, c, e.month)
+      ensure(e.basis !== 'Day' || +e.days <= active, 'Exceeds active hire days')
+      e.eligibleDays = String(active)
+      e.calendarDays = String(days)
       e.amount = n(
         (e.basis === 'Day'
           ? +e.days * +c.daily
           : e.basis === 'Month'
-            ? +c.monthly
-            : Math.max(base, +c.minimum * +c.rate)) -
+            ? (+c.monthly * active) / days
+            : Math.max(base, (+c.minimum * +c.rate * active) / days)) -
           base +
           +e.overtime * +c.overtime +
           +e.standby * +c.standby -
@@ -356,6 +389,7 @@ export const sitesFeatures = [
     (d, e) => {
       unique(records(d, e.kind), e)
       postPayment(d, e)
+      e.advice = JSON.stringify(remittance(d, e))
     },
     '',
     undefined,
@@ -514,7 +548,9 @@ export const sitesFeatures = [
       e.vehicle = r.vehicle
       e.project = r.project
       e.owner = r.owner
+      ensure(r.state !== 'Cancelled', 'Cancelled run')
       e.contract = r.contract || ''
+      e.terms = r.included ? 'Included' : 'Deduct'
       const last = records(d, e.kind).find(
         (x) => x.id !== e.id && x.vehicle === e.vehicle && x.issue && x.state !== 'Reversed',
       )

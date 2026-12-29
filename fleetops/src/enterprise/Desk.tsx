@@ -107,6 +107,8 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
                     string,
                     string
                   >
+                  if (f.key === 'invoice')
+                    data.additional = new FormData(e.currentTarget).getAll('additional').join(',')
                   if (
                     save((d) => {
                       const row = post(d, f, data, actor)
@@ -120,6 +122,21 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
               >
                 <div className="checks">
                   {fields.map(({ key, kind, label, required }) => {
+                    if (kind === 'certificates')
+                      return (
+                        <Field key={key} full label="Additional certificates (optional)">
+                          <div className="checks">
+                            {records(db, 'cert')
+                              .filter((x) => x.state === 'Certified' && x.billing === 'External')
+                              .map((x) => (
+                                <label key={x.id}>
+                                  <input name={key} type="checkbox" value={x.id} />
+                                  {x.client} · {x.run.slice(0, 8)} · {num(+x.amount)}
+                                </label>
+                              ))}
+                          </div>
+                        </Field>
+                      )
                     const opts = choices(db, kind)
                     if (opts)
                       return (

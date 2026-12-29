@@ -11,6 +11,7 @@ const ledgers = new Set([
   'card',
   'garage',
   'invoice',
+  'releaseRetention',
   'collection',
   'credit',
   'siteSpend',

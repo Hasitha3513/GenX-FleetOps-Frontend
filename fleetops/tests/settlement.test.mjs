@@ -86,7 +86,11 @@ test('G14 disputed amounts remain held, partial payments and final settlement ca
   assert.equal(availableSettlement(d, s), 0)
   review(dispute)
   assert.equal(availableSettlement(d, s), 300)
-  pay('R', 'Settlement', '300', s.id)
+  const remitted = pay('R', 'Settlement', '300', s.id)
+  const advice = JSON.parse(remitted.advice)
+  assert.equal(advice.balance, 0)
+  assert.equal(advice.statement, s.ref)
+  assert.equal(advice.rows[0][2], 1000)
   assert.throws(() => pay('X', 'Partial', '1', s.id), /exceeds/)
 })
 test('G15 close guards site, stock, service, payment and adjustment ledgers until independent reopening', () => {

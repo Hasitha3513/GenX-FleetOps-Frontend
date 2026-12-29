@@ -194,6 +194,7 @@ export function FuelForm({ refill, id }: { refill: boolean; id?: string }) {
   const { db, save } = useApp(),
     [project, set] = useState(id || db.projects[0]?.id || ''),
     [vehicle, pick] = useState(''),
+    [run, selectRun] = useState(''),
     [qty, setQty] = useState(''),
     [rate, setRate] = useState(''),
     [source, choose] = useState<Fuel['source']>(refill ? 'Refill' : 'Tank')
@@ -212,7 +213,7 @@ export function FuelForm({ refill, id }: { refill: boolean; id?: string }) {
                 'Above capacity. Correct the litres or submit a run voucher in Fuel control for review.',
               )
           }
-          fuelEntry(d, project, vehicle, source, +qty, +rate)
+          fuelEntry(d, project, vehicle, source, +qty, +rate, day(), refill ? '' : run)
           if (!refill) {
             d.fuel[0].capacity = +s.capacity
             d.fuel[0].receipt = s.receipt
@@ -228,6 +229,7 @@ export function FuelForm({ refill, id }: { refill: boolean; id?: string }) {
           onChange={(e) => {
             set(e.target.value)
             pick('')
+            selectRun('')
             if (!refill) choose('Tank')
           }}
         >
@@ -243,6 +245,7 @@ export function FuelForm({ refill, id }: { refill: boolean; id?: string }) {
               value={vehicle}
               onChange={(e) => {
                 pick(e.target.value)
+                selectRun('')
                 choose('Tank')
               }}
             >
@@ -262,6 +265,31 @@ export function FuelForm({ refill, id }: { refill: boolean; id?: string }) {
             </Select>
           </Field>
         </>
+      )}
+      {!refill && v?.owner && (
+        <Field label="Hire terms" full>
+          <Select label="Hire terms" value={run} onChange={(e) => selectRun(e.target.value)}>
+            <option value="">
+              Issue date ·{' '}
+              {records(db, 'contract').find(
+                (x) => x.vehicle === vehicle && x.start <= day() && x.end >= day(),
+              )?.fuelPolicy || 'Deduct'}
+            </option>
+            {db.runs
+              .filter(
+                (r) =>
+                  r.vehicle === vehicle &&
+                  r.project === project &&
+                  r.owner === v.owner &&
+                  r.state !== 'Cancelled',
+              )
+              .map((r) => (
+                <option key={r.id} value={r.id}>
+                  {day(r.start)} · {r.id.slice(0, 8)} · {r.included ? 'Included' : 'Deduct'}
+                </option>
+              ))}
+          </Select>
+        </Field>
       )}
       {!refill && <Input name="capacity" type="number" min=".01" label="Vehicle capacity (L)" />}
       {!refill && source !== 'Tank' && (
@@ -290,10 +318,11 @@ export function FuelForm({ refill, id }: { refill: boolean; id?: string }) {
             ? 'Free space • ' + num(round(p.cap - p.level)) + ' L'
             : v?.owner &&
                 source !== 'Owner' &&
-                db.office?.entries.find(
-                  (x) =>
-                    x.kind === 'contract' && x.vehicle === v.id && x.start <= day() && x.end >= day(),
-                )?.fuelPolicy !== 'Included'
+                !(run
+                  ? get(db.runs, run)?.included
+                  : records(db, 'contract').find(
+                      (x) => x.vehicle === vehicle && x.start <= day() && x.end >= day(),
+                    )?.fuelPolicy === 'Included')
               ? 'This amount will be deducted from the owner’s hire statement.'
               : 'No hire deduction.'}
         </div>

@@ -41,6 +41,8 @@ export type Run = {
   reason?: string
 }
 export type Fuel = {
+  run?: string
+  contract?: string
   receipt?: string
   capacity?: number
   voucher?: string
@@ -304,9 +306,23 @@ export function fuelEntry(
   qty: number,
   price: number,
   date = day(),
+  run = '',
 ) {
   const p = get(db.projects, project),
     v = get(db.vehicles, vehicle)
+  const linked = get(db.runs, run)
+  const current = db.office?.entries.find(
+    (x) => x.kind === 'contract' && x.vehicle === vehicle && x.start <= date && x.end >= date,
+  )
+  check(
+    !run ||
+      (linked &&
+        linked.state !== 'Cancelled' &&
+        linked.vehicle === vehicle &&
+        linked.project === project &&
+        linked.owner === v.owner),
+    'Select a matching active or completed run',
+  )
   check(p, 'Choose a project.')
   positive(qty)
   positive(price)
@@ -328,11 +344,9 @@ export function fuelEntry(
     vehicle: source === 'Refill' ? '' : vehicle,
     owner: source === 'Refill' ? '' : v.owner,
     source,
-    included:
-      source !== 'Refill' &&
-      db.office?.entries.find(
-        (x) => x.kind === 'contract' && x.vehicle === vehicle && x.start <= date && x.end >= date,
-      )?.fuelPolicy === 'Included',
+    run,
+    contract: linked ? linked.contract : current?.id,
+    included: source !== 'Refill' && (linked ? !!linked.included : current?.fuelPolicy === 'Included'),
     qty,
     price,
   })
