@@ -175,3 +175,41 @@ test('P24 new customer has a blank register and no sample users', () => {
   assert.equal(db.office.accounts.length, 1)
   assert.equal(validate(structuredClone(db)).vehicles.length, 0)
 })
+import { companySession, username, updateBusiness } from '../src/features/saas/company.ts'
+test('login resolves company without a picker and preserves internal references', () => {
+  const d = initial()
+  for (const c of d.companies) {
+    for (const m of c.members) {
+      const account = username(m.login, c)
+      const session = companySession(d, account.toLowerCase(), c.code.toUpperCase())
+      assert.equal(session.id, c.id)
+      assert.equal(session.login, m.login)
+    }
+  }
+  assert.throws(() => companySession(d, 'owner.ABC', 'METRO'))
+  assert.throws(() => companySession(d, 'director', 'ABC'))
+  assert.throws(() => companySession(d, 'owner@abc', 'ABC'))
+  assert.throws(() => companySession(d, 'director.CITY', 'CITY'))
+  assert.throws(() => companySession(d, 'platform', 'ABC'))
+  d.companies[0].status = 'Suspended'
+  assert.throws(() => companySession(d, 'owner.ABC', 'ABC'))
+})
+test('profile changes preserve settings and reject duplicate registration', () => {
+  const d = initial(),
+    [a, b] = d.companies
+  const values = { name: 'Example Co', sector: 'Mining', country: 'Sri Lanka', registration: 'PV 101' }
+  a.profile.brand = 'Unit A'
+  updateBusiness(d, a, values)
+  assert.equal(a.profile.brand, 'Unit A')
+  assert.equal(a.name, values.name)
+  assert.throws(() => updateBusiness(d, b, { ...values, registration: 'pv101' }))
+  assert.throws(() =>
+    updateBusiness(d, b, {
+      ...values,
+      registration: 'PV 102',
+      formed: '2025-02-01',
+      expiry: '2024-02-01',
+    }),
+  )
+  assert.equal(b.name, 'Metro Transport')
+})

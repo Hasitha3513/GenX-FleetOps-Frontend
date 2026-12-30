@@ -2,15 +2,16 @@ import { Form, List, type Panel } from './common'
 import { check, company } from './model'
 export default {
   title: 'Companies',
+  scope: 'platform',
   section: 'Workspace',
-  view: ({ data, platform, c, go, save }) => (
+  view: ({ data, platform, go, save }) => (
     <>
       {platform && (
         <article>
           <h2>Company directory</h2>
           <List
             rows={data.companies.map((t) => [
-              <button className="saLink" onClick={() => go('Companies', t.id)}>
+              <button className="saLink" onClick={() => go('Business', t.id)}>
                 {t.name}
               </button>,
               t.code,
@@ -46,40 +47,6 @@ export default {
           </details>
         </article>
       )}
-      <article>
-        <h2>
-          {c.name} · {c.code}
-        </h2>
-        <Form
-          values={{ ...c.profile, name: c.name, sector: c.sector }}
-          fields={{
-            'name|Legal name': 'text',
-            'sector|Industry': 'text',
-            'trade|Trading name?': 'text',
-            'registration|Registration number?': 'text',
-            'tax|Tax reference?': 'text',
-            'address|Address?': 'text',
-            'city|City?': 'text',
-            'country|Country': 'text',
-            'phone|Phone?': 'tel',
-            'email|Business email?': 'email',
-            'billing|Billing contact?': 'email',
-            'web|Website?': 'url',
-            'formed|Incorporation date?': 'date',
-            'docs|Document references?': 'text',
-            'expiry|Document expiry?': 'date',
-            'currency|Currency': ['LKR'],
-            'timezone|Timezone': ['Asia/Colombo'],
-          }}
-          submit={(v) =>
-            save('Company profile updated', (t) => {
-              t.name = v.name
-              t.sector = v.sector
-              Object.assign(t.profile, v)
-            })
-          }
-        />
-      </article>
     </>
   ),
 } satisfies Panel

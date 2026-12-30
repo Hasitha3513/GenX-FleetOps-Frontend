@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { username } from './company'
 import { permissions } from '../../enterprise/access'
 import { check, makeMember, type Company } from './model'
 import { loadTenant } from './tenant'
@@ -32,7 +33,7 @@ export default {
         <h2>HR-linked memberships</h2>
         <List
           rows={c.members.map((m) => [
-            m.login,
+            username(m.login, c),
             people.find((e) => e.id === m.employee)?.name ||
               (m.employee ? 'Inactive' : 'Principal owner'),
             m.role,
@@ -65,8 +66,10 @@ export default {
             save('Account created · sign in with the displayed username', (t, d) => {
               const login = v.name.toLowerCase() + '@' + c.code
               check(
-                /^[a-z0-9._-]+@/.test(login) &&
-                  !t.members.some((m) => m.login === login || m.employee === v.employee),
+                /^[a-z0-9._-]+$/.test(v.name.toLowerCase()) &&
+                  !t.members.some(
+                    (m) => username(m.login, t) === username(login, t) || m.employee === v.employee,
+                  ),
                 'Use a unique username and employee.',
               )
               check(

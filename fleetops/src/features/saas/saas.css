@@ -254,48 +254,166 @@ body:has(.sa) {
 }
 .sa.saLogin {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 7%;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  background: #f6f9fa;
   align-items: center;
-  background: linear-gradient(135deg, #092231, #11534c);
-  padding: 8%;
 }
-.saLogin section {
+.saHero {
+  background: radial-gradient(ellipse at bottom right, #145951, transparent 70%), #0c2935;
   color: white;
-  max-width: 510px;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(30px, 5vw, 90px);
+  gap: 40px;
 }
-.saLogin section b {
-  display: block;
-  font-size: 24px;
-  margin-bottom: 36px;
+.saWordmark {
+  font-size: 27px;
+  font-weight: 720;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  letter-spacing: -1px;
 }
-.saLogin section h1 {
-  font-size: clamp(32px, 4.4vw, 68px);
-  line-height: 1.06;
-  letter-spacing: -2px;
+.saWordmark svg,
+.saHero small {
+  color: #83efd2;
 }
-.saLogin section p {
-  color: #b8e4da;
+.saHero h1 {
+  font-size: clamp(35px, 4.55vw, 78px);
+  letter-spacing: -0.05em;
+  line-height: 1.07;
+  margin: 13px 0;
+}
+.saHero p {
+  color: #c8e3e2;
+  max-width: 380px;
+  font-size: 18px;
+}
+.saRoute {
+  max-width: 530px;
+  width: 100%;
 }
 .saLogin article {
-  padding: clamp(22px, 4vw, 52px);
-  max-width: 550px;
-  margin: 0;
+  width: min(86%, 472px);
+  margin: 40px auto;
+  padding: clamp(22px, 3vw, 46px);
+  box-shadow: 0 12px 40px #142f3510;
 }
-.saLogin button {
-  margin: 5px;
+.saLogin small,
+.saProfile small {
+  letter-spacing: 1.6px;
+  font-weight: 700;
+  font-size: 11px;
+}
+.saLogin h2 {
+  font-size: 30px;
+  letter-spacing: -1px;
+  margin: 8px 0;
+}
+.saLogin p {
+  margin: 8px 0 19px;
+  font-size: 14px;
+}
+.saLogin label {
+  margin: 17px 0;
+}
+.saLogin input {
+  width: 100%;
+  height: 46px;
+}
+.saSecret {
+  position: relative;
+}
+.saSecret input {
+  padding-right: 50px;
+}
+.saSecret button {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  border: 0;
 }
 .saLogin .saPrimary {
   width: 100%;
   justify-content: center;
-  margin: 14px 0;
+  height: 46px;
+  margin-bottom: 7px;
+}
+.sa summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 650;
+}
+.saLogin details button {
+  margin: 3px;
+  font-size: 13px;
+  padding: 6px;
 }
 @media (max-width: 800px) {
   .sa.saLogin {
-    grid-template-columns: 1fr;
-    gap: 24px;
+    display: block;
   }
-  .saLogin section b {
-    margin-bottom: 10px;
+  .saHero {
+    padding: 23px;
+    gap: 0;
   }
+  .saHero > div:nth-child(2),
+  .saRoute {
+    display: none;
+  }
+  .saLogin article {
+    width: 92%;
+    margin: 20px auto;
+  }
+}
+.saProfile header,
+.saRelated {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.saProfile header > div {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.saProfile header h2 {
+  margin: 4px 0;
+  font-size: 23px;
+}
+.saProfile header svg,
+.saProfile small {
+  color: var(--accent);
+}
+.saProfile button svg {
+  color: inherit;
+}
+.saProfile {
+  border-top: 4px solid var(--accent) !important;
+}
+.saBusiness section + section {
+  border-top: 1px solid #e3eaef;
+  padding-top: 22px;
+}
+.saBusiness section {
+  padding-bottom: 16px;
+}
+.saBusiness dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 17px;
+  margin: 0 0 10px;
+}
+.saBusiness dt {
+  font-size: 13px;
+  color: #526778;
+}
+.saBusiness dd {
+  margin: 2px 0;
+  font-weight: 600;
+}
+.saBusiness form > button {
+  margin-right: 10px;
 }

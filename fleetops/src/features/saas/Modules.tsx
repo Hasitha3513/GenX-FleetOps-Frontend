@@ -1,3 +1,4 @@
+import { username } from './company'
 import { Checks, Form, List, type Panel } from './common'
 import { enabled, grants } from './policy'
 import { check } from './model'
@@ -30,7 +31,7 @@ export default {
           <h2>Effective workspace permissions</h2>
           <List
             rows={c.members.map((m) => [
-              m.login,
+              username(m.login, c),
               m.role,
               m.active ? grants(data, c, m).pages.join(', ') : 'Disabled',
             ])}

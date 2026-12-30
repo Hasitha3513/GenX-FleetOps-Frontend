@@ -15,7 +15,7 @@ export default {
           rows={[
             [
               c.profile.registration || 'Registration missing',
-              <button onClick={() => go('Companies')}>Business information</button>,
+              <button onClick={() => go('Business')}>Business information</button>,
             ],
             [
               c.owners[0]?.verified || 'Owner review needed',
@@ -31,7 +31,7 @@ export default {
             onClick={async () => {
               try {
                 await snapshot(c.id, (prev) => prev || { revision: 1, db: seed(c) })
-                save('Workspace ready · owner@' + c.code, (t) => {
+                save('Workspace ready · owner.' + c.code.toUpperCase(), (t) => {
                   t.status = 'Trial'
                   t.renew = future(14)
                 })
@@ -43,7 +43,7 @@ export default {
             Provision 14-day trial
           </button>
         ) : (
-          <p>Provisioned · owner@{c.code}</p>
+          <p>Provisioned · owner.{c.code.toUpperCase()}</p>
         )}
         <p>New companies receive an empty local database. Retrying setup preserves existing records.</p>
       </article>

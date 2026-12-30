@@ -1,3 +1,4 @@
+import { username } from './company'
 import { Form, List, type Panel } from './common'
 export default {
   title: 'Security & audit',
@@ -17,7 +18,7 @@ export default {
         />
         <List
           rows={c.members.map((m) => [
-            m.login,
+            username(m.login, c),
             m.role,
             'Session generation ' + m.epoch,
             <button

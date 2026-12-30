@@ -1,4 +1,5 @@
 import { Grid, List, type Panel } from './common'
+import { username } from './company'
 import { totals } from './metrics'
 import { effective, money } from './model'
 const panel: Panel = {
@@ -11,7 +12,7 @@ const panel: Panel = {
         <article>
           <h2>{c.name}</h2>
           <p>
-            {member?.login} · {member?.role} · {effective(c)}
+            {member && username(member.login, c)} · {member?.role} · {effective(c)}
           </p>
           <p>Open FleetOps ERP to use your assigned workspaces.</p>
           <button onClick={() => go('Workflow')}>Approvals</button>
@@ -23,6 +24,14 @@ const panel: Panel = {
     const { mrr } = totals(data, list)
     return (
       <>
+        {!platform && (
+          <article>
+            <h2>{c.name}</h2>
+            <button className="saPrimary" onClick={() => go('Business')}>
+              Manage business profile
+            </button>
+          </article>
+        )}
         <Grid
           stats={[
             [platform ? 'Companies' : 'Workspace', platform ? list.length : c.code.toUpperCase()],
@@ -35,7 +44,7 @@ const panel: Panel = {
           <h2>{platform ? 'Fleet distribution' : 'Company summary'}</h2>
           <List
             rows={list.map((t) => [
-              <button className="saLink" onClick={() => go('Companies', t.id)}>
+              <button className="saLink" onClick={() => go('Business', t.id)}>
                 {t.name}
               </button>,
               t.sector,

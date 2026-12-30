@@ -2,21 +2,31 @@
 
 Run `npm ci` and `npm run dev:fleetops` from the repository root with Node 24. Append `/fleetops/?saas=1` to the Vite origin. The original sandbox and the existing root VMS have separate entry points. The SaaS console uses sample data only. Use an isolated browser profile and a single tab for edits.
 
+## Company sign in
+
+Use `Username.CompanyCode`. A username with dots is supported. FleetOps reads the final suffix as the company code and opens that membership directly. Use the uppercase code as the public demo password. For example, use `owner.ABC` with `ABC`. The separate platform demo uses `platform` with `FLEETOPS`. These values simulate sign-in locally and are public. Never enter real credentials.
+
+Existing internal IDs such as `owner@abc` stay unchanged for historical records. The sign-in form expects the dot format. Sign out before changing identities.
+
+## Manage a business profile
+
+Company administrators can select **Manage business profile** from Overview. Platform administrators can select a business under **Companies**. Use **Edit profile** to update the business details, registration and tax references, registered office, contact, billing details and document expiry. **Save profile** commits the form together. **Cancel** discards edits. Company code and database identity are independent of editable names. Owners, company units, branding and subscription details are linked from the profile. The public demo does not upload documents.
+
 ## Try the demo
 
 1. Enter `platform` to inspect five company profiles, plans, usage and payments. Select the company in the header before editing its settings. Sign out using the sidebar.
-2. Enter `owner@abc`. Choose **Open FleetOps ERP**, create a project, then reload. Return through **Company console**. Open **Data & recovery** to take a snapshot. Restoring a snapshot replaces ERP records and invalidates member sessions. It leaves commercial and identity settings in place.
-3. Enter `owner@metro` and check that the new project is absent. Use `director` for an account with memberships at both companies. Select either company and switch in the header. A single active membership resolves automatically.
-4. Try `driver@abc`, `hr@abc` or `stores@metro`. The console resolves membership and checks the employee. Use **Open FleetOps ERP** to enter the corresponding operational workspace.
-5. For a blank company, use **Companies → New company** as platform admin. Select the draft in the header, save a registration number, record a principal representative and mark the sample document review Verified. Open **Provisioning** to start a 14-day trial. Sign in as `owner@<code>`. Start by creating projects, HR records and Master Plant entries. Configure transfer duties using active company accounts before requesting transfers.
+2. Enter `owner.ABC`. Choose **Open FleetOps ERP**, create a project, then reload. Return through **Company console**. Open **Data & recovery** to take a snapshot. Restoring a snapshot replaces ERP records and invalidates member sessions. It leaves commercial and identity settings in place.
+3. Enter `owner.METRO` and check that the new project is absent. Use `director.ABC` or `director.METRO` for an account with both memberships. The suffix selects the initial company. Switch between its authorized memberships from the header.
+4. Try `driver.ABC`, `hr.ABC` or `stores.METRO`. The console resolves membership and checks the employee. Use **Open FleetOps ERP** to enter the corresponding operational workspace.
+5. For a blank company, use **Companies → New company** as platform admin. Open the draft from the directory, edit the business profile and save a registration number, record a principal representative and mark the sample document review Verified. Open **Provisioning** to start a 14-day trial. Sign in as `owner.<CODE>`. Start by creating projects, HR records and Master Plant entries. Configure transfer duties using active company accounts before requesting transfers.
 
 | Company | Login | Initial plant count |
 | --- | --- | ---: |
-| ABC Construction | owner@abc | 150 |
-| Metro Transport | owner@metro | 85 |
-| XYZ Engineering | owner@xyz | 65 |
-| Green Earth Holdings | owner@green | 120 |
-| City Equipment Rentals | owner@city | 200 |
+| ABC Construction | owner.ABC | 150 |
+| Metro Transport | owner.METRO | 85 |
+| XYZ Engineering | owner.XYZ | 65 |
+| Green Earth Holdings | owner.GREEN | 120 |
+| City Equipment Rentals | owner.CITY | 200 |
 
 The five registers share fictional examples. Plant numbers are unique within a company. A number can recur in a different company.
 
@@ -29,7 +39,7 @@ The five registers share fictional examples. Plant numbers are unique within a c
 | 03 | Draft onboarding, registration, contact and commercial profile |
 | 04 | Principal, directors, signatory and share checks |
 | 05 | Parent and child units from branches to stores and cost centres |
-| 06 | Single username entry and membership discovery |
+| 06 | Company-qualified username and active membership check |
 | 07 | Multi-company selection and context switching |
 | 08 | Employee-linked usernames and account activation |
 | 09 | Company role templates, custom roles and workspace actions |

@@ -15,7 +15,7 @@ Open [FleetOps](http://localhost:5173/fleetops/). Use **Dashboards → Analytics
 
 ## FleetOps SaaS
 
-Open [the demo login](http://localhost:5173/fleetops/?saas=1) or select **FleetOps SaaS** in the sidebar. Use `platform` to administer subscriptions, `owner@abc` for company administration or `director` to switch between two companies. [See the phase guide and test procedure](SAAS.md).
+Open [the demo login](http://localhost:5173/fleetops/?saas=1) or select **FleetOps SaaS** in the sidebar. Use `platform` with `FLEETOPS` to administer subscriptions, `owner.ABC` with `ABC` for company administration or `director.METRO` with `METRO` for a multi-company account. [See the phase guide and test procedure](SAAS.md).
 
 ## Super Admin preview
 

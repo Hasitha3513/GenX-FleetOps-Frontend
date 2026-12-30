@@ -12,7 +12,7 @@ export default {
               ? 'Add representative'
               : i
                 ? 'Director ' + (i + 1)
-                : 'Principal owner · owner@' + c.code}
+                : 'Principal owner · owner.' + c.code.toUpperCase()}
           </h2>
           <Form
             values={o}

@@ -52,39 +52,7 @@ export function Form({
         )
       }}
     >
-      <div className="saFields">
-        {Object.entries(fields).map(([spec, type]) => {
-          const [key, title] = spec.split('|')
-          const required = !spec.endsWith('?')
-          const props = { name: key, required, defaultValue: values[key] ?? '' }
-          return (
-            <label key={key}>
-              {(title || key).replace(/\?$/, '')}
-              {Array.isArray(type) ? (
-                <select {...props}>
-                  <option value="">Choose…</option>
-                  {type.map((o) => {
-                    const [id, text] = o.split('|')
-                    return (
-                      <option key={id} value={id}>
-                        {text || id}
-                      </option>
-                    )
-                  })}
-                </select>
-              ) : (
-                <input
-                  {...props}
-                  type={type}
-                  pattern={type === 'text' ? '.*\\S.*' : undefined}
-                  min={type === 'number' ? 0 : undefined}
-                  maxLength={250}
-                />
-              )}
-            </label>
-          )
-        })}
-      </div>
+      {Object.keys(fields).length > 0 && <FieldGrid fields={fields} values={values} />}
       {children}
       <button className="saPrimary">{label}</button>
     </form>
@@ -129,5 +97,49 @@ export function Checks({
       ))}
       <input type="hidden" name={name} value={set.join(',')} />
     </fieldset>
+  )
+}
+
+export function FieldGrid({
+  fields,
+  values,
+}: {
+  fields: Record<string, string | string[]>
+  values: Fields
+}) {
+  return (
+    <div className="saFields">
+      {Object.entries(fields).map(([spec, type]) => {
+        const [key, title] = spec.split('|')
+        const required = !spec.endsWith('?')
+        const props = { name: key, required, defaultValue: values[key] ?? '' }
+        return (
+          <label key={key}>
+            {(title || key).replace(/\?$/, '')}
+            {Array.isArray(type) ? (
+              <select {...props}>
+                <option value="">Choose…</option>
+                {type.map((o) => {
+                  const [id, text] = o.split('|')
+                  return (
+                    <option key={id} value={id}>
+                      {text || id}
+                    </option>
+                  )
+                })}
+              </select>
+            ) : (
+              <input
+                {...props}
+                type={type}
+                pattern={type === 'text' ? '.*\\S.*' : undefined}
+                min={type === 'number' ? 0 : undefined}
+                maxLength={250}
+              />
+            )}
+          </label>
+        )
+      })}
+    </div>
   )
 }

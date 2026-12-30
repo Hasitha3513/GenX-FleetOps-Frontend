@@ -1,3 +1,4 @@
+import { username } from './company'
 import { useState } from 'react'
 import { permissions } from '../../enterprise/access'
 import { useDirectory } from './Accounts'
@@ -33,7 +34,7 @@ export default {
               }}
             >
               {members.map((x) => (
-                <option key={x.login}>{x.login}</option>
+                <option key={x.login}>{username(x.login, c)}</option>
               ))}
             </select>
           </label>

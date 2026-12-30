@@ -1,4 +1,5 @@
 import { loadTenant } from './tenant'
+import { username } from './company'
 import { Login } from './Login'
 
 import { useEffect, useState } from 'react'
@@ -165,19 +166,21 @@ export function Console() {
             </button>
           )}
           <span>
-            <Building2 size={18} /> {login} · {c.profile.brand || c.name}
+            <Building2 size={18} /> {username(login, c)} · {c.profile.brand || c.name}
           </span>
-          <select
-            aria-label="Company context"
-            value={c.id}
-            onChange={(e) => (platform ? go(page, e.target.value) : switchCompany(e.target.value))}
-          >
-            {choices.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
+          {choices.length > 1 && (
+            <select
+              aria-label="Company context"
+              value={c.id}
+              onChange={(e) => (platform ? go(page, e.target.value) : switchCompany(e.target.value))}
+            >
+              {choices.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
         <small>FleetOps / {current.section}</small>
         <h1>{current.title}</h1>
