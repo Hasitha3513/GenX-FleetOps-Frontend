@@ -81,3 +81,19 @@ test('P13 invoice payment cannot be posted twice', () => {
   payment(c, '1', 'R1')
   assert.throws(() => payment(c, '1', 'R2'))
 })
+import { request, decide } from '../src/features/saas/policy.ts'
+test('P14 freezes the approval chain and enforces two people', () => {
+  const c = initial().companies[0],
+    [a, b, m] = c.members
+  c.rules.push({ type: 'Repair', limit: '100', first: a.login, second: b.login })
+  const v = { amount: '101', type: 'Repair', project: 'p0' }
+  assert.throws(() => request(c, a, v))
+  request(c, m, v)
+  const r = c.items[0]
+  assert.throws(() => decide(c, b, r.id, true))
+  decide(c, a, r.id, true)
+  assert.equal(r.status, 'Pending')
+  decide(c, b, r.id, true)
+  assert.equal(r.status, 'Approved')
+  assert.throws(() => decide(c, b, r.id, true))
+})

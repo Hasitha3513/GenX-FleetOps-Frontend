@@ -62,3 +62,35 @@ export function grants(d: Platform, c: Company, m: Member) {
     actions: effective(c) === 'Read only' ? ['export'].filter((k) => r.actions.includes(k)) : r.actions,
   }
 }
+import { uid, today, type Fields } from './model.ts'
+export function request(c: Company, m: Member, v: Fields) {
+  const rule = c.rules.find((x) => x.type === v.type)
+  check(rule && +v.amount > 0, 'Configure a workflow and enter a positive amount')
+  check(!m.project || m.project === v.project, 'Outside member project')
+  const steps = +v.amount > +rule.limit ? [rule.first, rule.second] : [rule.first]
+  check(
+    !steps.includes(m.login) && new Set(steps).size === steps.length,
+    'An independent reviewer is required at each step',
+  )
+  c.items.unshift({
+    ...v,
+    id: uid(),
+    kind: 'Request',
+    date: today(),
+    steps: steps.join(','),
+    by: m.login,
+    status: 'Pending',
+    history: '',
+  })
+}
+export function decide(c: Company, m: Member, id: string, approve: boolean) {
+  const item = c.items.find((x) => x.id === id && x.kind === 'Request')
+  check(
+    item && item.status === 'Pending' && item.by !== m.login && item.steps.split(',')[0] === m.login,
+    'Not your approval',
+  )
+  authorize(c, m, item.project, +item.amount, 'approve')
+  item.steps = item.steps.split(',').slice(1).join(',')
+  item.status = !approve ? 'Rejected' : item.steps ? 'Pending' : 'Approved'
+  item.history += m.login + ' ' + (approve ? 'approved' : 'rejected') + ' ' + today() + ' '
+}
