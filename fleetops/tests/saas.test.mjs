@@ -36,3 +36,14 @@ test('P08 five working registers and active employee references', () => {
     assert.ok(c.members.every((m) => !m.employee || d.hr.people.some((e) => e.id === m.employee)))
   }
 })
+import { role, policy } from '../src/features/saas/policy.ts'
+test('P09 company roles cannot grant reserved access or affect other companies', () => {
+  const [a, b] = initial().companies
+  const r = { name: 'Parts clerk', pages: ['inventory'], actions: ['post'] }
+  role(a, r)
+  const m = makeMember('one', r.name)
+  assert.deepEqual(policy(a, m).pages, ['inventory'])
+  assert.deepEqual(policy(b, m).pages, [])
+  assert.throws(() => role(a, { ...r, pages: ['settings'] }))
+  assert.throws(() => role(a, { ...r, name: 'Administrator' }))
+})
