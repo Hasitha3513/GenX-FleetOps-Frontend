@@ -211,3 +211,15 @@ export function withDemoTenant(data: Platform & { demoRevision?: number }) {
   }
   return next
 }
+
+export function validOperator(s: Session | null, now = Date.now()) {
+  return (
+    !!s &&
+    s.login === 'platform' &&
+    s.id === '' &&
+    s.epoch === 0 &&
+    Number.isSafeInteger(s.started) &&
+    s.started <= now &&
+    now - s.started < 120 * 60000
+  )
+}

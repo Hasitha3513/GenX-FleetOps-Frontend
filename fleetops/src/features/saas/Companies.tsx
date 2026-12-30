@@ -4,8 +4,9 @@ import { FeaturePicker } from './ModePicker'
 import { configureERP, selected } from './modes'
 import { useState } from 'react'
 import { Search } from 'lucide-react'
-import { Form, type Panel } from './common'
-import { check, company, effective } from './model'
+import { directory } from './coverage'
+import { Grid, Form, type Panel } from './common'
+import { check, company, effective, seats } from './model'
 export default {
   title: 'Companies',
   scope: 'platform',
@@ -13,12 +14,9 @@ export default {
   view: function Companies({ data, platform, go, save }) {
     const [problem, fail] = useState('')
     const [query, set] = useState('')
-    const matches = data.companies.filter((t) =>
-      [t.code, t.name, t.sector, t.plan, effective(t)]
-        .join(' ')
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-    )
+    const [sector, choose] = useState('')
+    const [status, filter] = useState('')
+    const { rows: matches, total, count } = directory(data.companies, query, sector, status)
     return (
       <>
         {platform && (
@@ -36,11 +34,59 @@ export default {
                 />
               </label>
             </div>
+            <div className="saFields">
+              <label>
+                Industry filter
+                <select value={sector} onChange={(e) => choose(e.target.value)}>
+                  <option value="">All industries</option>
+                  {[...new Set(data.companies.map((t) => t.sector))].sort().map((s) => (
+                    <option key={s}>{s}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Company status
+                <select value={status} onChange={(e) => filter(e.target.value)}>
+                  <option value="">All statuses</option>
+                  {[
+                    'Active',
+                    'Trial',
+                    'Grace',
+                    'Read only',
+                    'Suspended',
+                    'Draft',
+                    'Archived',
+                    'Due soon',
+                  ].map((s) => (
+                    <option key={s}>{s}</option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  choose('')
+                  filter('')
+                  set('')
+                }}
+              >
+                Clear filters
+              </button>
+            </div>
+            <p>Search and industry totals before status filtering</p>
+            <Grid
+              stats={[
+                ['Companies', total],
+                ['Active', count('Active')],
+                ['Suspended', count('Suspended')],
+                ['Due within 30 days', count('Due soon')],
+              ]}
+            />
             <div className="tableWrap" role="region" aria-label="Companies" tabIndex={0}>
               <table>
                 <thead>
                   <tr>
-                    {['Business', 'Code', 'Status', 'Plan', 'Fleet', 'Members', 'Renewal'].map((x) => (
+                    {['Business', 'Code', 'Status', 'Plan', 'Fleet', 'Seats', 'Renewal'].map((x) => (
                       <th key={x}>{x}</th>
                     ))}
                   </tr>
@@ -65,7 +111,7 @@ export default {
                       </td>
                       <td>{t.plan}</td>
                       <td>{t.size}</td>
-                      <td>{t.members.length}</td>
+                      <td>{seats(t)}</td>
                       <td>{t.renew}</td>
                     </tr>
                   ))}

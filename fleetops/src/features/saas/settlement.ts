@@ -1,5 +1,7 @@
 import { check, today, uid, type Company, type Fields, type Platform } from './model.ts'
 
+import { period, applyPaid, dateOK } from './coverage.ts'
+
 // One LKR billing group per company. Keep legacy gross values readable.
 export function minor(value: string) {
   check(/^\d+(?:\.\d{1,2})?$/.test(value), 'Use an LKR amount with at most two decimal places.')
@@ -9,7 +11,6 @@ export function minor(value: string) {
   return n
 }
 export function issue(c: Company, price: number, v: Fields) {
-  const bills = c.items.filter((i) => i.kind === 'Invoice')
   check(
     ['Monthly', 'Annual'].includes(v.cycle) &&
       /^\d{4}-\d{2}-\d{2}$/.test(v.due) &&
@@ -18,13 +19,32 @@ export function issue(c: Company, price: number, v: Fields) {
       new Date(v.due).toISOString().slice(0, 10) === v.due,
     'Choose a current or future due date and valid cycle.',
   )
-  check(!bills.some((i) => i.due === v.due), 'Duplicate billing date.')
+  const interval = v.start ? period(v.start, v.cycle === 'Annual' ? 12 : 1) : null
   const bps = minor(v.discount)
   check(bps <= 10000, 'Discount must be between 0 and 100%.')
   const amount = minor(String(price)) * (v.cycle === 'Annual' ? 12 : 1) * (10000 - bps)
   check(Number.isSafeInteger(amount), 'Invalid invoice amount.')
-  const gross = Math.round(amount / 10000)
+  post(c, v, Math.round(amount / 10000), interval || {})
+}
+function post(c: Company, v: Fields, gross: number, terms: Fields) {
+  const bills = c.items.filter((i) => i.kind === 'Invoice')
+  check(
+    !bills.some(
+      (i) =>
+        i.status !== 'Void' &&
+        (terms.start && i.start && i.end
+          ? i.start <= terms.end && i.end >= terms.start
+          : i.due === v.due),
+    ),
+    terms.start
+      ? 'This period overlaps an invoice or shares a legacy due date.'
+      : 'Duplicate billing date.',
+  )
   c.items.unshift({
+    ...terms,
+    companyName: c.name,
+    registration: c.profile.registration || '',
+    contact: c.profile.contactEmail || '',
     cycle: v.cycle,
     due: v.due,
     discount: v.discount,
@@ -114,5 +134,55 @@ function update(c: Company, bill: Fields) {
   if (!b.outstanding && !b.exposure) {
     bill.status = 'Paid'
     bill.paid = today()
+    if (bill.start) applyPaid(c)
   }
+}
+
+export function monthly(v: Fields, limit: number) {
+  const { start, end } = period(v.month + '-01', 1)
+  const days = Number(end.slice(-2))
+  const count = (s: string) => {
+    check(/^\d+$/.test(s) && Number.isSafeInteger(+s), 'Use non-negative whole seat counts and days.')
+    return +s
+  }
+  const full = count(v.full),
+    extra = count(v.extra),
+    active = count(v.active)
+  check(full + extra <= limit, 'Plan seat limit exceeded.')
+  check(
+    extra ? active >= 1 && active <= days : active === 0,
+    'Check active days against the month and added seats.',
+  )
+  const rate = minor(v.rate),
+    addon = minor(v.addon)
+  const numerator = BigInt(rate) * BigInt(extra) * BigInt(active)
+  const partial = Number((numerator + BigInt(Math.floor(days / 2))) / BigInt(days))
+  const forecast = rate * (full + extra) + addon,
+    gross = full * rate + partial + addon
+  check(
+    Number.isSafeInteger(forecast) && forecast <= 999999999999,
+    'Monthly total exceeds the preview limit.',
+  )
+  return {
+    gross,
+    terms: {
+      start,
+      end,
+      full: v.full,
+      extra: v.extra,
+      active: v.active,
+      rate: v.rate,
+      addon: v.addon,
+      days: String(days),
+      partial: String(partial),
+      forecast: String(forecast),
+    },
+  }
+}
+export function issueSeats(data: Platform, c: Company, v: Fields) {
+  const plan = data.plans.find((x) => x.name === c.plan)
+  check(plan && data.companies.includes(c), 'Select a registered company and plan.')
+  check(dateOK(v.due) && v.due >= today(), 'Choose a current or future due date.')
+  const { gross, terms } = monthly(v, plan.users)
+  post(c, { cycle: 'Monthly seats', discount: '0', due: v.due }, gross, terms)
 }
