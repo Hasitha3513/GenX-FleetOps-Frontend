@@ -158,3 +158,13 @@ export function effective(c: Company, date = today()) {
 export function capacity(c: Company, p: Plan) {
   check(c.size <= p.fleet && c.members.length <= p.users, 'Plan below current fleet or account usage')
 }
+export function payment(c: Company, id: string, ref: string) {
+  const bill = c.items.find((x) => x.kind === 'Invoice' && x.id === id)
+  check(
+    bill?.status === 'Open' && ref && !c.items.some((x) => x.receipt === ref),
+    'Invalid invoice or duplicate receipt',
+  )
+  bill.status = 'Paid'
+  bill.receipt = ref
+  bill.paid = today()
+}

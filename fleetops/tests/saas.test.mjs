@@ -74,3 +74,10 @@ test('P12 package intersects role, overrides and subscription state', () => {
   c.status = 'Read only'
   assert.ok(!grants(d, c, c.members[0]).actions.includes('post'))
 })
+import { payment } from '../src/features/saas/model.ts'
+test('P13 invoice payment cannot be posted twice', () => {
+  const c = initial().companies[0]
+  c.items.push({ kind: 'Invoice', id: '1', status: 'Open' })
+  payment(c, '1', 'R1')
+  assert.throws(() => payment(c, '1', 'R2'))
+})
