@@ -1,0 +1,15 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { initial, company, makeMember } from '../src/features/saas/model.ts'
+import { databaseName } from '../src/services/storage/tenants.ts'
+test('P01 isolated keys and independent company data', () => {
+  const { companies } = initial()
+  assert.equal(new Set(companies.map((c) => databaseName(c.id))).size, 5)
+  assert.deepEqual(
+    companies.map((c) => c.size),
+    [150, 85, 65, 120, 200],
+  )
+  assert.throws(() => databaseName('../'))
+  companies[0].profile.country = 'US'
+  assert.equal(companies[1].profile.country, 'Sri Lanka')
+})

@@ -1,0 +1,126 @@
+export type Fields = Record<string, string>
+export type Member = {
+  login: string
+  employee: string
+  role: string
+  active: boolean
+  project: string
+  limit: number
+  until: string
+  epoch: number
+}
+export type Role = { name: string; pages: string[]; actions: string[] }
+export type Plan = { name: string; price: number; users: number; fleet: number; modules: string[] }
+export type Company = {
+  id: string
+  code: string
+  name: string
+  sector: string
+  size: number
+  profile: Fields
+  owners: Fields[]
+  units: Fields[]
+  members: Member[]
+  roles: Role[]
+  plan: string
+  status: string
+  renew: string
+  disabled: string[]
+  items: Fields[]
+  color: string
+  rules: Fields[]
+  days: number
+}
+export type Platform = { rev: number; companies: Company[]; plans: Plan[]; events: Fields[] }
+export const money = (n: number) => 'Rs. ' + n.toLocaleString('en-US')
+export const today = () =>
+  new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Colombo' }).format(new Date())
+export const future = (days: number) =>
+  new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Colombo' }).format(
+    new Date(Date.now() + days * 86400000),
+  )
+export const uid = () => crypto.randomUUID()
+export function check(ok: unknown, msg: string): asserts ok {
+  if (!ok) throw Error(msg)
+}
+export const modules: Record<string, string[]> = {
+  Fleet: [
+    'plants',
+    'vehicles',
+    'projects',
+    'runs',
+    'approvals',
+    'review',
+    'field',
+    'scan',
+    'dispatch',
+    'safety',
+  ],
+  Fuel: ['fuel', 'energy'],
+  Maintenance: ['maintenance', 'workshop'],
+  Inventory: ['inventory', 'stores', 'supply', 'transfers'],
+  People: ['hr', 'drivers'],
+  Finance: ['finance', 'contracts', 'portal', 'owners'],
+  Analytics: ['dashboard', 'boards', 'reports', 'signals', 'overview'],
+}
+export const makeMember = (login: string, role: string, employee = ''): Member => ({
+  login,
+  role,
+  employee,
+  active: true,
+  project: '',
+  until: '',
+  epoch: 0,
+  limit: 0,
+})
+export function company(code: string, name: string, sector: string, size = 0): Company {
+  return {
+    id: uid(),
+    code,
+    name,
+    sector,
+    size,
+    profile: { country: 'Sri Lanka', currency: 'LKR', timezone: 'Asia/Colombo' },
+    owners: [
+      { name: name + ' Director', email: 'owner@' + code + '.example', title: 'Managing director' },
+    ],
+    units: [],
+    members: [makeMember('owner@' + code, 'Administrator')],
+    roles: [],
+    plan: 'Enterprise',
+    status: 'Active',
+    renew: future(30),
+    disabled: [],
+    items: [],
+    rules: [],
+    color: '#14665f',
+    days: 7,
+  }
+}
+export function initial(): Platform {
+  const companies = (
+    [
+      ['abc', 'ABC Construction', 'Construction', 150],
+      ['metro', 'Metro Transport', 'Transport', 85],
+      ['xyz', 'XYZ Engineering', 'Engineering', 65],
+      ['green', 'Green Earth Holdings', 'Earthmoving', 120],
+      ['city', 'City Equipment Rentals', 'Vehicle hiring', 200],
+    ] as const
+  ).map(([code, name, sector, size], i) => {
+    const c = company(code, name, sector, size)
+    c.id = 'fo-000' + (i + 1)
+    c.members.push(
+      makeMember('hr@' + code, 'HR Manager', 'staff-hr'),
+      makeMember('driver@' + code, 'Driver', 'staff-d0'),
+      makeMember('stores@' + code, 'Storekeeper', 'staff-store'),
+    )
+    if (i < 2) c.members.push(makeMember('director', 'Executive', 'staff-director'))
+    return c
+  })
+  return {
+    companies,
+    rev: 0,
+    events: [],
+    plans: [{ name: 'Enterprise', price: 45000, users: 500, fleet: 500, modules: Object.keys(modules) }],
+  }
+}
