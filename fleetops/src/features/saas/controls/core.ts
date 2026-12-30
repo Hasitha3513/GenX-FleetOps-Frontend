@@ -118,6 +118,7 @@ export function evaluate(def: Control, input: F, s: State) {
   const v: F = {}
   for (const { key, type, optional } of fields(def.schema)) {
     const val = (input[key] || '').trim()
+    if (key === 'month') check(/^\d{4}-(0[1-9]|1[012])$/.test(val), 'Use YYYY-MM.')
     if (!val && optional) {
       v[key] = ''
       continue

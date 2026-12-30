@@ -1,3 +1,4 @@
+import { Advice } from './Advice'
 import { trial } from './finance'
 import { useState } from 'react'
 import { useDirectory } from '../Accounts'
@@ -14,7 +15,13 @@ function Controls({ data, c, login, platform, save }: Context) {
     [code, pick] = useState(''),
     [query, search] = useState(''),
     [values, set] = useState<F>({})
-  if (!allowed.length) return <article>No company-wide controls assigned to this account.</article>
+  if (!allowed.length)
+    return (
+      <>
+        <Advice s={state(c, data, login, db)} />
+        <article>No company-wide controls assigned to this account.</article>
+      </>
+    )
   const current =
     allowed.find((x) => x.id === code) || allowed.find((x) => x.group === group) || allowed[0]
   const s = state(c, data, login, db)
@@ -53,6 +60,7 @@ function Controls({ data, c, login, platform, save }: Context) {
   }
   return (
     <div className="controlDesk">
+      <Advice s={s} />
       <Grid
         stats={[
           ['Workflows', allowed.length],

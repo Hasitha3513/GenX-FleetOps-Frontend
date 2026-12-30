@@ -134,3 +134,65 @@ test('VAT held without current rules, excess held, timeout needs enquiry', () =>
   post('10.03', { ...v, ref: 'check', action: 'Enquiry', outcome: 'Settled' })
   assert.throws(() => run('10.03', v))
 })
+import { advice } from '../src/features/saas/controls/payroll.ts'
+test('Payroll locks fund amounts, restricts released advice and prevents duplicate payments', () => {
+  const { s, r, c, d, post, run } = sample('HR Manager')
+  const employee = 'staff-d0',
+    month = today().slice(0, 7)
+  s.db = r.db = { hr: { people: [{ id: employee, status: 'Active' }] } }
+  post('16.01', {
+    ref: 'salary',
+    employee,
+    contract: 'A',
+    component: 'Base',
+    start: today(),
+    end: future(60),
+    cash: '100',
+    benefit: '10',
+  })
+  post('16.05', {
+    ref: 'fund',
+    employee,
+    month,
+    employeeEPF: '8',
+    employerEPF: '12',
+    employerETF: '3',
+    epfTotal: '20',
+    etfTotal: '3',
+  })
+  post('16.04', {
+    ref: 'tax',
+    tableReference: 'fixture',
+    start: today(),
+    end: future(30),
+    paymentDate: today(),
+    category: 'Regular',
+    taxable: '100',
+    reviewedTax: '3',
+    authorityEvidence: 'sample',
+  })
+  const v = {
+    ref: 'run',
+    employee,
+    month,
+    salary: 'SALARY',
+    cash: '100',
+    variable: '0',
+    taxReview: 'TAX',
+    apit: '3',
+    funds: 'FUND',
+    employeeFund: '8',
+    other: '0',
+    bank: 'Verified',
+  }
+  assert.throws(() => run('16.06', { ...v, employeeFund: '20' }))
+  assert.throws(() => run('16.06', { ...v, bank: 'Changed' }))
+  post('16.06', v)
+  assert.throws(() => run('16.06', v))
+  post('16.07', { ref: 'advice', result: 'RUN', status: 'Released' })
+  assert.equal(advice(s).length, 0)
+  assert.equal(advice(state(c, d, 'driver@abc', s.db))[0].net, '89.00')
+  const pay = { ref: 'payment', result: 'RUN', status: 'Paid', paymentReference: 'sample' }
+  post('16.07', pay)
+  assert.throws(() => run('16.07', pay))
+})

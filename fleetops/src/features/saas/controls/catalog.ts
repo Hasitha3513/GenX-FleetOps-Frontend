@@ -1,7 +1,8 @@
 import type { Spec } from './core.ts'
 import { governance } from './governance.ts'
 import { finance } from './finance.ts'
-const rules: Record<string, Spec> = { ...governance, ...finance }
+import { payroll } from './payroll.ts'
+const rules: Record<string, Spec> = { ...governance, ...finance, ...payroll }
 export const catalog = [
   {
     id: 'M01.01',
@@ -272,5 +273,65 @@ export const catalog = [
     group: 'Treasury',
     name: 'Bank guarantees',
     rule: 'An expiry reminder is not release evidence. Keep contingent exposure separate from cash transfers.',
+  },
+  {
+    id: 'M16.01',
+    group: 'Payroll',
+    name: 'Salary structures',
+    rule: 'For one component and contract prevent overlapping active dates. Keep benefit value separate from cash entitlement.',
+  },
+  {
+    id: 'M16.02',
+    group: 'Payroll',
+    name: 'Loans and deductions',
+    rule: 'Stop at outstanding principal plus approved charges. Do not silently deduct a disputed balance from final pay.',
+  },
+  {
+    id: 'M16.03',
+    group: 'Payroll',
+    name: 'Variable pay and arrears',
+    rule: 'A retroactive increase pays the difference exactly once. Never edit the original payslip.',
+  },
+  {
+    id: 'M16.04',
+    group: 'Payroll',
+    name: 'APIT',
+    rule: 'Block missing or expired tables. Test separate regular, lump-sum and final-payment fixtures for the relevant period.',
+  },
+  {
+    id: 'M16.05',
+    group: 'Payroll',
+    name: 'EPF and ETF',
+    rule: 'Do not subtract employer-only amounts from employee net cash. Reconcile each fund independently.',
+  },
+  {
+    id: 'M16.06',
+    group: 'Payroll',
+    name: 'Payroll processing',
+    rule: 'A duplicate employment result in a run is invalid. Hold negative net and changed bank details for independent review.',
+  },
+  {
+    id: 'M16.07',
+    group: 'Payroll',
+    name: 'Payslips and disbursement',
+    rule: 'Restrict employee downloads to their own released advice. Prevent a second payment on a successful line.',
+  },
+  {
+    id: 'M16.08',
+    group: 'Payroll',
+    name: 'Final pay and gratuity',
+    rule: 'Require explicit eligibility decision even when no benefit is payable. Reconcile earlier advances and late adjustments.',
+  },
+  {
+    id: 'M16.09',
+    group: 'Payroll',
+    name: 'Statutory remittances',
+    rule: 'A payment without an acknowledgement remains pending confirmation. Preserve correction batches separately.',
+  },
+  {
+    id: 'M16.10',
+    group: 'Payroll',
+    name: 'Annual reconciliation and employee statements',
+    rule: 'Use the employer and reporting year specified by reviewed local rules. Restrict employee-level detail.',
   },
 ].map((x) => ({ ...x, ...rules[x.id] }))
