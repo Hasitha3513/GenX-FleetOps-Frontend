@@ -1,5 +1,5 @@
 """Run with Python Playwright and a local Vite server. Only an isolated browser profile is written."""
-import os
+import os, re
 from playwright.sync_api import sync_playwright, expect
 
 base = os.getenv('FLEET_URL', 'http://127.0.0.1:5173/fleetops/')
@@ -87,6 +87,8 @@ with sync_playwright() as pw:
     other.on('pageerror', lambda error: errors.append(str(error)))
     other.goto(base+'#access')
     other.get_by_label('Active profile').select_option('Supervisor')
+    # Let the profile redirect finish before navigating to the approval queue.
+    other.wait_for_url(re.compile(r"#(boards|dashboard)"))
     other.goto(base+'#approvals')
     other.get_by_role('button', name='Review', exact=True).first.click()
     other.get_by_role('button', name='Approve run').click()

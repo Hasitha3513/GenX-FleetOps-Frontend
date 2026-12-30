@@ -135,6 +135,8 @@ with sync_playwright() as pw:
     visit('supply/blindCount')
     p.get_by_text('Generate a part and bin QR label').click()
     code=p.get_by_label('Stock label').select_option(index=1)[0]
+    # The previous save notification can cover the bottom of the QR on narrow screens.
+    p.locator('.toast').wait_for(state='hidden',timeout=10000)
     png=p.locator('.qr canvas').screenshot()
     click('New record')
     p.locator('input[capture]').set_input_files({'name':'bin.png','mimeType':'image/png','buffer':png})

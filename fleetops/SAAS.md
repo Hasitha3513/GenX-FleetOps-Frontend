@@ -84,3 +84,9 @@ For the Senura sample use the company welcome screen and **Forgot password** flo
 ## Verification
 
 From the repository root run `npm run check:fleetops` for lint, boundaries, format, Node tests, component tests, type checking and build. With Python Playwright and Chromium installed, run `CHROMIUM=/path/to/chromium bash fleetops/tests/browser-suite.sh`. The suite serves the built files locally and uses disposable browser contexts. The SaaS scenario covers panel navigation, mobile width, recovery, saved project isolation, profile restrictions, switching, support consent and blank trial provisioning.
+
+### Revision 9 verification notes
+
+The VMS integration passed 149 Node tests and 16 component tests, including billing form submission and the Senura sign-in journey. Lint, dependency boundaries, formatting, TypeScript and the production build passed. Vite still reports large chunks.
+
+Chromium coverage was collected across runs. The first pass exposed an inaccessible chart, a non-focusable scroll region and a test looking for chart controls outside Overview. Those checks passed after correction. A mobile notification covered the generated QR in a screenshot, and a second tab navigated during a profile redirect. The tests now wait for those UI transitions before asserting the decoded label and supervisor action. Both passed individually. The HR dialog check timed out during a rebuild and passed on the stable build. Run browser checks against a completed build. Live identity, payment processing, database recovery and other browser engines remain unverified.
