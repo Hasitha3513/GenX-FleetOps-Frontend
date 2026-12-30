@@ -168,3 +168,14 @@ export function payment(c: Company, id: string, ref: string) {
   bill.receipt = ref
   bill.paid = today()
 }
+export function validSession(c: Company, s: Session) {
+  const m = c.members.find((x) => x.login === s.login)
+  return (
+    c.id === s.id &&
+    m?.active &&
+    m.epoch === s.epoch &&
+    (!m.until || m.until >= today()) &&
+    Date.now() - s.started < Number(c.profile.minutes || 120) * 60000 &&
+    ['Active', 'Trial', 'Grace', 'Read only'].includes(c.status)
+  )
+}

@@ -97,3 +97,14 @@ test('P14 freezes the approval chain and enforces two people', () => {
   assert.equal(r.status, 'Approved')
   assert.throws(() => decide(c, b, r.id, true))
 })
+import { validSession } from '../src/features/saas/model.ts'
+test('P17 session revocation, timeout and company binding', () => {
+  const d = initial(),
+    s = signIn(d, 'owner@abc'),
+    [a, b] = d.companies
+  assert.ok(validSession(a, s))
+  assert.ok(!validSession(b, s))
+  assert.ok(!validSession(a, { ...s, started: 0 }))
+  a.members[0].epoch++
+  assert.ok(!validSession(a, s))
+})

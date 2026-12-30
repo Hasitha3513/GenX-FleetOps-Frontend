@@ -1,9 +1,18 @@
-import { signIn } from './model'
 import { Login } from './Login'
-import { memberships, type Session } from './model'
+
 import { useEffect, useState } from 'react'
 import { Building2, Layers3, LogOut } from 'lucide-react'
-import { initial, type Platform, type Company, check } from './model'
+import {
+  initial,
+  signIn,
+  memberships,
+  type Session,
+  validSession,
+  effective,
+  type Platform,
+  type Company,
+  check,
+} from './model'
 import { readDirectory, saveDirectory, remember } from '../../services/storage/tenants'
 import * as pages from './panels'
 import type { Panel } from './common'
@@ -29,13 +38,18 @@ export function Console() {
   const [page, show] = useState('Overview')
   const [notice, notify] = useState('')
   const [problem, fail] = useState('')
+  const [, tick] = useState(0)
+  useEffect(() => {
+    const id = setInterval(() => tick((x) => x + 1), 15000)
+    return () => clearInterval(id)
+  }, [])
   if (!session) return <Login data={data} />
   const { login } = session
   const platform = login === 'platform'
   const choices = platform ? data.companies : memberships(data, login)
   const c = choices.find((t) => t.id === target)!
   const member = c?.members.find((m) => m.login === login)
-  if (!c || (!platform && (!member || member.epoch !== session.epoch))) return <Login data={data} />
+  if (!c || (!platform && !validSession(c, session))) return <Login data={data} />
   const admin = member?.role === 'Administrator'
   const menu = Object.entries(panels).filter(([, v]) =>
     platform ? v.scope !== 'owner' : v.scope === 'all' || (admin && v.scope !== 'platform'),
@@ -53,6 +67,13 @@ export function Console() {
   }
   function save(action: string, fn: (t: Company, d: Platform) => void) {
     try {
+      if (!platform) {
+        check(session && validSession(c, session), 'Session expired')
+        check(
+          effective(c) !== 'Read only',
+          'Subscription is read only. Contact your platform administrator.',
+        )
+      }
       const d = structuredClone(data)
       const t = d.companies.find((x) => x.id === c.id)!
       fn(t, d)
