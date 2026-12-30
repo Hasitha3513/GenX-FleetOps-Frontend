@@ -1,6 +1,7 @@
 import type { Spec } from './core.ts'
 import { governance } from './governance.ts'
-const rules: Record<string, Spec> = { ...governance }
+import { finance } from './finance.ts'
+const rules: Record<string, Spec> = { ...governance, ...finance }
 export const catalog = [
   {
     id: 'M01.01',
@@ -103,5 +104,173 @@ export const catalog = [
     group: 'Workflow',
     name: 'Exception handling and substitutes',
     rule: 'Never interpret timeout as consent. Apply existing separation of duties to emergency substitutes.',
+  },
+  {
+    id: 'M08.01',
+    group: 'Accounts',
+    name: 'Chart of accounts',
+    rule: 'Prevent cycles and posting to summary accounts. Restrict control accounts to approved source modules.',
+  },
+  {
+    id: 'M08.02',
+    group: 'Accounts',
+    name: 'Journals and reversals',
+    rule: 'Each line needs exactly one positive side. Sum debits and credits in book currency before committing any line.',
+  },
+  {
+    id: 'M08.03',
+    group: 'Accounts',
+    name: 'Receivables',
+    rule: 'Lock open items during allocation. Keep overpayment unapplied rather than creating a negative invoice balance.',
+  },
+  {
+    id: 'M08.04',
+    group: 'Accounts',
+    name: 'Payables',
+    rule: 'Reject duplicate supplier references per supplier. Withholding and net payment must clear the intended gross amount.',
+  },
+  {
+    id: 'M08.05',
+    group: 'Accounts',
+    name: 'Accruals and prepayments',
+    rule: 'Allocate rounding residue to the final slice. Sum of releases cannot exceed approved amount.',
+  },
+  {
+    id: 'M08.06',
+    group: 'Accounts',
+    name: 'Currency revaluation',
+    rule: 'Exclude settled amounts. Repeating a run requires reversal or a documented incremental adjustment.',
+  },
+  {
+    id: 'M08.07',
+    group: 'Accounts',
+    name: 'Intercompany and consolidation',
+    rule: 'Require explicit membership in every participating company. Flag unmatched reciprocal entries before group release.',
+  },
+  {
+    id: 'M08.08',
+    group: 'Accounts',
+    name: 'Period close and statements',
+    rule: 'Block lock with unresolved mandatory checks. Reopening requires independent reasoned approval and a new close version.',
+  },
+  {
+    id: 'M08.09',
+    group: 'Accounts',
+    name: 'Collections and payment promises',
+    rule: 'Recalculate the collectible balance before each reminder. Apportion receipts to existing open items.',
+  },
+  {
+    id: 'M08.10',
+    group: 'Accounts',
+    name: 'Impairment and write-offs',
+    rule: 'Distinguish estimates from balance removal and preserve original debt and subsequent recoveries.',
+  },
+  {
+    id: 'M08.11',
+    group: 'Accounts',
+    name: 'Revenue recognition schedules',
+    rule: 'Invoice and cash dates alone do not prove completion. Apply the approved reporting framework and contract terms.',
+  },
+  {
+    id: 'M08.12',
+    group: 'Accounts',
+    name: 'Cost allocation and overheads',
+    rule: 'Prevent circular redistribution. A zero total driver requires a new approved basis.',
+  },
+  {
+    id: 'M09.01',
+    group: 'Tax',
+    name: 'Registrations and tax rules',
+    rule: 'Missing applicable rules hold issue. Preserve a distinct approved non-applicable result.',
+  },
+  {
+    id: 'M09.02',
+    group: 'Tax',
+    name: 'VAT and invoice validation',
+    rule: 'Recoverable input cannot exceed eligible input on a positive line. Original invoice references are mandatory for credits.',
+  },
+  {
+    id: 'M09.03',
+    group: 'Tax',
+    name: 'SSCL assessment',
+    rule: 'Prevent the same turnover line entering two activity buckets. Keep exclusions traceable to source documents.',
+  },
+  {
+    id: 'M09.04',
+    group: 'Tax',
+    name: 'Withholding and certificates',
+    rule: 'Certificate lines must reconcile to liability and beneficiary payment. Cancelled certificates retain their number.',
+  },
+  {
+    id: 'M09.05',
+    group: 'Tax',
+    name: 'Income tax workpapers',
+    rule: 'Require evidence for overrides and reconcile every adjustment to the approved accounts snapshot.',
+  },
+  {
+    id: 'M09.06',
+    group: 'Tax',
+    name: 'Returns and payments',
+    rule: 'A generated file alone cannot mark a return filed. Amendments link to the prior accepted return.',
+  },
+  {
+    id: 'M09.07',
+    group: 'Tax',
+    name: 'Tax exceptions and amendments',
+    rule: 'Do not silently change filed schedules. Require current Sri Lanka source review for the relevant period.',
+  },
+  {
+    id: 'M10.01',
+    group: 'Treasury',
+    name: 'Bank accounts and beneficiaries',
+    rule: 'A beneficiary change suspends pending releases until reverification. Show masked account digits by default.',
+  },
+  {
+    id: 'M10.02',
+    group: 'Treasury',
+    name: 'Cashbooks and petty cash',
+    rule: 'An unsupported shortage remains an exception. Prevent disbursement above available petty cash.',
+  },
+  {
+    id: 'M10.03',
+    group: 'Treasury',
+    name: 'Payment batches',
+    rule: 'A timeout requires status enquiry before retry. Resubmit only confirmed failed lines and never settled items.',
+  },
+  {
+    id: 'M10.04',
+    group: 'Treasury',
+    name: 'Transfers and cheques',
+    rule: 'Do not allow identical source and destination. A bounced cheque restores the linked open balance exactly once.',
+  },
+  {
+    id: 'M10.05',
+    group: 'Treasury',
+    name: 'Bank reconciliation',
+    rule: 'Opening plus signed movements must equal closing. Split matches cannot exceed either remaining side.',
+  },
+  {
+    id: 'M10.06',
+    group: 'Treasury',
+    name: 'Loans and financing',
+    rule: 'Principal slices equal funded capital after amendments. Separate fees from principal reductions.',
+  },
+  {
+    id: 'M10.07',
+    group: 'Treasury',
+    name: 'Cash forecasts',
+    rule: 'Replace forecast entries with actuals by source reference to avoid double counting.',
+  },
+  {
+    id: 'M10.08',
+    group: 'Treasury',
+    name: 'Customer receipts and unapplied cash',
+    rule: 'Require one cash channel. A receipt match confirms the same AR allocation and cannot post a second receipt.',
+  },
+  {
+    id: 'M10.09',
+    group: 'Treasury',
+    name: 'Bank guarantees',
+    rule: 'An expiry reminder is not release evidence. Keep contingent exposure separate from cash transfers.',
   },
 ].map((x) => ({ ...x, ...rules[x.id] }))

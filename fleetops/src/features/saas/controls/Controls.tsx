@@ -1,6 +1,7 @@
+import { trial } from './finance'
 import { useState } from 'react'
 import { useDirectory } from '../Accounts'
-import { Grid, type Context, type Panel } from '../common'
+import { Grid, List, type Context, type Panel } from '../common'
 import { catalog } from './catalog'
 import { ledger, fields, state, evaluate, review, submit, canUse, type F } from './core'
 import './controls.css'
@@ -163,6 +164,12 @@ function Controls({ data, c, login, platform, save }: Context) {
           </form>
         )}
       </article>
+      {current.group === 'Accounts' && (
+        <article>
+          <h2>Trial balance · approved journals</h2>
+          <List labels="Reference|Account|Debit|Credit|Net" rows={trial(s)} />
+        </article>
+      )}
       <article>
         <h2>Review queue</h2>
         <p>

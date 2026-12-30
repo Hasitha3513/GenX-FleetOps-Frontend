@@ -93,7 +93,13 @@ export function state(c: Company, data: Platform, login: string, db?: Db): State
       .filter((x) => x.code === code && x.status === 'Approved')
       .map(
         (x) =>
-          ({ ...JSON.parse(x.payload), ref: x.ref, by: x.by, reviewer: x.reviewer, date: x.date }) as F,
+          ({
+            ...JSON.parse(x.payload),
+            ref: x.ref,
+            by: x.by,
+            reviewedBy: x.reviewer,
+            submittedOn: x.date,
+          }) as F,
       )
   return {
     c,

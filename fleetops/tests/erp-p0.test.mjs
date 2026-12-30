@@ -64,3 +64,73 @@ test('P0 identity and delegation check conflicting duties, cycles and issuer', (
   assert.throws(() => run('04.03', { ...v, principal: v.deputy, deputy: v.principal }))
   assert.throws(() => run('02.01', { member: 'checker', issuer: 'a', trustedIssuer: 'b' }))
 })
+test('Journal, independent reversal, month lock and final installment', () => {
+  const { s, post, run } = sample('Accountant')
+  for (const account of ['Bank', 'Fees']) post('08.01', { ref: account, account, category: 'Posting' })
+  const x = {
+    ref: 'j1',
+    postingDate: today(),
+    debit: 'BANK',
+    credit: 'FEES',
+    amount: '20',
+    source: 'Sales',
+    evidence: 'memo',
+  }
+  post('08.02', x)
+  assert.throws(() => run('08.02', { ...x, reversal: 'J1' }))
+  post('08.02', { ...x, ref: 'j2', reversal: 'J1', debit: 'FEES', credit: 'BANK' })
+  post('08.08', {
+    ref: 'close',
+    month: today().slice(0, 7),
+    action: 'Close',
+    unresolved: '0',
+    reason: 'reviewed',
+  })
+  assert.throws(() => run('08.02', x), /closed/)
+  assert.equal(s.rows('M08.02').length, 2)
+  assert.match(run('08.05', { type: 'Accrual', amount: '10', periods: '3', start: today() }), /3.34/)
+})
+test('VAT held without current rules, excess held, timeout needs enquiry', () => {
+  const { post, run } = sample('Accountant')
+  post('09.01', {
+    ref: 'vat',
+    tax: 'VAT',
+    start: today(),
+    end: future(5),
+    decision: 'Applicable',
+    authority: 'test',
+    reviewReference: 'demo',
+  })
+  assert.throws(() =>
+    run('09.02', {
+      registration: 'VAT',
+      invoiceDate: future(6),
+      document: 'Invoice',
+      eligible: '20',
+      recoverable: '20',
+    }),
+  )
+  assert.match(
+    run('08.03', { customer: 'sample', invoice: 'test', receipt: 'r', gross: '20', received: '23.45' }),
+    /unapplied 3.45/,
+  )
+  post('10.01', {
+    ref: 'pay',
+    party: 'Demo',
+    lastFour: '1234',
+    verification: 'Verified',
+    evidence: 'review',
+  })
+  const v = {
+    ref: 'tx',
+    beneficiary: 'PAY',
+    line: 'A',
+    amount: '10',
+    action: 'Send',
+    outcome: 'Timeout',
+  }
+  post('10.03', v)
+  assert.throws(() => run('10.03', v))
+  post('10.03', { ...v, ref: 'check', action: 'Enquiry', outcome: 'Settled' })
+  assert.throws(() => run('10.03', v))
+})
