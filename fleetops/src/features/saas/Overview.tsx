@@ -156,7 +156,7 @@ const panel: Panel = {
               >
                 {[
                   ['Annualized', mrr * 12],
-                  ['Payments received', paid],
+                  ['Payments applied', paid],
                   ['Outstanding', open],
                   ['Overdue', late],
                 ].map(([label, val]) => (

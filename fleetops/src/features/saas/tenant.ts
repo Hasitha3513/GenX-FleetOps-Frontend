@@ -4,6 +4,7 @@ import { alertOwner } from './insights.ts'
 import { snapshot, readDirectory, saveDirectory, remember } from '../../services/storage/tenants.ts'
 import {
   modules,
+  provisioned,
   type Member,
   today,
   type Company,
@@ -107,6 +108,7 @@ export function bind(data: Platform, s: Session, db: Db) {
     const person = db.hr?.people.find((x) => x.id === row.employee)
     if (
       !row.active ||
+      !provisioned(row) ||
       (row.until && row.until < today()) ||
       (row.employee && person?.status !== 'Active') ||
       (row.role === 'Driver' && (!person?.driver || person.operator === 'no'))

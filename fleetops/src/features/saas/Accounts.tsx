@@ -1,8 +1,10 @@
+import { prepareAdmin } from './adminLogin'
+import { reserve, activate } from './enrollment'
 import { grants } from './policy'
 import { useState, useEffect } from 'react'
 import { username } from './company'
 import { permissions } from '../../enterprise/access'
-import { check, makeMember, type Company } from './model'
+import { capacity, check, makeMember, type Company } from './model'
 import { loadTenant } from './tenant'
 import { Form, List, type Panel } from './common'
 import type { Db } from '../../domain'
@@ -21,7 +23,7 @@ export default {
   title: 'User accounts',
   section: 'Identity',
   scope: 'owner',
-  view: function Accounts({ c, save }) {
+  view: function Accounts({ c, save, fail }) {
     const { db, error } = useDirectory(c)
     if (!db) return <p>{error || 'Loading HR directory…'}</p>
     const people = db.hr!.people.filter((e) => e.status === 'Active')
@@ -39,13 +41,34 @@ export default {
             people.find((e) => e.id === m.employee)?.name ||
               (m.employee ? 'Inactive' : 'Principal owner'),
             m.role,
-            m.active ? 'Active' : 'Disabled',
+            !m.active ? (
+              'Disabled'
+            ) : m.invitation?.stage === 'Accepted' ? (
+              <button
+                onClick={() =>
+                  save('Member activated · ' + m.login, (t, d) => {
+                    check(
+                      people.some((p) => p.id === m.employee),
+                      'Inactive employee',
+                    )
+                    activate(d, t, m.login)
+                  })
+                }
+              >
+                Activate access
+              </button>
+            ) : m.invitation?.stage === 'Invited' ? (
+              'Invited · seat held through ' + m.invitation.holdUntil
+            ) : (
+              'Active'
+            ),
             m.employee && (
               <button
                 onClick={() =>
-                  save('Membership updated', (t) => {
+                  save('Membership updated', (t, d) => {
                     const a = t.members.find((x) => x.login === m.login)!
                     a.active = !a.active
+                    if (a.active) capacity(t, d.plans.find((p) => p.name === t.plan)!)
                     a.epoch++
                   })
                 }
@@ -56,7 +79,7 @@ export default {
           ])}
         />
         <Form
-          label="Create demo account"
+          label="Invite employee"
           fields={{
             'employee|Employee': people
               .filter((e) => !c.members.some((m) => m.employee === e.id))
@@ -64,38 +87,73 @@ export default {
             'name|Username prefix': 'text',
             'role|Role': roles,
           }}
-          submit={(v) =>
-            save('Account created · sign in with the displayed username', (t, d) => {
-              const login = v.name.toLowerCase() + '@' + c.code
-              check(
-                /^[a-z0-9._-]+$/.test(v.name.toLowerCase()) &&
-                  !t.members.some(
-                    (m) =>
-                      m.login === login ||
-                      username(m.login, t).toLowerCase() ===
-                        v.name.toLowerCase() + '.' + t.code.toLowerCase() ||
-                      m.employee === v.employee,
-                  ),
-                'Use a unique username and employee.',
-              )
-              check(
-                t.members.length < (d.plans.find((p) => p.name === t.plan)?.users || 0),
-                'No available seats',
-              )
-              const emp = people.find((e) => e.id === v.employee)
-              check(
-                emp && (v.role !== 'Driver' || emp.driver),
-                'Select a licensed operator for Driver access.',
-              )
-              const account = makeMember(login, v.role, v.employee)
-              check(
-                grants(d, t, account).pages.length,
-                'This role has no enabled ERP pages. Check Module access or choose a different role.',
-              )
-              t.members.push(account)
-            })
-          }
-        />
+          submit={async (v) => {
+            try {
+              const credential = await prepareAdmin({ ...v, adminUsername: v.name }, c.code)
+              save('Invitation created · share the temporary password privately', (t, d) => {
+                const login = v.name.toLowerCase() + '@' + c.code
+                check(
+                  /^[a-z0-9._-]+$/.test(v.name.toLowerCase()) &&
+                    !t.members.some(
+                      (m) =>
+                        m.login === login ||
+                        username(m.login, t).toLowerCase() ===
+                          v.name.toLowerCase() + '.' + t.code.toLowerCase() ||
+                        m.employee === v.employee,
+                    ),
+                  'Use a unique username and employee.',
+                )
+                check(
+                  roles.includes(v.role) && credential.prefix.toLowerCase() === v.name.toLowerCase(),
+                  'Select a valid role and username prefix',
+                )
+                const emp = people.find((e) => e.id === v.employee)
+                check(
+                  emp && (v.role !== 'Driver' || emp.driver),
+                  'Select a licensed operator for Driver access.',
+                )
+                const account = makeMember(login, v.role, v.employee)
+                check(
+                  grants(d, t, account).pages.length,
+                  'This role has no enabled ERP pages. Check Module access or choose a different role.',
+                )
+                account.adminLogin = credential
+                reserve(d, t, account)
+              })
+            } catch (error) {
+              fail((error as Error).message)
+            }
+          }}
+        >
+          <p>
+            A seat is held for seven days. The invitee must change their password, then an administrator
+            activates access. No invitation is sent outside this browser.
+          </p>
+          <div className="saFields">
+            <label>
+              Temporary password
+              <input
+                type="password"
+                name="temporaryPassword"
+                required
+                minLength={10}
+                maxLength={128}
+                autoComplete="new-password"
+              />
+            </label>
+            <label>
+              Confirm password
+              <input
+                type="password"
+                name="confirmPassword"
+                required
+                minLength={10}
+                maxLength={128}
+                autoComplete="new-password"
+              />
+            </label>
+          </div>
+        </Form>
       </article>
     )
   },

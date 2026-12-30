@@ -29,7 +29,6 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import {
-  signIn,
   memberships,
   type Session,
   validSession,
@@ -140,8 +139,10 @@ export function Console({ directory }: { directory: Platform }) {
       platform ? v.scope !== 'owner' : v.scope === 'all' || (admin && v.scope !== 'platform'),
     )
   function switchCompany(id: string) {
-    remember(JSON.stringify(signIn(data, login, id)))
-    location.reload()
+    const next = choices.find((t) => t.id === id)
+    if (!next) return
+    remember('')
+    location.replace('?saas=1&switch=' + encodeURIComponent(username(login, next)))
   }
   function go(next: string, id = target) {
     select(id)

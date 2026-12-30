@@ -1,5 +1,6 @@
 export type Fields = Record<string, string>
 export type Member = {
+  invitation?: { stage: 'Invited' | 'Accepted' | 'Activated'; holdUntil: string; activated?: string }
   adminLogin?: import('./adminLogin.ts').AdminLogin
   login: string
   employee: string
@@ -158,6 +159,12 @@ export function effective(c: Company, date = today()) {
   if (!['Active', 'Trial', 'Grace'].includes(c.status) || c.renew >= date) return c.status
   return (Date.parse(date) - Date.parse(c.renew)) / 86400000 <= c.days ? 'Grace' : 'Read only'
 }
+export function provisioned(m: Member) {
+  return !m.invitation || m.invitation.stage === 'Activated'
+}
+export function seats(c: Company, day = today()) {
+  return c.members.filter((m) => provisioned(m) || (m.active && m.invitation!.holdUntil >= day)).length
+}
 export function capacity(c: Company, p: Plan) {
   if (c.mode || c.pages)
     check(
@@ -165,7 +172,7 @@ export function capacity(c: Company, p: Plan) {
         ((c.mode !== 'garage' && !c.pages?.includes('customers')) || p.modules.includes('Maintenance')),
       'Plan must support the selected ERP workspace.',
     )
-  check(c.size <= p.fleet && c.members.length <= p.users, 'Plan below current fleet or account usage')
+  check(c.size <= p.fleet && seats(c) <= p.users, 'Plan below current fleet or account usage')
 }
 export function payment(c: Company, id: string, ref: string) {
   const bill = c.items.find((x) => x.kind === 'Invoice' && x.id === id)
@@ -182,6 +189,7 @@ export function validSession(c: Company, s: Session) {
   return (
     c.id === s.id &&
     m?.active &&
+    provisioned(m) &&
     !m.adminLogin?.temporary &&
     m.epoch === s.epoch &&
     (!m.until || m.until >= today()) &&

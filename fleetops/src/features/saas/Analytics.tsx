@@ -1,7 +1,7 @@
 import { Bars, Panel as Chart, Ring } from '../../components/Insights'
 import { useState } from 'react'
 import { Grid, List, type Panel } from './common'
-import { money, effective } from './model'
+import { money, effective, seats } from './model'
 import { totals } from './metrics'
 export default {
   title: 'Subscription analytics',
@@ -29,7 +29,7 @@ export default {
             ['Annualized', money(v.arr)],
             ['Outstanding', money(v.open)],
             ['Overdue', money(v.late)],
-            ['Payments recorded', money(v.paid)],
+            ['Payments applied', money(v.paid)],
           ]}
         />
         {list.length > 0 && (
@@ -71,7 +71,7 @@ export default {
                   ...(
                     [
                       [t.size, p.fleet, 'plant'],
-                      [t.members.length, p.users, 'users'],
+                      [seats(t), p.users, 'users'],
                     ] as const
                   ).map(([n, max, k]) => (
                     <label key={k}>

@@ -4,7 +4,7 @@ Run `npm ci` and `npm run dev:fleetops` from the repository root with Node 24. A
 
 ## Company sign in
 
-Use `Username.CompanyCode`. A username with dots is supported. FleetOps reads the final suffix as the company code and opens that membership directly. Use the uppercase code as the public demo password. For example, use `owner.ABC` with `ABC`. The separate platform demo uses `platform` with `FLEETOPS`. These values simulate sign-in locally and are public. Never enter real credentials.
+Use `Username.CompanyCode`. A username with dots is supported. FleetOps reads the final suffix as the company code and opens that membership directly. For legacy sample accounts only, use the uppercase code as the public demo password. For example, use `owner.ABC` with `ABC`. The separate platform demo uses `platform` with `FLEETOPS`. These values simulate sign-in locally and are public. Never enter real credentials.
 
 Existing internal IDs such as `owner@abc` stay unchanged for historical records. The sign-in form expects the dot format. Sign out before changing identities.
 
@@ -14,11 +14,11 @@ Company administrators can select **Manage business profile** from Overview. Pla
 
 ## Try the demo
 
-1. Enter `platform` to inspect five company profiles, plans, usage and payments. Select the company in the header before editing its settings. Sign out using the sidebar.
+1. Enter `platform` to inspect company profiles, plans, usage and payments. Select the company in the header before editing its settings. Sign out using the sidebar.
 2. Enter `owner.ABC`. Choose **Open FleetOps ERP**, create a project, then reload. Return through **Company console**. Open **Data & recovery** to take a snapshot. Restoring a snapshot replaces ERP records and invalidates member sessions. It leaves commercial and identity settings in place.
-3. Enter `owner.METRO` and check that the new project is absent. Use `director.ABC` or `director.METRO` for an account with both memberships. The suffix selects the initial company. Switch between its authorized memberships from the header.
+3. Enter `owner.METRO` and check that the new project is absent. Use `director.ABC` or `director.METRO` for an account with both memberships. The suffix selects the initial company. Switch from the header and authenticate again for the target company.
 4. Try `driver.ABC`, `hr.ABC` or `stores.METRO`. The console resolves membership and checks the employee. Use **Open FleetOps ERP** to enter the corresponding operational workspace.
-5. For a blank company, use **Companies → New company** as platform admin. Open the draft from the directory, edit the business profile and save a registration number, record a principal representative and mark the sample document review Verified. Open **Provisioning** to start a 14-day trial. Sign in as `owner.<CODE>`. Start by creating projects, HR records and Master Plant entries. Configure transfer duties using active company accounts before requesting transfers.
+5. For a blank company, use **Companies → New company** as platform admin. Open the draft from the directory, edit the business profile and save a registration number, record a principal representative and mark the sample document review Verified. Open **Provisioning** to start a 14-day trial. Sign in with the admin username chosen at registration plus `.<CODE>` and replace the temporary password. Start by creating projects, HR records and Master Plant entries. Configure transfer duties using active company accounts before requesting transfers.
 
 | Company | Login | Initial plant count |
 | --- | --- | ---: |
@@ -28,7 +28,7 @@ Company administrators can select **Manage business profile** from Overview. Pla
 | Green Earth Holdings | owner.GREEN | 120 |
 | City Equipment Rentals | owner.CITY | 200 |
 
-The five registers share fictional examples. Plant numbers are unique within a company. A number can recur in a different company.
+These five registers share fictional examples. Plant numbers are unique within a company. A number can recur in a different company.
 
 ## Delivery map
 
@@ -66,6 +66,20 @@ The shared localStorage key `fleetops.platform.v1` contains the directory, membe
 The login simulates identity. Frontend route checks, role filters and project restrictions demonstrate intended behaviour. Financial approval ceilings apply to console requests. Existing ERP operations retain their own approval logic. A console approval does not post a payment, stock movement or fuel issue. Organizational units are planning records and do not create operational projects or stores. Diagnostic access exposes a summary only.
 
 Backend work remains on hold. Production needs authenticated identity, server-enforced policies, isolated company databases, durable backups and audit, concurrency control and provider integrations. No payments, messages, domain changes, remote provisioning or model calls leave the preview. The assistant uses keyword matching and explicit rules. Automated checks run on ERP saves while the app is open.
+
+## Applying SAAS-Standards to FleetOps
+
+Reference [GenX SaaS architecture, Revision 9](https://github.com/Hasitha3513/SAAS-Standards/tree/60d5cc9/GenX-SaaS-Architecture/Saas). The following scenarios exercise a subset of the contracts in browser storage.
+
+| Reference | How to verify | Expected result |
+| --- | --- | --- |
+| 16 · R901, 41 · membership | Invite an active HR employee with a temporary password. Change it on first sign-in. Return to the company console as administrator and activate the accepted member. | Acceptance alone grants no operational access. A seven-day demo seat hold expires independently of the invitation. Activation rechecks plan capacity. |
+| 41 · company scope | Switch from director.ABC to director.METRO. Cancel or enter an invalid password. | No Metro session is granted. A valid target sign-in loads that company's register. |
+| 16 · R903, 47 · reconciliation, 52 · FX21 | As platform operator, issue an LKR 100 invoice using a matching sample plan. Record an unknown debit of 60 and a verified deposit of 50. | The deposit stays held and electronic availability is zero. On failure, 50 remains due. On success, 10 needs excess review. The original reference cannot be posted twice on that provider account. |
+
+The platform operator simulates finance work in **Invoices & payments**. Only enter evidence for an already-dispatched attempt. There is no payment provider, automatic refund, independent finance approval or server-side locking. Use a single tab. Separate operator identities, durable audit, database isolation and enforcement remain backend work.
+
+For the Senura sample use the company welcome screen and **Forgot password** flow if the initial password has changed. A recovery request reaches the platform console in the same browser profile. Export an encrypted backup before clearing site storage and retain its passphrase separately.
 
 ## Verification
 

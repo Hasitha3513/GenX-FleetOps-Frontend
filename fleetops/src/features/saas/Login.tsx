@@ -40,7 +40,9 @@ export function Login({ data }: { data: Platform }) {
   const direct = new URLSearchParams(window.location.search).get('company')?.toLowerCase() === 'sce'
   const [sent, setSent] = useState(false)
   const [changing, change] = useState(false)
-  const [name, set] = useState(direct && sce ? sce.name : ''),
+  const [name, set] = useState(
+      direct && sce ? sce.name : new URLSearchParams(window.location.search).get('switch') || '',
+    ),
     [pass, password] = useState(direct && sce?.temporary ? samplePassword : ''),
     [error, fail] = useState(''),
     [visible, reveal] = useState(false),
@@ -123,6 +125,17 @@ export function Login({ data }: { data: Platform }) {
                       next,
                       String(form.get('confirm')),
                     )
+                    if (identify(updated, name).member?.invitation?.stage === 'Accepted') {
+                      saveDirectory(JSON.stringify(updated), original)
+                      remember('')
+                      change(false)
+                      password('')
+                      pending(false)
+                      fail(
+                        'Invitation accepted. Your company administrator must activate access before you can sign in.',
+                      )
+                      return
+                    }
                     const { session, url } = await loginDestination(updated, name, next)
                     saveDirectory(JSON.stringify(updated), original)
                     remember(JSON.stringify(session))

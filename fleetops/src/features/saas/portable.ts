@@ -1,5 +1,6 @@
 import { validate } from '../../enterprise/restore.ts'
 import {
+  seats,
   check,
   uid,
   validSession,
@@ -179,7 +180,7 @@ export function restoreDirectory(d: Platform, current: Company, a: Archive, id: 
   else
     check(
       plan.fleet >= a.live.db.vehicles.length &&
-        plan.users >= c.members.length &&
+        plan.users >= seats(c) &&
         a.plan.modules.every((k) => plan.modules.includes(k)),
       'Destination plan is incompatible. Check subscription limits.',
     )

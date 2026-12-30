@@ -113,6 +113,10 @@ export async function authenticate(d: Platform, input: string, pass: string) {
   const s = signIn(d, m.login, c.id)
   if (m.adminLogin.temporary)
     throw new FirstLogin('Change your temporary password before opening GeneX FleetOps.')
+  check(
+    !m.invitation || m.invitation.stage === 'Activated',
+    'Invitation accepted. Ask your company administrator to activate access.',
+  )
   return s
 }
 export async function replaceTemporary(
@@ -129,10 +133,11 @@ export async function replaceTemporary(
   check(m.adminLogin?.temporary, 'Temporary password is no longer valid.')
   check(next !== pass, 'Choose a different password from the temporary one.')
   m.adminLogin = await credential(m.adminLogin.prefix, next, confirm, c.code, false)
+  if (m.invitation?.stage === 'Invited') m.invitation.stage = 'Accepted'
   m.epoch++
   copy.rev++
   copy.events.unshift({
-    action: 'Admin changed temporary password',
+    action: m.invitation?.stage === 'Accepted' ? 'Invitation accepted' : 'Temporary password changed',
     company: c.id,
     login: m.login,
     at: new Date().toISOString(),

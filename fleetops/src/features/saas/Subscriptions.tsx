@@ -1,5 +1,5 @@
 import { Form, Checks, Grid, type Panel } from './common'
-import { modules, capacity, effective, check, money } from './model'
+import { seats, modules, capacity, effective, check, money } from './model'
 export default {
   title: 'Plans & subscriptions',
   section: 'Commercial',
@@ -12,7 +12,7 @@ export default {
             [c.plan, money(plan.price)],
             ['Status', effective(c)],
             ['Plant', c.size + ' / ' + plan.fleet],
-            ['Seats', c.members.length + ' / ' + plan.users],
+            ['Seats', seats(c) + ' / ' + plan.users],
           ]}
         />
         <article>
@@ -29,6 +29,14 @@ export default {
               submit={(v) =>
                 save('Subscription updated', (t) => {
                   capacity(t, data.plans.find((p) => p.name === v.plan)!)
+                  check(Number.isSafeInteger(+v.days) && +v.days >= 0, 'Invalid grace period')
+                  if (
+                    t.status !== v.status ||
+                    t.plan !== v.plan ||
+                    t.renew !== v.renew ||
+                    t.days !== +v.days
+                  )
+                    t.members.forEach((m) => m.epoch++)
                   Object.assign(t, v, { days: +v.days })
                 })
               }
@@ -67,7 +75,13 @@ export default {
                         modules: v.Modules.split(',').filter(Boolean),
                       }
                       check(
-                        next.users && next.fleet && next.modules.length,
+                        Number.isSafeInteger(next.price) &&
+                          next.price >= 0 &&
+                          Number.isSafeInteger(next.users) &&
+                          next.users > 0 &&
+                          Number.isSafeInteger(next.fleet) &&
+                          next.fleet > 0 &&
+                          next.modules.length,
                         'Select modules and positive limits',
                       )
                       d.companies.filter((t) => t.plan === name).forEach((t) => capacity(t, next))

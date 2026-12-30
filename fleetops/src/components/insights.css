@@ -116,7 +116,7 @@
 .adminHub .foBanner {
   background:
     linear-gradient(94deg, #102033 0%, #112336 43%, #0c192878 70%, #07172959 100%),
-    url('/fleet-service.webp') right 51%/59% auto no-repeat,
+    url('/fleetops/fleet-service.webp') right 51%/59% auto no-repeat,
     #102033;
   display: flex;
   justify-content: space-between;
@@ -505,7 +505,8 @@
       85% auto,
       auto;
     background-image:
-      linear-gradient(90deg, #102033 8%, #102033ed 38%, #0b182654 98%), url('/fleet-service.webp');
+      linear-gradient(90deg, #102033 8%, #102033ed 38%, #0b182654 98%),
+      url('/fleetops/fleet-service.webp');
   }
   .foPanel {
     padding: 16px;

@@ -231,7 +231,7 @@ export function FleetInsights({ db, open }: { db: Db; open?: (p: string) => void
             </span>
             <span>LKR</span>
           </div>
-          <div className="foPlot" aria-label="Monthly revenue and operating costs in LKR">
+          <div className="foPlot" role="img" aria-label="Monthly revenue and operating costs in LKR">
             <ResponsiveContainer height="100%" width="100%">
               <AreaChart data={series} margin={{ top: 10, right: 14, left: 0, bottom: 0 }}>
                 <defs>
@@ -278,7 +278,7 @@ export function FleetInsights({ db, open }: { db: Db; open?: (p: string) => void
             )
           }
         >
-          <div className="foScroll">
+          <div className="foScroll" tabIndex={0}>
             {db.projects.map((p) => (
               <div className="foTank" key={p.id}>
                 <div>
@@ -310,7 +310,7 @@ export function FleetInsights({ db, open }: { db: Db; open?: (p: string) => void
             )
           }
         >
-          <div className="foScroll">
+          <div className="foScroll" tabIndex={0}>
             {jobs.map((j) => {
               const v = db.vehicles.find((x) => x.id === j.vehicle)
               return (
