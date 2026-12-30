@@ -1,0 +1,44 @@
+.controlDesk {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.controlDesk article,
+.controlDesk label,
+.controlDesk select,
+.controlDesk input {
+  min-width: 0;
+  max-width: 100%;
+}
+.controlDesk article {
+  overflow-wrap: anywhere;
+}
+.controlDesk textarea {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #b7cbd1;
+  border-radius: 8px;
+}
+.controlDesk dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+  gap: 12px;
+}
+.controlDesk dt {
+  color: #51616b;
+  font-size: 13px;
+}
+.controlDesk dd {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.controlDesk .controlResult {
+  background: #eef6f5;
+  border-left: 4px solid #08766a;
+  padding: 12px;
+  color: #124940;
+}
+.controlDesk button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}

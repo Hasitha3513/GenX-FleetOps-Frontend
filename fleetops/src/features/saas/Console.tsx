@@ -55,6 +55,7 @@ const navIcons: Record<string, LucideIcon> = {
   Modules: Boxes,
   Billing: Receipt,
   Workflow: ClipboardCheck,
+  Controls: ShieldCheck,
   Provision: Server,
   Operations: Database,
   Security: LockKeyhole,
@@ -89,7 +90,12 @@ export function Console({ directory }: { directory: Platform }) {
   }, [])
 
   const login = session?.login || ''
-  const platform = login === 'platform'
+  const platform =
+    login === 'platform' &&
+    session?.id === '' &&
+    session.epoch === 0 &&
+    Date.now() >= session.started &&
+    Date.now() - session.started < 7200000
   const count = platform ? requests(data).length : 0
   const choices = platform ? data.companies : memberships(data, login)
   const c = choices.find((t) => t.id === target)!
@@ -153,6 +159,12 @@ export function Console({ directory }: { directory: Platform }) {
   }
   function save(action: string, fn: (t: Company, d: Platform) => void) {
     try {
+      check(
+        session &&
+          JSON.stringify(session) === remember() &&
+          (!platform || Date.now() - session.started < 7200000),
+        'Session changed. Sign in again.',
+      )
       if (!platform) {
         check(session && validSession(c, session), 'Session expired')
         check(

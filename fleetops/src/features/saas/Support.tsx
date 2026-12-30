@@ -1,5 +1,5 @@
 import { Form, List, type Panel } from './common'
-import { uid } from './model'
+import { check, uid } from './model'
 export default {
   title: 'Support tickets',
   section: 'Operations',
@@ -38,14 +38,28 @@ export default {
               x.issue,
               x.priority,
               state,
-              active
-                ? 'GeneX FleetOps · ' +
-                  c.members.length +
-                  ' accounts · ' +
-                  c.plan +
-                  ' · access ends ' +
-                  new Date(+x.expires).toLocaleTimeString()
-                : '',
+              active && platform ? (
+                <button
+                  onClick={() =>
+                    save('Diagnostic read · ' + x.id, (t) => {
+                      const grant = t.items.find((i) => i.kind === 'Ticket' && i.id === x.id)
+                      check(grant?.status === 'Granted' && +grant.expires > Date.now(), 'Grant expired')
+                      window.alert(t.name + ' · ' + t.plan + ' · ' + t.members.length + ' accounts')
+                    })
+                  }
+                >
+                  Read diagnostics
+                </button>
+              ) : active ? (
+                'GeneX FleetOps · ' +
+                c.members.length +
+                ' accounts · ' +
+                c.plan +
+                ' · access ends ' +
+                new Date(+x.expires).toLocaleTimeString()
+              ) : (
+                ''
+              ),
               state !== 'Closed' && (
                 <>
                   {platform && !active && state !== 'Requested' && (
