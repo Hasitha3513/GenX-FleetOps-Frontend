@@ -3,7 +3,14 @@ import { governance } from './governance.ts'
 import { finance } from './finance.ts'
 import { payroll } from './payroll.ts'
 import { operations } from './operations.ts'
-const rules: Record<string, Spec> = { ...governance, ...finance, ...payroll, ...operations }
+import { assurance } from './assurance.ts'
+const rules: Record<string, Spec> = {
+  ...governance,
+  ...finance,
+  ...payroll,
+  ...operations,
+  ...assurance,
+}
 export const catalog = [
   {
     id: 'M01.01',
@@ -478,5 +485,89 @@ export const catalog = [
     group: 'Maintenance',
     name: 'Shutdown planning',
     rule: 'Completing one work order cannot lift a shared equipment restriction.',
+  },
+  {
+    id: 'M31.01',
+    group: 'Compliance',
+    name: 'Risk and controls',
+    rule: 'Use one approved scoring scale. Escalate exposure above tolerance and retain review rationale.',
+  },
+  {
+    id: 'M31.02',
+    group: 'Compliance',
+    name: 'Policies and obligations',
+    rule: 'Do not infer compliance from uploaded files alone. Require a decision for overdue or incomplete evidence.',
+  },
+  {
+    id: 'M31.03',
+    group: 'Compliance',
+    name: 'Incidents and safety',
+    rule: 'A failed safety inspection leaves the relevant restriction active. Limit identity details to the investigation team.',
+  },
+  {
+    id: 'M31.04',
+    group: 'Compliance',
+    name: 'Audit and findings',
+    rule: 'Control owner cannot close own material finding. Preserve evidence and failed retests.',
+  },
+  {
+    id: 'M31.05',
+    group: 'Compliance',
+    name: 'Privacy requests',
+    rule: 'Withhold third-party data from exports. Check retention obligations and holds before erasure.',
+  },
+  {
+    id: 'M31.06',
+    group: 'Compliance',
+    name: 'Audit trail and evidence',
+    rule: 'Only the trusted writer appends events. Neither the subject nor an auditor can modify prior entries. Denied actions never log credentials.',
+  },
+  {
+    id: 'M31.07',
+    group: 'Compliance',
+    name: 'Business continuity and recovery exercises',
+    rule: 'Restoration time and missing data are separate tests. Include tenant isolation in recovery evidence.',
+  },
+  {
+    id: 'M33.01',
+    group: 'Integrations',
+    name: 'API clients and scopes',
+    rule: 'Scope cannot exceed the service identity. Reject missing context and audit denied methods.',
+  },
+  {
+    id: 'M33.02',
+    group: 'Integrations',
+    name: 'Webhooks and events',
+    rule: 'One event reference persists across attempts. Reject unapproved destinations and redact secret headers.',
+  },
+  {
+    id: 'M33.03',
+    group: 'Integrations',
+    name: 'CSV imports and mapping',
+    rule: 'Reject duplicate source keys and detect file changes after preview. Preserve row number and reason for every rejection.',
+  },
+  {
+    id: 'M33.04',
+    group: 'Integrations',
+    name: 'Bank and clock adapters',
+    rule: 'Advance the cursor only after durable processing. Replay a window without duplicating punches or bank movements.',
+  },
+  {
+    id: 'M33.05',
+    group: 'Integrations',
+    name: 'Retries and reconciliation',
+    rule: 'A reused key with changed content is a conflict. Check uncertain payment outcomes before replay.',
+  },
+  {
+    id: 'M33.06',
+    group: 'Integrations',
+    name: 'Transactional outbox',
+    rule: 'A failed source transaction produces no event. A crash after delivery may repeat the same event key and must not repeat its business effect.',
+  },
+  {
+    id: 'M33.07',
+    group: 'Integrations',
+    name: 'Interface version changes',
+    rule: 'Do not silently reinterpret a field. Preserve the previous version until affected consumers have a reviewed transition.',
   },
 ].map((x) => ({ ...x, ...rules[x.id] }))

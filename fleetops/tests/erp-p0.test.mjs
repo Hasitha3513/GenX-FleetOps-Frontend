@@ -286,3 +286,38 @@ test('Stop-by-stop remaining capacity and POD split', () => {
   assert.throws(() => run('24.05', proof))
   assert.match(run('24.05', { ...proof, quarantineBin: 'Q1' }), /quarantine 1/)
 })
+test('P0 assurance: 93 controls, CSV, replay, retention and recovery', () => {
+  assert.equal(catalog.length, 93)
+  const { run, post } = sample()
+  const csv = { ref: 'a', source: 'test', keyColumn: 'id', csv: 'id,name\n1,sample' }
+  assert.throws(() => run('33.03', { ...csv, csv: csv.csv + '\n1,duplicate' }), /Row 3/)
+  post('33.03', csv)
+  assert.throws(() => run('33.03', csv), /imported/)
+  assert.throws(() =>
+    run('31.05', {
+      action: 'Erase',
+      thirdParty: 'Excluded',
+      retention: 'Hold',
+      requestCode: 'r',
+      decision: 'review',
+    }),
+  )
+  assert.match(
+    run('31.07', {
+      exercise: 'a',
+      targetMinutes: '60',
+      actualMinutes: '30',
+      allowedLossMinutes: '5',
+      lostMinutes: '6',
+      isolation: 'Passed',
+      evidence: 'test',
+    }),
+    /time pass · loss fail/,
+  )
+  const v = { ref: 'evt', key: 'event', fingerprint: 'v1', operation: 'Attempt', outcome: 'Unknown' }
+  post('33.05', v)
+  assert.throws(() => run('33.05', v))
+  assert.throws(() => run('33.05', { ...v, fingerprint: 'v2', operation: 'Enquiry' }))
+  post('33.05', { ...v, ref: 'q', operation: 'Enquiry', outcome: 'Settled' })
+  assert.throws(() => run('33.05', v))
+})

@@ -8,11 +8,23 @@ import { ledger, fields, state, evaluate, review, submit, canUse, type F } from 
 import './controls.css'
 
 const label = (key: string) => key.replace(/([A-Z])/g, ' $1').replace(/^./, (x) => x.toUpperCase())
-function Controls({ data, c, login, platform, save }: Context) {
+function Controls(ctx: Context) {
+  const [workflow, show] = useState('')
+  return <Desk key={ctx.data.rev} {...ctx} workflow={workflow} show={show} />
+}
+function Desk({
+  data,
+  c,
+  login,
+  platform,
+  save,
+  workflow,
+  show,
+}: Context & { workflow: string; show: (id: string) => void }) {
   const { db, error } = useDirectory(c, !platform)
   const allowed = catalog.filter((x) => canUse(data, c, login, x.id))
   const [group, choose] = useState(''),
-    [code, pick] = useState(''),
+    [code, pick] = useState(workflow),
     [query, search] = useState(''),
     [values, set] = useState<F>({})
   if (!allowed.length)
@@ -34,10 +46,15 @@ function Controls({ data, c, login, platform, save }: Context) {
   const select = (key: string) => {
     set({})
     pick(key)
+    show(key)
     search('')
   }
   const choices = (type: string, key: string): string[][] | undefined => {
     if (type.includes('|')) return type.split('|').map((x) => [x, x])
+    if (key === 'sourceRef')
+      return all
+        .filter((x) => x.status === 'Approved' && x.code !== 'M33.06')
+        .map((x) => [x.code + '/' + x.ref, x.code + ' · ' + x.ref])
     if (type === 'member') return c.members.filter((x) => x.active).map((x) => [x.login, x.login])
     if (type === 'part') return db?.parts.map((p) => [p.id, p.sku + ' · ' + p.name]) || []
     if (type === 'store') return db?.stores.map((p) => [p.id, p.name]) || []
@@ -82,10 +99,11 @@ function Controls({ data, c, login, platform, save }: Context) {
           <label>
             Area
             <select
+              aria-label="Area"
               value={current.group}
               onChange={(e) => {
                 choose(e.target.value)
-                select('')
+                select(allowed.find((x) => x.group === e.target.value)?.id || '')
               }}
             >
               {[...new Set(allowed.map((x) => x.group))].map((g) => (
@@ -95,7 +113,7 @@ function Controls({ data, c, login, platform, save }: Context) {
           </label>
           <label>
             Workflow
-            <select value={current.id} onChange={(e) => select(e.target.value)}>
+            <select aria-label="Workflow" value={current.id} onChange={(e) => select(e.target.value)}>
               {allowed
                 .filter((x) => x.group === current.group)
                 .map((x) => (
@@ -107,6 +125,22 @@ function Controls({ data, c, login, platform, save }: Context) {
           </label>
         </div>
         <p>{current.rule}</p>
+        {current.id === 'M24.03' && <p>Enter minutes from midnight, from 0 to 1439.</p>}
+        {current.id === 'M25.01' && (
+          <p>After approval, use Replace meter in the ERP with the same plant, serial and reading.</p>
+        )}
+        {current.id === 'M02.06' && (
+          <p>Supply comma-separated methods such as GET,POST. Never paste credentials.</p>
+        )}
+        {current.id === 'M16.04' && (
+          <p>Enter a reviewed calculation. This preview does not determine legal rates.</p>
+        )}
+        {current.id === 'M01.05' && !platform && (
+          <p>
+            Only the platform operator can initiate releases. A company administrator reviews them here.
+          </p>
+        )}
+
         {canUse(data, c, login, current.id, 'post') && (
           <form
             className="saEdit"
@@ -119,6 +153,30 @@ function Controls({ data, c, login, platform, save }: Context) {
           >
             <div className="saFields">
               {fields('ref ' + current.schema).map(({ key, type, optional }) => {
+                if (type === 'lines')
+                  return (
+                    <label key={key}>
+                      CSV · plain text, header and source key first
+                      <input
+                        type="file"
+                        accept=".csv,text/csv"
+                        onChange={async (e) => {
+                          const f = e.target.files?.[0]
+                          if (f) {
+                            const body =
+                              f.size > 12000 ? 'File too large. Choose up to 12 KB.' : await f.text()
+                            set((last) => ({ ...last, [key]: body }))
+                          }
+                        }}
+                      />
+                      <textarea
+                        aria-label="CSV rows"
+                        required
+                        value={values[key] || ''}
+                        onChange={(e) => set({ ...values, [key]: e.target.value })}
+                      />
+                    </label>
+                  )
                 const options = choices(type, key)
                 const attrs = {
                   name: key,
@@ -144,18 +202,18 @@ function Controls({ data, c, login, platform, save }: Context) {
                           </option>
                         ))}
                       </select>
-                    ) : type === 'lines' ? (
-                      <textarea {...attrs} rows={5} />
                     ) : (
                       <input
                         {...attrs}
                         maxLength={180}
                         type={
-                          type === 'date'
-                            ? 'date'
-                            : type === 'amount' || type === 'int'
-                              ? 'number'
-                              : 'text'
+                          key === 'month'
+                            ? 'month'
+                            : type === 'date'
+                              ? 'date'
+                              : type === 'amount' || type === 'int'
+                                ? 'number'
+                                : 'text'
                         }
                         min="0"
                         step={type === 'amount' ? '0.01' : '1'}

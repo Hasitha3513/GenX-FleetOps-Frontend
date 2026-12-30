@@ -279,7 +279,10 @@ export function Console({ directory }: { directory: Platform }) {
         )}
         {problem && <p role="alert">{problem}</p>}
         {notice && <p role="status">{notice}</p>}
-        <View key={page + c.id + data.rev} {...{ data, c, platform, member, login, go, save, fail }} />
+        <View
+          key={page + c.id + (page === 'Controls' ? '' : data.rev)}
+          {...{ data, c, platform, member, login, go, save, fail }}
+        />
         <footer>{c.profile.footer} · Frontend preview · Synthetic data in this browser only</footer>
       </main>
     </div>

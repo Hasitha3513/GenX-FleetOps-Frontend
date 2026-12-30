@@ -26,15 +26,13 @@ export function attach(s: State, db: Db) {
   db.controlState = {
     holds: holds(s),
     reserved: reserved(s).map((x) => ({ part: x.part, store: x.store, qty: +x.qty })),
-    meters: s
-      .rows('M25.01')
-      .map((x) => ({
-        plant: x.plant,
-        serial: x.serial,
-        reading: +x.reading,
-        old: +x.previous,
-        ref: x.ref,
-      })),
+    meters: s.rows('M25.01').map((x) => ({
+      plant: x.plant,
+      serial: x.serial,
+      reading: +x.reading,
+      old: +x.previous,
+      ref: x.ref,
+    })),
   }
 }
 function available(v: F, s: State) {
@@ -49,7 +47,7 @@ function available(v: F, s: State) {
         ))
   )
 }
-function safety(code: string, extra: string) {
+export function safety(code: string, extra: string) {
   return spec(
     plant + 'action:Block|Release release?:' + code + ' inspection:Failed|Passed evidence ' + extra,
     (v, s) => {

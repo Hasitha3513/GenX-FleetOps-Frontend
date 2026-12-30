@@ -357,7 +357,7 @@ export const finance = {
       for (const [key, max] of [
         ['statement', money(v.incoming) + money(v.outgoing)],
         ['bookLine', money(v.bookAmount)],
-      ]) {
+      ] as const) {
         const prior = p.filter((x) => x[key] === v[key])
         check(sum(prior, 'matched') + money(v.matched) <= max, 'Split exceeds unmatched amount.')
       }
