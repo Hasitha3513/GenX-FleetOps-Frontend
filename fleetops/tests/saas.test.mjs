@@ -20,3 +20,10 @@ test('P06 resolve username and reject arbitrary company IDs', () => {
   assert.throws(() => signIn(d, 'owner@abc', d.companies[1].id))
   assert.throws(() => signIn(d, 'unknown'))
 })
+test('P07 explicit choice for a director, suspension removes only one membership', () => {
+  const d = initial()
+  assert.throws(() => signIn(d, 'director'))
+  assert.equal(memberships(d, 'director').length, 2)
+  d.companies[0].status = 'Suspended'
+  assert.equal(signIn(d, 'director').id, d.companies[1].id)
+})

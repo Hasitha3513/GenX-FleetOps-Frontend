@@ -1,11 +1,17 @@
 import { useState } from 'react'
 import { Layers3 } from 'lucide-react'
-import { type Platform, signIn } from './model'
+import { type Platform, signIn, memberships } from './model'
 import { remember } from '../../services/storage/tenants'
 export function Login({ data }: { data: Platform }) {
   const [name, set] = useState(''),
     [error, fail] = useState('')
+  const [pick, choose] = useState('')
   function enter(username: string, id?: string) {
+    if (!id && memberships(data, username.trim().toLowerCase()).length > 1) {
+      choose(username.trim().toLowerCase())
+      fail('')
+      return
+    }
     try {
       remember(JSON.stringify(signIn(data, username, id)))
       location.reload()
@@ -42,6 +48,16 @@ export function Login({ data }: { data: Platform }) {
           </label>
           <button className="saPrimary">Continue</button>
         </form>
+        {pick && (
+          <div>
+            <h3>Select company</h3>
+            {memberships(data, pick).map((t) => (
+              <button key={t.id} onClick={() => enter(pick, t.id)}>
+                {t.name}
+              </button>
+            ))}
+          </div>
+        )}
         {error && <p role="alert">{error}</p>}
         <p>Try a demo profile</p>
         {['platform', 'owner@abc', 'hr@abc', 'driver@abc', 'stores@metro', 'director'].map((x) => (

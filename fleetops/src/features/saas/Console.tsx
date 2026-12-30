@@ -1,3 +1,4 @@
+import { signIn } from './model'
 import { Login } from './Login'
 import { memberships, type Session } from './model'
 import { useEffect, useState } from 'react'
@@ -39,6 +40,10 @@ export function Console() {
   const menu = Object.entries(panels).filter(([, v]) =>
     platform ? v.scope !== 'owner' : v.scope === 'all' || (admin && v.scope !== 'platform'),
   )
+  function switchCompany(id: string) {
+    remember(JSON.stringify(signIn(data, login, id)))
+    location.reload()
+  }
   function go(next: string, id = target) {
     select(id)
     show(next)
@@ -98,7 +103,11 @@ export function Console() {
           <span>
             <Building2 size={18} /> {login}
           </span>
-          <select aria-label="Company context" value={c.id} onChange={(e) => go(page, e.target.value)}>
+          <select
+            aria-label="Company context"
+            value={c.id}
+            onChange={(e) => (platform ? go(page, e.target.value) : switchCompany(e.target.value))}
+          >
             {choices.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name}
