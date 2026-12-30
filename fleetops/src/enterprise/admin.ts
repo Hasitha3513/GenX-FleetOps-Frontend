@@ -6,7 +6,8 @@ import type { Actor } from './access.ts'
 
 // Use the existing unrestricted identity so old audits and maker/checker rules
 // still refer to the same person after the change in display name.
-export const roleName = (a: Actor) => (a.role === 'Administrator' ? 'Super Admin' : a.role)
+export const roleName = (a: Actor) =>
+  a.role === 'Administrator' ? (a.rights ? 'Company admin' : 'Super Admin') : a.role
 export const administrator = (list: Actor[]) =>
   list.find((a) => a.role === 'Administrator' && a.company === 'FleetOps' && !a.project && !a.person)
 

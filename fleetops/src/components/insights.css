@@ -1,0 +1,596 @@
+.foConsole.sa,
+.app {
+  background: #f4f6f9;
+  color: #142337;
+}
+.foConsole.sa main {
+  padding: 22px clamp(16px, 2.3vw, 44px);
+  max-width: 1550px;
+}
+.foConsole .saTop {
+  margin: 0 0 19px;
+  justify-content: space-between;
+  font-weight: 600;
+  color: #304158;
+}
+.foConsole .saTop span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.foConsole .saTop select {
+  font-size: 14px;
+  padding: 9px 14px;
+}
+.foConsole.sa .saRail,
+.app aside {
+  background: #101e2d;
+  color: #fff;
+  border: none;
+  scrollbar-color: #425064 #101e2d;
+}
+.foConsole .saRail h2 {
+  font-size: 25px;
+  letter-spacing: -1px;
+  padding: 0 8px;
+}
+.foConsole .saRail h2 img {
+  width: 32px;
+}
+.foConsole .saRail h2 img,
+.app .brand img,
+.app .mobileBrand img {
+  filter: brightness(0) saturate(100%) invert(79%) sepia(86%) saturate(1349%) hue-rotate(330deg)
+    brightness(104%);
+}
+.foConsole .saRail small {
+  font-size: 12px;
+  color: #acbbca;
+  letter-spacing: 1.1px;
+}
+.foConsole .saRail > small {
+  margin-top: 0;
+  color: #ffca62;
+}
+.foConsole .saRail button,
+.app aside nav button,
+.app aside .bottom button {
+  gap: 11px;
+  color: #dce4ef;
+  white-space: normal;
+  text-align: left;
+  font-weight: 530;
+}
+.foConsole .saRail button svg {
+  flex-shrink: 0;
+}
+.foConsole .saRail button:hover,
+.app aside button:hover {
+  background: #25394e;
+  color: white;
+}
+.foConsole .saRail button.chosen,
+.app aside nav button.active {
+  background: #ffbe39;
+  color: #111f2d;
+  font-weight: 750;
+}
+.app aside .brand {
+  color: white;
+}
+.app aside :is(h4, small) {
+  color: #adbed2;
+}
+.app .bottom {
+  border-color: #354254;
+}
+.foConsole button.saPrimary,
+.adminHub .p2Panel button.primary,
+.foConsole .foCta,
+.adminHub .foCta {
+  background: #ffbd35;
+  color: #101e30;
+  border: 0;
+  border-radius: 10px;
+  padding: 11px 17px;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 730;
+  cursor: pointer;
+}
+.foConsole button.saPrimary:hover,
+.adminHub .p2Panel button.primary:hover,
+.foConsole .foCta:hover,
+.adminHub .foCta:hover {
+  background: #ffce69;
+  color: #0a1725;
+}
+.foHome,
+.adminHub {
+  container-type: inline-size;
+  min-width: 0;
+  --foGap: 16px;
+  --foBorder: #dfe5ed;
+  --foSub: #526479;
+}
+.foHome .foBanner,
+.adminHub .foBanner {
+  background:
+    linear-gradient(94deg, #102033 0%, #112336 43%, #0c192878 70%, #07172959 100%),
+    url('/fleet-service.webp') right 51%/59% auto no-repeat,
+    #102033;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-radius: 18px;
+  gap: 16px;
+  color: #fff;
+  padding: 26px 30px;
+  min-height: 151px;
+  margin: 0 0 var(--foGap);
+  overflow-wrap: anywhere;
+}
+.foBanner > div {
+  min-width: 0;
+}
+.foBanner .foCta {
+  flex-shrink: 0;
+  box-shadow: 0 3px 9px #14253b25;
+}
+.foBanner .foKicker,
+.adminHub .adminScope {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  color: #ffd37b;
+  text-transform: uppercase;
+  font-weight: 720;
+  font-size: 12px;
+  letter-spacing: 1.55px;
+}
+.foHome .foKicker:before {
+  content: '';
+  height: 3px;
+  width: 26px;
+  background: #ffbf38;
+}
+.foHome .foBanner h1,
+.adminHub .foBanner h1 {
+  color: #fff;
+  font-size: clamp(28px, 3.3cqw, 40px);
+  line-height: 1.14;
+  letter-spacing: -0.045em;
+  font-weight: 730;
+  margin: 7px 0 10px;
+}
+.foBanner .foSub,
+.adminHub .foBanner p {
+  color: #deebf8;
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 0;
+}
+.foSub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.foMetrics,
+.foCharts {
+  display: grid;
+  gap: var(--foGap);
+  margin-bottom: var(--foGap);
+}
+.foMetrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.foCharts {
+  grid-template-columns: minmax(0, 1.48fr) minmax(0, 1fr);
+}
+.foCharts.foEqual {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.foPanel,
+.foHome .foMetric,
+.adminHub .foMetric {
+  background: #fff;
+  border: 1px solid var(--foBorder);
+  border-radius: 16px;
+  box-shadow: 0 2px 5px #1b335205;
+  padding: 21px;
+  min-width: 0;
+  margin: 0;
+  color: #112238;
+  overflow-wrap: anywhere;
+}
+.foHome .foMetric,
+.adminHub .foMetric {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 5px;
+  white-space: normal;
+  font: inherit;
+  text-align: left;
+  padding: 16px 19px;
+  transition:
+    border-color 0.18s,
+    box-shadow 0.18s;
+}
+.foHome button.foMetric:hover,
+.adminHub button.foMetric:hover {
+  background: white;
+  border-color: #edb642;
+  box-shadow: 0 3px 10px #1634500c;
+}
+.foMetricLabel {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+  line-height: 1.3;
+  font-weight: 620;
+  color: #34475d;
+}
+.foMetricLabel svg {
+  box-sizing: content-box;
+  flex: none;
+  padding: 7px;
+  border-radius: 10px;
+  color: #885600;
+  background: #fff1ce;
+}
+.foMetric:nth-child(2) svg {
+  color: #2861a6;
+  background: #e8f1fe;
+}
+.foMetric:nth-child(3) svg {
+  color: #096c62;
+  background: #dff5f1;
+}
+.foMetric:nth-child(4) svg {
+  color: #985028;
+  background: #fff0e6;
+}
+.foMetric strong {
+  font-size: clamp(20px, 2.6cqw, 32px);
+  font-weight: 760;
+  line-height: 1.25;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+}
+.foHint {
+  font-size: 13px;
+  color: var(--foSub);
+  line-height: 1.45;
+}
+.foPanelTitle,
+.foTank > div:first-child,
+.foRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+.foPanelTitle {
+  margin-bottom: 15px;
+  min-height: 34px;
+  flex-wrap: wrap;
+}
+.foPanel .foPanelTitle h2 {
+  font-size: 18px;
+  letter-spacing: -0.4px;
+  line-height: 1.3;
+  color: #101f30;
+  font-weight: 700;
+  margin: 0;
+}
+.foToggle {
+  display: flex;
+  gap: 3px;
+  background: #eef2f6;
+  padding: 4px;
+  border-radius: 9px;
+}
+.foToggle button,
+.foPanel .foText {
+  background: transparent;
+  border: none;
+  font-weight: 660;
+  font-size: 13px;
+  min-height: 29px;
+  border-radius: 6px;
+  padding: 5px 10px;
+  color: #465b72;
+}
+.foToggle button[aria-pressed='true'] {
+  background: white;
+  color: #132539;
+  box-shadow: 0 1px 4px #15223820;
+}
+.foToggle button:hover,
+.foPanel .foText:hover,
+.foPanel button.foRow:hover {
+  background: #fff6e2;
+  color: #17273b;
+}
+.foPanel .foText {
+  color: #805100;
+  background: #fff5d9;
+}
+.foSeries {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  margin: 0 0 7px;
+  font-size: 13px;
+  color: var(--foSub);
+}
+.foSeries span {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+.foSeries span:last-child {
+  margin-left: auto;
+}
+.foPanel i {
+  display: inline-block;
+  height: 10px;
+  width: 10px;
+  border-radius: 3px;
+  background: #ffb527;
+  flex: none;
+}
+.foSeries span:nth-child(2) i {
+  background: #285478;
+}
+.foPlot {
+  height: 204px;
+  min-width: 0;
+}
+.foRingBlock {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  min-height: 225px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.foRing {
+  width: clamp(125px, 14cqw, 184px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.foRing > div {
+  width: 76%;
+  height: 76%;
+  border-radius: 50%;
+  background: white;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-direction: column;
+}
+.foRing b {
+  font-size: clamp(20px, 2.25cqw, 30px);
+  letter-spacing: -1px;
+}
+.foRing span,
+.foRow span,
+.foTank span {
+  color: var(--foSub);
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 450;
+}
+.foKey {
+  flex: 1 1 148px;
+  min-width: 0;
+  font-size: 14px;
+}
+.foKey > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+}
+.foKey span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.foKey b {
+  margin-left: auto;
+}
+.foScroll {
+  max-height: 240px;
+  overflow: auto;
+  scrollbar-width: thin;
+  padding-right: 4px;
+}
+.foPanel .foRow,
+.foPanel button.foRow {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border: none;
+  background: white;
+  border-radius: 0;
+  padding: 11px 0;
+  gap: 10px;
+  font-size: 14px;
+  text-align: left;
+  white-space: normal;
+  line-height: 1.5;
+}
+.foPanel .foRow + .foRow {
+  border-top: 1px solid #ebeff4;
+}
+.foRow b,
+.foTank b {
+  display: block;
+  font-size: 14px;
+  line-height: 1.45;
+  font-weight: 640;
+}
+.foRow em {
+  font:
+    600 12px/1.45 'DM Sans Variable',
+    sans-serif;
+  background: #e2f5ef;
+  color: #106256;
+  padding: 4px 9px;
+  border-radius: 16px;
+  white-space: nowrap;
+}
+.foRow em.late {
+  background: #ffeedc;
+  color: #8b3a17;
+}
+.foTank {
+  padding: 7px 0 14px;
+}
+.foTank span {
+  white-space: nowrap;
+}
+.foTrack {
+  height: 7px;
+  background: #e9eef3;
+  border-radius: 5px;
+  margin-top: 8px;
+  overflow: hidden;
+}
+.foTrack div {
+  height: 100%;
+  border-radius: 5px;
+}
+@container (max-width:850px) {
+  .foCharts,
+  .foCharts.foEqual {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .foRingBlock {
+    min-height: 0;
+  }
+  .foRing {
+    width: 155px;
+  }
+  .foMetricLabel {
+    font-size: 13px;
+  }
+  .foMetrics {
+    gap: 10px;
+  }
+  .foHome .foMetric,
+  .adminHub .foMetric {
+    padding: 13px;
+  }
+}
+@container (max-width:700px) {
+  .foMetrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .adminHub .foBanner,
+  .foHome .foBanner {
+    padding: 21px;
+    align-items: flex-start;
+    flex-direction: column;
+    background-size:
+      auto,
+      85% auto,
+      auto;
+    background-image:
+      linear-gradient(90deg, #102033 8%, #102033ed 38%, #0b182654 98%), url('/fleet-service.webp');
+  }
+  .foPanel {
+    padding: 16px;
+  }
+  .foMetricLabel {
+    flex-wrap: wrap;
+  }
+  .foMetricLabel svg {
+    padding: 5px;
+  }
+  .foRing {
+    width: 135px;
+  }
+  .foTank > div:first-child {
+    flex-wrap: wrap;
+  }
+  .foPanelTitle h2 {
+    font-size: 17px;
+  }
+  .foBanner .foSub {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 800px) {
+  .foConsole.sa main {
+    padding: 16px;
+  }
+  .foConsole .saRail {
+    padding: 9px;
+    scrollbar-width: thin;
+  }
+  .foConsole .saRail button {
+    white-space: nowrap;
+  }
+  .foConsole .saTop {
+    gap: 12px;
+  }
+  .foConsole .saRail h2 {
+    padding: 0 10px;
+  }
+  .foConsole .saTop span {
+    font-size: 14px;
+  }
+  .foConsole .saTop select {
+    width: 100%;
+  }
+}
+.adminHub {
+  width: 100%;
+  min-width: 0;
+}
+.foPanel .foToggle button {
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 650;
+  min-height: 28px;
+  padding: 4px 10px;
+  color: #41536b;
+}
+.foPanel .foToggle button[aria-pressed='true'] {
+  background: #172d45;
+  color: white;
+}
+.foPanel .foToggle button:hover {
+  background: #ffcc60;
+  color: #17273b;
+}
+.app .shell > header button.primary {
+  background: #ffbe39;
+  color: #121f30;
+  border-color: #ffbe39;
+}
+.foPanel .foPanelTitle .foText {
+  color: #774b00;
+  background: #fff3d4;
+  border: 0;
+  min-height: 30px;
+}
+@media (max-width: 800px) {
+  .foConsole.sa .saRail {
+    height: auto;
+    position: static;
+  }
+  .foConsole .saRail > small {
+    display: none;
+  }
+}

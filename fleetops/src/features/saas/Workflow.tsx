@@ -33,7 +33,10 @@ export default {
               }
             />
           )}
-          <List rows={c.rules.map((r) => [r.type, r.first, 'Above ' + r.limit, r.second])} />
+          <List
+            labels="Process|First reviewer|Threshold|Final reviewer"
+            rows={c.rules.map((r) => [r.type, r.first, 'Above ' + r.limit, r.second])}
+          />
         </article>
         <article>
           <h2>Submit a request</h2>
@@ -57,6 +60,7 @@ export default {
         <article>
           <h2>Decision history</h2>
           <List
+            labels="Request|Requester|Amount|History|Status|Next step"
             rows={c.items
               .filter(
                 (x) =>

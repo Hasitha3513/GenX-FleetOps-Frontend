@@ -1,0 +1,66 @@
+.foConsole .portable header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border-radius: 12px;
+  background: #122538;
+  color: white;
+  padding: 18px;
+}
+.foConsole .portable header svg {
+  color: #ffbf38;
+  flex: none;
+}
+.foConsole main article.portable header h2 {
+  margin: 0;
+  color: white;
+}
+.portable header span {
+  display: block;
+  color: #dfe9f6;
+  font-size: 14px;
+  margin-top: 4px;
+}
+.backupGrid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+}
+.foConsole .portable form {
+  display: grid;
+  min-width: 0;
+  border: 1px solid #d9e2ed;
+  border-radius: 12px;
+  padding: 18px;
+  gap: 13px;
+  background: #f7f9fc;
+}
+.portable h3 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 17px;
+  margin: 0;
+}
+.foConsole .portable label {
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+  min-width: 0;
+}
+.foConsole .portable input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.foConsole .portable input[type='file'] {
+  padding: 7px;
+}
+.foConsole .portable .backupPreview {
+  margin-top: 16px;
+  border-color: #e8b747;
+  background: #fff9e9;
+}
+.portable .backupPreview p {
+  margin: 0;
+}

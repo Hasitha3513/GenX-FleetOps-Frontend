@@ -59,3 +59,16 @@ export function remember(value?: string) {
   }
   return sessionStorage.getItem('fleetops.active') || ''
 }
+
+export function exportStamp(
+  id: string,
+  value?: { time: string; fingerprint: string; verified: boolean },
+): typeof value {
+  const key = 'fleetops.export.' + id
+  if (value) localStorage.setItem(key, JSON.stringify(value))
+  try {
+    return JSON.parse(localStorage.getItem(key) || 'null') || undefined
+  } catch {
+    return undefined
+  }
+}

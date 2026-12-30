@@ -253,121 +253,257 @@ body:has(.sa) {
   }
 }
 .sa.saLogin {
+  min-height: 100svh;
   display: grid;
-  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
-  background: #f6f9fa;
-  align-items: center;
+  grid-template-columns: 52fr 48fr;
+  background: white;
+  align-items: stretch;
+  color: #111e2c;
+  font-size: 16px;
 }
-.saHero {
-  background: radial-gradient(ellipse at bottom right, #145951, transparent 70%), #0c2935;
-  color: white;
-  align-self: stretch;
+.foPhoto {
+  isolation: isolate;
+  position: relative;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: clamp(30px, 5vw, 90px);
-  gap: 40px;
+  padding: clamp(36px, 4vw, 78px);
+  color: white;
+  background: #121e29;
+  overflow: hidden;
 }
-.saWordmark {
-  font-size: 27px;
-  font-weight: 720;
+.foPhoto img,
+.foPhoto:after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -2;
+  object-fit: cover;
+}
+.foPhoto:after {
+  z-index: -1;
+  content: '';
+  background: linear-gradient(
+    180deg,
+    #06101fc9,
+    transparent 28%,
+    transparent 48%,
+    #061322ad 72%,
+    #061322ec 98%
+  );
+}
+.foBrand {
   display: flex;
-  gap: 10px;
   align-items: center;
-  letter-spacing: -1px;
+  gap: 10px;
+  font-size: 31px;
+  letter-spacing: -1.4px;
+  font-weight: 820;
 }
-.saWordmark svg,
-.saHero small {
-  color: #83efd2;
+.foBrand svg {
+  color: #ffbd38;
 }
-.saHero h1 {
-  font-size: clamp(35px, 4.55vw, 78px);
-  letter-spacing: -0.05em;
-  line-height: 1.07;
-  margin: 13px 0;
+.foCaption {
+  margin-top: 360px;
 }
-.saHero p {
-  color: #c8e3e2;
-  max-width: 380px;
+.foLabel,
+.foBreak {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+}
+.foLabel:before {
+  content: '';
+  height: 3px;
+  width: 32px;
+  background: #ffb927;
+}
+.saLogin h1 {
+  font-size: clamp(46px, 5vw, 92px);
+  letter-spacing: -0.057em;
+  line-height: 1.01;
+  margin: 18px 0;
+  font-weight: 720;
+}
+.saLogin .foCaption p {
+  color: #f1f4f8;
+  max-width: 410px;
+  margin: 0;
   font-size: 18px;
 }
-.saRoute {
-  max-width: 530px;
-  width: 100%;
+.saLogin .foForm {
+  display: grid;
+  place-items: center;
+  padding: 44px 8%;
+  margin: 0;
 }
-.saLogin article {
-  width: min(86%, 472px);
-  margin: 40px auto;
-  padding: clamp(22px, 3vw, 46px);
-  box-shadow: 0 12px 40px #142f3510;
-}
-.saLogin small,
-.saProfile small {
-  letter-spacing: 1.6px;
-  font-weight: 700;
-  font-size: 11px;
+.foAccount {
+  width: min(100%, 420px);
+  min-width: 0;
 }
 .saLogin h2 {
-  font-size: 30px;
-  letter-spacing: -1px;
-  margin: 8px 0;
+  font-weight: 760;
+  font-size: clamp(36px, 3.1vw, 54px);
+  line-height: 1.1;
+  letter-spacing: -0.052em;
+  margin: 15px 0 10px;
 }
-.saLogin p {
-  margin: 8px 0 19px;
-  font-size: 14px;
+.saLogin .foAccount p {
+  font-size: 16px;
+  line-height: 1.55;
+  margin: 0;
+  color: #586878;
+}
+.saLogin .foAccount p[role='alert'] {
+  color: #941c18;
+  margin-top: 10px;
+}
+.saLogin form {
+  margin-top: 32px;
 }
 .saLogin label {
-  margin: 17px 0;
+  font-weight: 650;
+  margin: 19px 0 8px;
+  font-size: 15px;
 }
-.saLogin input {
-  width: 100%;
-  height: 46px;
+.foField {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 15px;
+  color: #64748a;
+  border: 1px solid #cad2dd;
+  border-radius: 11px;
+  height: 54px;
 }
-.saSecret {
-  position: relative;
+.foField:focus-within {
+  border-color: #2558b7;
+  box-shadow: 0 0 0 3px #2257af18;
 }
-.saSecret input {
-  padding-right: 50px;
-}
-.saSecret button {
-  position: absolute;
-  top: 4px;
-  right: 4px;
+.saLogin .foField input,
+.saLogin .foField button {
   border: 0;
+  outline: none;
+  flex: 1;
+  padding: 0;
+  font-size: 16px;
+  background: transparent;
 }
-.saLogin .saPrimary {
+.saLogin .foField input {
+  height: 100%;
+}
+.saLogin .foField button {
+  color: inherit;
+  flex: 0;
+}
+.saLogin button:focus-visible {
+  outline: 3px solid #2763ce;
+  outline-offset: 3px;
+}
+.saLogin .foSubmit {
   width: 100%;
   justify-content: center;
-  height: 46px;
-  margin-bottom: 7px;
+  border: 0;
+  padding: 15px;
+  font-size: 17px;
+  background: #ffbc35;
+  border-radius: 11px;
+  margin-top: 25px;
+  color: #111b28;
+  font-weight: 760;
 }
-.sa summary {
-  cursor: pointer;
-  color: var(--accent);
-  font-weight: 650;
+.saLogin .foSubmit:hover {
+  background: #f6ad18;
 }
-.saLogin details button {
-  margin: 3px;
-  font-size: 13px;
-  padding: 6px;
+.foBreak {
+  margin: 30px 0 19px;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 14px;
+  font-weight: 530;
+  color: #677484;
+}
+.foBreak:before,
+.foBreak:after {
+  content: '';
+  height: 1px;
+  flex: 1;
+  background: #dee4ea;
+}
+.foQuick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.saLogin .foQuick button {
+  flex: 1;
+  white-space: nowrap;
+  justify-content: center;
+  min-height: 46px;
+  color: #182638;
+  font-size: 14px;
+}
+.saLogin .foQuick button:hover,
+.saLogin .foOptions button:hover {
+  background: #fff7e4;
+  border-color: #d59a18;
+}
+.saLogin .foAccount .foHelp {
+  margin-top: 18px;
+  font-size: 14px;
+  color: #596979;
+}
+.foOptions {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  padding: 12px 0;
+}
+@media (max-height: 800px) {
+  .foCaption {
+    margin-top: 255px;
+  }
+  .saLogin .foForm {
+    padding-block: 28px;
+  }
 }
 @media (max-width: 800px) {
   .sa.saLogin {
     display: block;
   }
-  .saHero {
-    padding: 23px;
-    gap: 0;
+  .foPhoto {
+    height: clamp(140px, 23vh, 230px);
+    padding: 22px 6%;
   }
-  .saHero > div:nth-child(2),
-  .saRoute {
+  .foPhoto img {
+    object-position: 50% 52%;
+  }
+  .foBrand {
+    font-size: 25px;
+  }
+  .foBrand svg {
+    width: 30px;
+  }
+  .foCaption {
     display: none;
   }
-  .saLogin article {
-    width: 92%;
-    margin: 20px auto;
+  .saLogin .foForm {
+    padding: 32px 6%;
+  }
+  .saLogin form {
+    margin-top: 20px;
+  }
+  .saLogin .foQuick button {
+    font-size: 14px;
+    padding: 9px;
   }
 }
+
 .saProfile header,
 .saRelated {
   display: flex;
@@ -416,4 +552,146 @@ body:has(.sa) {
 }
 .saBusiness form > button {
   margin-right: 10px;
+}
+.foConsole .adminSetup {
+  grid-column: 1/-1;
+  width: 100%;
+  padding: 18px;
+  background: #f4f7fb;
+  border: 1px solid #dce4ec;
+  border-left: 4px solid #ffbc35;
+  border-radius: 12px;
+  margin: 16px 0;
+}
+.foConsole .adminSetup h3 {
+  font-size: 17px;
+  margin: 0;
+}
+.foConsole .adminSetup p,
+.foConsole .adminSetup small {
+  font-size: 14px;
+  color: #46586f;
+}
+.foConsole .adminSetup .saFields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+}
+.foConsole .adminSetup label {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+.foConsole .adminSetup input {
+  width: 100%;
+  min-width: 0;
+}
+.foForm .backToLogin {
+  margin-top: 12px;
+  border: 0;
+  background: transparent;
+  color: #213851;
+  font-weight: 600;
+}
+.saLogin .foAccount .sceAccount {
+  width: 100%;
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 12px;
+  padding: 10px 14px;
+  height: auto;
+  background: #f6f8fb;
+  color: #102237;
+  border: 1px solid #dce3ec;
+  border-radius: 11px;
+  font-size: 15px;
+}
+.saLogin .sceAccount span {
+  flex: 1;
+}
+.saLogin .sceAccount small {
+  display: block;
+  margin-top: 3px;
+  font-size: 14px;
+  font-weight: 400;
+  color: #465970;
+}
+.saLogin .foAccount .sceAccount:hover {
+  background: #fff8e7;
+  border-color: #e7aa2b;
+}
+.saLogin .sceRecovery {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #f2f6fa;
+}
+.saLogin .sceRecovery p {
+  margin: 0 0 8px;
+  color: #36475b;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.saLogin .sceRecovery button {
+  background: none;
+  padding: 0;
+  border: 0;
+  font-weight: 700;
+  color: #164b80;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.saLogin .foAccount .foWelcome {
+  font-size: clamp(26px, 3vw, 36px);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.foWelcome + p {
+  margin: 12px 0 28px;
+  color: #596674;
+  line-height: 1.55;
+}
+.saLogin .resetLink,
+.sa .resetBanner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.saLogin .resetLink {
+  justify-content: space-between;
+  margin: 10px 0;
+}
+.saLogin .resetLink button {
+  color: #154d80;
+  padding: 4px 0;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: underline;
+  border: 0;
+  background: none;
+}
+.sa .resetRow {
+  padding: 18px;
+  margin: 16px 0;
+  border: 1px solid #dde4ed;
+  background: #f7fafd;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.sa .resetBanner {
+  color: #754309;
+  background: #fff6df;
+  border: 1px solid #efd397;
+  margin: 12px 0;
+  padding: 14px;
+  white-space: normal;
+  text-align: left;
+}
+.resetCount {
+  margin-left: auto;
+  background: #ffbf38;
+  color: #152238;
+  border-radius: 12px;
+  padding: 2px 7px;
 }

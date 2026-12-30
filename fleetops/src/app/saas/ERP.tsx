@@ -28,9 +28,9 @@ export function ERP() {
   if (error)
     return (
       <main>
-        <h1>FleetOps</h1>
+        <h1>GeneX FleetOps</h1>
         <p role="alert">{error}</p>
-        <a href="?saas=1">Return to FleetOps</a>
+        <a href="?saas=1">Return to GeneX FleetOps</a>
       </main>
     )
   if (!ready) return <main role="status">Opening company workspace…</main>

@@ -6,7 +6,7 @@ import { changedStatement, ownerAccount } from '../../enterprise/payments'
 import { liveCard } from '../../enterprise/workshop'
 import { roleName } from '../../enterprise/admin'
 import { useState } from 'react'
-import { Plus, Printer, ArrowRight, ChevronRight } from 'lucide-react'
+import { FileBarChart, Plus, Printer, ArrowRight, ChevronRight } from 'lucide-react'
 import {
   useApp,
   Heading,
@@ -39,10 +39,21 @@ function Report({ sheet: s }: { sheet: Sheet }) {
   const [sort, order] = useState(-1)
   const [reverse, flip] = useState(false)
   const visible = columns.map((_, i) => i).filter((i) => !hidden.includes(i))
+  const [query, filter] = useState('')
+  const term = query.trim().toLowerCase()
+  const filtered = term
+    ? s.rows.filter((line) =>
+        visible.some((j) =>
+          String(line[j] ?? '')
+            .toLowerCase()
+            .includes(term),
+        ),
+      )
+    : s.rows
   const rows =
     sort < 0
-      ? s.rows
-      : [...s.rows].sort((a, b) => {
+      ? filtered
+      : [...filtered].sort((a, b) => {
           const x = a[sort],
             y = b[sort]
           const diff =
@@ -54,9 +65,48 @@ function Report({ sheet: s }: { sheet: Sheet }) {
   return (
     <section className="card report">
       <div className="cardhead">
-        <h2>{s.title}</h2>
-        <Export compact onClick={() => csv(s.title, [columns, ...s.rows])} />
+        <div className="reportName">
+          <FileBarChart size={22} />
+          <div>
+            <h2>{s.title}</h2>
+            <span>
+              {num(rows.length)} of {num(s.rows.length)} rows · {visible.length} columns
+            </span>
+          </div>
+        </div>
+        <div className="actions">
+          <Export label="Export CSV" onClick={() => csv(s.title, [columns, ...s.rows])} />
+          {(query || hidden.length > 0 || sort >= 0) && (
+            <Export
+              label="Export view"
+              onClick={() =>
+                csv(s.title + ' view', [
+                  visible.map((i) => columns[i]),
+                  ...rows.map((r) => visible.map((i) => r[i])),
+                ])
+              }
+            />
+          )}
+        </div>
       </div>
+      {s.rows.length > 0 && (
+        <div className="reportTools">
+          <SearchBox q={query} set={filter} hint="Find in this report" />
+          {(query || hidden.length > 0 || sort >= 0) && (
+            <button
+              className="outline"
+              onClick={() => {
+                filter('')
+                order(-1)
+                hide([])
+                flip(false)
+              }}
+            >
+              Reset view
+            </button>
+          )}
+        </div>
+      )}
       {s.rows.length > 0 && columns.length > 1 && (
         <details className="reportOptions">
           <summary>Sort &amp; columns</summary>
@@ -92,18 +142,25 @@ function Report({ sheet: s }: { sheet: Sheet }) {
               </label>
             ))}
           </div>
-          <p className="muted">CSV includes all columns in original order.</p>
+          <p className="muted">
+            Export CSV includes every column in its original order. Export view uses the current filters,
+            columns and sort order.
+          </p>
         </details>
       )}
       <Table
-        key={sort + '-' + reverse}
+        key={sort + '-' + reverse + '-' + query + '-' + hidden.join(',')}
         heads={visible.map((i) => columns[i])}
         list={rows}
         row={(r, i) => (
           <tr key={i}>
             {visible.map((j) => {
               const c = r[j]
-              return <td key={j}>{typeof c === 'number' ? num(c) : c}</td>
+              return (
+                <td className={typeof c === 'number' ? 'numberCell' : undefined} key={j}>
+                  {typeof c === 'number' ? num(c) : c}
+                </td>
+              )
             })}
           </tr>
         )}

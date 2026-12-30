@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react'
+import { Inbox, Search, ChevronRight, ChevronLeft } from 'lucide-react'
+import { isValidElement, useState, type ReactNode } from 'react'
 import type { Company, Fields, Platform, Member } from './model'
 export type Context = {
   data: Platform
@@ -36,39 +37,155 @@ export function Form({
   children,
 }: {
   fields: Record<string, string | string[]>
-  submit: (v: Fields) => void
+  submit: (v: Fields) => void | Promise<void>
   label?: string
   values?: Fields
   children?: ReactNode
 }) {
+  const [saving, setSaving] = useState(false)
   return (
     <form
-      onSubmit={(e) => {
+      className="saEdit"
+      inert={saving}
+      onSubmit={async (e) => {
         e.preventDefault()
-        submit(
-          Object.fromEntries(
-            Array.from(new FormData(e.currentTarget), ([k, v]) => [k, String(v).trim()]),
-          ),
-        )
+        if (saving) return
+        setSaving(true)
+        try {
+          await submit(
+            Object.fromEntries(
+              Array.from(new FormData(e.currentTarget), ([k, v]) => [
+                k,
+                k === 'temporaryPassword' || k === 'confirmPassword' ? String(v) : String(v).trim(),
+              ]),
+            ),
+          )
+        } finally {
+          setSaving(false)
+        }
       }}
     >
       {Object.keys(fields).length > 0 && <FieldGrid fields={fields} values={values} />}
       {children}
-      <button className="saPrimary">{label}</button>
+      <button disabled={saving} className="saPrimary">
+        {saving ? 'Saving…' : label}
+      </button>
     </form>
   )
 }
-export function List({ rows, empty = 'No records yet' }: { rows: ReactNode[][]; empty?: string }) {
+function searchText(cell: ReactNode): string {
+  if (isValidElement<{ children?: ReactNode }>(cell)) return searchText(cell.props.children)
+  if (Array.isArray(cell)) return cell.map(searchText).join(' ')
+  return typeof cell === 'number' || typeof cell === 'string' ? String(cell) : ''
+}
+export function List({
+  rows,
+  labels,
+  empty = 'No records yet',
+}: {
+  rows: ReactNode[][]
+  labels: string
+  empty?: string
+}) {
+  const titles = labels.split('|')
+  const [q, filter] = useState(''),
+    [page, set] = useState(0)
+  const query = q.trim().toLowerCase()
+  const matches = query
+    ? rows.filter((r) => r.some((v) => searchText(v).toLowerCase().includes(query)))
+    : rows
+  const max = Math.max(0, Math.ceil(matches.length / 10) - 1),
+    active = Math.min(page, max)
   return (
-    <div className="saList">
-      {!rows.length && <p>{empty}</p>}
-      {rows.map((row, i) => (
-        <div key={i}>
-          {row.map((v, j) => (
-            <span key={j}>{v}</span>
-          ))}
+    <div className="saLedger">
+      {rows.length > 3 && (
+        <div className="saTableTools">
+          <label>
+            <Search size={17} />
+            <input
+              type="search"
+              aria-label={'Find by ' + titles[0]}
+              placeholder="Search records"
+              value={q}
+              onChange={(e) => {
+                filter(e.target.value)
+                set(0)
+              }}
+            />
+          </label>
+          <span>
+            {matches.length} of {rows.length} records
+          </span>
         </div>
-      ))}
+      )}
+      {matches.length ? (
+        <div className="saGridScroll" role="region" aria-label={titles[0] + ' records'} tabIndex={0}>
+          <table>
+            <thead>
+              <tr>
+                {titles.map((h) => (
+                  <th scope="col" key={h}>
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {matches.slice(active * 10, active * 10 + 10).map((r, i) => (
+                <tr key={i}>
+                  {r.map((v, j) => (
+                    <td key={j} data-label={titles[j]}>
+                      {typeof v === 'string' &&
+                      [
+                        'Active',
+                        'Paid',
+                        'Approved',
+                        'Enabled',
+                        'Disabled',
+                        'Suspended',
+                        'Archived',
+                        'Trial',
+                        'Pending',
+                        'Open',
+                        'Rejected',
+                        'Granted',
+                        'Closed',
+                        'Read only',
+                        'Grace',
+                      ].includes(v) ? (
+                        <span className="suiteTag" data-state={v}>
+                          {v}
+                        </span>
+                      ) : v || v === 0 ? (
+                        v
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="saEmpty">
+          <Inbox size={24} />
+          {query ? 'No matching records' : empty}
+          {query && <button onClick={() => filter('')}>Clear search</button>}
+        </div>
+      )}
+      {max > 0 && (
+        <div className="saPager">
+          <button aria-label="Previous records" disabled={!active} onClick={() => set(active - 1)}>
+            <ChevronLeft size={17} />
+          </button>
+          {active + 1} / {max + 1}
+          <button aria-label="Next records" disabled={active === max} onClick={() => set(active + 1)}>
+            <ChevronRight size={17} />
+          </button>
+        </div>
+      )}
     </div>
   )
 }
@@ -115,7 +232,15 @@ export function FieldGrid({
         const props = { name: key, required, defaultValue: values[key] ?? '' }
         return (
           <label key={key}>
-            {(title || key).replace(/\?$/, '')}
+            <span>
+              {(title || key).replace(/\?$/, '')}
+              {required && (
+                <b className="foRequired" aria-hidden="true">
+                  {' '}
+                  *
+                </b>
+              )}
+            </span>
             {Array.isArray(type) ? (
               <select {...props}>
                 <option value="">Choose…</option>

@@ -1,0 +1,1187 @@
+/* FleetOps visual language for the app shell, records and working documents. */
+:root {
+  --foInk: #112236;
+  --foNav: #101e2d;
+  --foSoft: #f3f6f9;
+  --foEdge: #dce4ec;
+  --foSlate: #52647a;
+  --foGold: #ffbc35;
+  --foWarm: #fff3d4;
+  --foFocus: #946000;
+  --foShadow: 0 3px 10px #132c4606;
+}
+@media screen {
+  body:has(.app),
+  body .app,
+  body .foConsole.sa {
+    background: var(--foSoft);
+    color: var(--foInk);
+    --ink: var(--foInk);
+    --line: var(--foEdge);
+    --muted: var(--foSlate);
+  }
+  body .app aside {
+    background: var(--foNav);
+    border: 0;
+    color: white;
+    scrollbar-color: #435268 var(--foNav);
+  }
+  .app aside .brand {
+    color: #fff;
+  }
+  .app :is(.brand, .mobileBrand) img {
+    filter: brightness(0) saturate(100%) invert(79%) sepia(86%) saturate(1349%) hue-rotate(330deg)
+      brightness(104%);
+  }
+  .app aside nav h4,
+  .app aside .user small {
+    color: #abbdd0;
+  }
+  .app aside :is(nav, .bottom) button {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    color: #dce4ef;
+    white-space: normal;
+    text-align: left;
+    font-weight: 530;
+    padding: 9px 12px;
+    font-size: 14px;
+    line-height: 1.42;
+  }
+  .app aside :is(nav, .bottom) button svg {
+    flex: none;
+  }
+  .app aside :is(nav, .bottom) button:hover {
+    background: #293a50;
+    color: #fff;
+  }
+  .app aside :is(nav, .bottom) button.active {
+    background: var(--foGold);
+    color: var(--foInk);
+    font-weight: 750;
+  }
+  .app aside .bottom {
+    border-color: #33465b;
+  }
+  .app aside .user span {
+    background: #ffcc64;
+    color: #13243b;
+  }
+  .app aside .user > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .app .shell > header {
+    border-bottom: 1px solid var(--foEdge);
+    box-shadow: 0 1px 6px #13243904;
+  }
+  .app .shell > header .find {
+    border-radius: 11px;
+    color: var(--foSlate);
+  }
+  .app .shell > main {
+    gap: 17px;
+    padding-top: 20px;
+  }
+  .app .tenantStrip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .tenantStrip > div:first-child {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .tenantStrip span {
+    font-size: 13px;
+    color: #526479;
+  }
+  .tenantStrip .tenantState {
+    padding: 5px 10px;
+    border-radius: 20px;
+    background: #ffedca;
+    color: #815215;
+  }
+  .tenantStrip button.outline {
+    min-height: 35px;
+    font-size: 13px;
+    background: #fff;
+  }
+  .app .shell main .heading,
+  .foConsole .suiteTitle,
+  .app .boardTop {
+    border-radius: 16px;
+    position: relative;
+    isolation: isolate;
+    padding: 21px 24px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    background: linear-gradient(110deg, #101f30 12%, #1b344c 80%, #213c57);
+    color: white;
+    overflow-wrap: anywhere;
+  }
+  .app .heading::before,
+  .suiteTitle:before,
+  .app .boardTop:before {
+    content: '';
+    position: absolute;
+    inset: 0 0 0 56%;
+    z-index: -1;
+    pointer-events: none;
+    background: repeating-linear-gradient(115deg, transparent 0 17px, #ffffff08 17px 18px);
+    border-radius: 0 16px 16px 0;
+  }
+  .app .heading > div:first-child,
+  .foConsole .suiteTitle > div {
+    min-width: 0;
+    border-left: 4px solid var(--foGold);
+    padding-left: 14px;
+  }
+  .app .shell .heading h1,
+  .foConsole .suiteTitle h1,
+  .app .boardTop h1 {
+    color: white;
+    font-size: clamp(23px, 2.1vw, 32px);
+    font-weight: 740;
+    line-height: 1.18;
+    letter-spacing: -0.035em;
+    margin: 0;
+  }
+  .app .shell .heading p,
+  .app .boardTop p,
+  .app .boardTop .eyebrow {
+    color: #d7e3f0;
+    line-height: 1.48;
+  }
+  .app .heading > .actions:empty {
+    display: none;
+  }
+  .app .heading .actions,
+  .app .boardTop .actions {
+    max-width: 100%;
+    color: var(--foInk);
+  }
+  .foConsole .suiteTitle {
+    margin: 0 0 20px;
+    justify-content: flex-start;
+  }
+  .foConsole .suiteTitle > div {
+    border: 0;
+    padding: 0;
+  }
+  .foConsole .suiteTitle small {
+    display: block;
+    color: #ffd379;
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    font-weight: 720;
+    margin-bottom: 5px;
+  }
+  .foConsole .suiteTitle button {
+    margin-left: auto;
+    border-color: #ffffff30;
+    background: #ffffff12;
+    color: #fff;
+  }
+  .foConsole .suiteTitle button:hover {
+    background: #ffffff2e;
+    color: #fff;
+  }
+  .suiteIcon {
+    display: grid;
+    place-items: center;
+    background: #ffffff10;
+    border: 1px solid #ffffff2b;
+    color: var(--foGold);
+    width: 50px;
+    height: 50px;
+    border-radius: 13px;
+  }
+  .app .card,
+  .foConsole.sa article {
+    background: white;
+    border: 1px solid var(--foEdge);
+    border-radius: 16px;
+    box-shadow: var(--foShadow);
+    min-width: 0;
+  }
+  .app .cardhead,
+  .app .workspaceTitle {
+    row-gap: 11px;
+  }
+  .app .cardhead h2,
+  .app .workspaceTitle h2,
+  .foConsole article h2 {
+    font-weight: 710;
+    letter-spacing: -0.028em;
+    color: #14263b;
+    font-size: 18px;
+    line-height: 1.36;
+    overflow-wrap: anywhere;
+  }
+  .app .cardhead h2:before,
+  .foConsole article > h2:before,
+  .app .workspaceTitle h2:before,
+  .app .adminTitle h2:before {
+    content: '';
+    display: inline-block;
+    width: 4px;
+    height: 1em;
+    vertical-align: -0.1em;
+    background: #ffb624;
+    border-radius: 2px;
+    margin-right: 9px;
+  }
+  .app .cardhead {
+    border-radius: 15px 15px 0 0;
+  }
+  .app .block,
+  .foConsole article {
+    padding: clamp(16px, 1.65vw, 26px);
+  }
+  .app .metrics,
+  .app .boardKpis,
+  .foConsole .saMetrics {
+    gap: 14px;
+  }
+  .app .metrics > .card,
+  .app .boardKpis .card,
+  .foConsole .saMetrics article {
+    position: relative;
+    padding: 18px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .app .metrics > .card > span,
+  .app .boardKpis span,
+  .foConsole .saMetrics small {
+    font-size: 14px;
+    color: #485d73;
+    font-weight: 600;
+  }
+  .app .metrics > .card:before,
+  .app .boardKpis .card:before,
+  .foConsole .saMetrics article:before {
+    content: '';
+    display: block;
+    height: 4px;
+    width: 30px;
+    border-radius: 3px;
+    margin-bottom: 13px;
+    background: var(--foGold);
+  }
+  :is(.app .metrics, .app .boardKpis, .foConsole .saMetrics) > :nth-child(4n + 2):before {
+    background: #4576a2;
+  }
+  :is(.app .metrics, .app .boardKpis, .foConsole .saMetrics) > :nth-child(4n + 3):before {
+    background: #20857f;
+  }
+  :is(.app .metrics, .app .boardKpis, .foConsole .saMetrics) > :nth-child(4n + 4):before {
+    background: #e1784d;
+  }
+  .app .metrics strong,
+  .app .boardKpis strong,
+  .foConsole .saMetrics strong {
+    font-size: clamp(20px, 1.8vw, 29px);
+    letter-spacing: -0.04em;
+    line-height: 1.25;
+    font-variant-numeric: tabular-nums;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .app .shell main nav.workspaceTabs,
+  .app .cpTabs,
+  .app .boardTabs {
+    background: #fff;
+    border: 1px solid var(--foEdge);
+    border-radius: 13px;
+    box-shadow: var(--foShadow);
+    padding: 6px;
+    gap: 5px;
+    margin-bottom: 1px;
+    min-width: 0;
+  }
+  .app .shell main :is(.workspaceTabs, .cpTabs, .boardTabs) button {
+    border: 0;
+    background: transparent;
+    color: #40546a;
+    font-weight: 590;
+    font-size: 14px;
+    border-radius: 9px;
+    padding: 9px 13px;
+    max-width: 100%;
+    white-space: normal;
+    min-height: 38px;
+    margin: 0;
+  }
+  .app .shell main :is(.workspaceTabs, .cpTabs, .boardTabs) button:hover,
+  .app .desk .menu button:hover {
+    color: #18293c;
+    background: var(--foWarm);
+  }
+  .app
+    .shell
+    main
+    :is(.workspaceTabs, .cpTabs, .boardTabs)
+    button:is([aria-current='page'], [aria-pressed='true'], .active),
+  .app .desk .menu button.chosen {
+    background: var(--foNav);
+    color: #fff;
+    box-shadow: inset 0 -3px var(--foGold);
+    font-weight: 680;
+  }
+  .app .desk .menu button {
+    padding: 11px 12px;
+    color: #44586e;
+    line-height: 1.34;
+    font-size: 14px;
+    font-weight: 550;
+  }
+  .app .desk .menu {
+    scrollbar-color: #cad5dd transparent;
+    padding: 10px;
+    min-width: 0;
+  }
+  .app .menu button.chosen svg {
+    color: var(--foGold);
+  }
+  .app .desk .menu .search {
+    border: 1px solid #d6dee6;
+  }
+  .app .shell .cpCard,
+  .app .shell .cpShortcut,
+  .app .typeShelf button {
+    transition:
+      border-color 0.18s,
+      box-shadow 0.18s;
+  }
+  .app .cpCard:hover,
+  .app .cpShortcut:hover,
+  .app .typeShelf button:hover,
+  .app .boardTasks button:hover {
+    border-color: #e6ab34;
+    box-shadow: 0 5px 15px #152b420c;
+  }
+  .app .cpCode,
+  .app .cpShortcut svg,
+  .app button.link,
+  .foConsole .saLink,
+  .foConsole summary {
+    color: #244f72;
+  }
+  .app button.link:hover,
+  .foConsole .saLink:hover {
+    color: #875700;
+  }
+  :is(.app, dialog) button.primary,
+  .app .shell > header button.primary,
+  .foConsole.sa .saPrimary {
+    background: var(--foGold);
+    border: 1px solid #f1b231;
+    color: #101e2d;
+    border-radius: 10px;
+    font-weight: 720;
+    box-shadow: 0 2px 3px #76521e0d;
+  }
+  :is(.app, dialog) button.primary:hover,
+  .app .shell > header button.primary:hover,
+  .foConsole.sa .saPrimary:hover {
+    background: #ffcf6d;
+    border-color: #ecab29;
+    color: #142437;
+  }
+  :is(.app, dialog) button.outline,
+  .foConsole article button:not(.saLink, .saPrimary) {
+    border-radius: 9px;
+    color: #1e3954;
+    background: #fff;
+    border: 1px solid #d2dce7;
+    font-weight: 610;
+  }
+  :is(.app, dialog) button.outline:hover,
+  .foConsole article button:not(.saLink, .saPrimary):hover {
+    background: #fff8e8;
+    color: #704900;
+    border-color: #dfac4a;
+  }
+  :is(.app, dialog) button.outline[aria-pressed='true'] {
+    color: white;
+    background: var(--foNav);
+    border-color: var(--foNav);
+  }
+  .app button,
+  .foConsole button {
+    transition:
+      background 0.15s,
+      border-color 0.15s,
+      color 0.15s,
+      box-shadow 0.15s;
+  }
+  .app :is(button, input, select, textarea, summary):focus-visible,
+  .foConsole :is(button, input, select, textarea, summary):focus-visible {
+    outline: 3px solid #bd7900;
+    outline-offset: 3px;
+  }
+  .app .heading :focus-visible,
+  .app aside button:focus-visible,
+  .foConsole .saRail button:focus-visible {
+    outline: 2px solid #ffcb60;
+    outline-offset: 2px;
+  }
+  :is(.app, dialog) .fields,
+  .app .checks,
+  .foConsole .saFields {
+    gap: 16px;
+    align-items: start;
+  }
+  .foConsole .saFields {
+    grid-template-columns: repeat(auto-fit, minmax(min(228px, 100%), 1fr));
+    margin: 13px 0 19px;
+  }
+  :is(.app, dialog) :is(.fields, .checks, form) label,
+  .foConsole .saFields label {
+    font-size: 14px;
+    color: #30475e;
+    font-weight: 620;
+    line-height: 1.4;
+    min-width: 0;
+    gap: 7px;
+  }
+  :is(.app, dialog)
+    :is(form, .checks, .fields, .tools, .reportOptions)
+    :is(
+      input:not(
+        [hidden],
+        [type='checkbox'],
+        [type='radio'],
+        [type='file'],
+        [type='range'],
+        [type='color']
+      ),
+      select,
+      textarea
+    ),
+  .foConsole.sa
+    :is(
+      input:not([type='checkbox'], [type='radio'], [type='hidden'], [type='range']),
+      select,
+      textarea
+    ) {
+    box-sizing: border-box;
+    border: 1px solid #ccd7e2;
+    background-color: #fbfcfe;
+    color: #172b3e;
+    border-radius: 10px;
+    font-size: 15px;
+    min-height: 44px;
+    font-weight: 480;
+    max-width: 100%;
+    box-shadow: 0 1px 2px #10203b04;
+    transition:
+      border-color 0.15s,
+      box-shadow 0.15s;
+  }
+  .app .search input:not([hidden]),
+  .app .tools .search input:not([hidden]) {
+    box-shadow: none;
+    border: none;
+    background: transparent;
+    padding: 0;
+    outline: 0;
+  }
+  :is(.app, dialog)
+    :is(input, select, textarea):not([type='checkbox'], [type='radio'], [type='range']):focus,
+  .foConsole :is(input, select, textarea):focus,
+  .app .search:focus-within {
+    outline: none;
+    border-color: #b97a06 !important;
+    box-shadow: 0 0 0 3px #f2b23332 !important;
+    background-color: white;
+  }
+  .app input:disabled,
+  .app select:disabled,
+  .foConsole :is(input, select):disabled {
+    background: #eef2f6;
+    color: #566677;
+  }
+  :is(.app, dialog) .fields label:has([required]) > span:first-child:not(.select):after,
+  .foRequired {
+    color: #a04021;
+  }
+  .app :is(input[type='checkbox'], input[type='radio']),
+  .foConsole.sa input[type='checkbox'] {
+    accent-color: #183e60;
+    cursor: pointer;
+  }
+  .app .checks label:has(input[type='checkbox']),
+  .foConsole fieldset label {
+    border-radius: 9px;
+    padding: 9px 12px;
+    background: #f4f7fa;
+  }
+  .app .checks label:has(input:checked),
+  .foConsole fieldset label:has(input:checked) {
+    background: #fff1cc;
+    color: #5b3e0d;
+  }
+  .foConsole fieldset {
+    padding: 18px;
+    border-radius: 13px;
+  }
+  .foConsole legend {
+    padding: 0 7px;
+    font-size: 14px;
+    font-weight: 680;
+  }
+  .foConsole .saEdit {
+    margin: 14px 0;
+  }
+  .foConsole .saBusiness .saEdit {
+    margin: 0;
+  }
+  .foConsole .saEdit > .saPrimary {
+    margin: 6px 0 0 0;
+  }
+  .foConsole .saBusiness .saEdit > button {
+    margin-right: 10px;
+  }
+  .foConsole .saBusiness section + section {
+    border-color: #e1e8ef;
+  }
+  .foConsole article details > summary {
+    padding: 13px 15px;
+    background: #f3f6f9;
+    border-radius: 9px;
+    font-size: 15px;
+  }
+  .foConsole article details[open] > summary {
+    background: #132b43;
+    color: white;
+  }
+  .foConsole .saProfile {
+    border-color: #ffbb31 !important;
+    border-width: 0 0 0 4px !important;
+  }
+  body dialog {
+    border: none;
+    border-radius: 19px;
+    box-shadow: 0 18px 75px #0a1e4145;
+    padding: 0;
+    background: white;
+    color: #13243a;
+  }
+  body dialog::backdrop {
+    background: #0716269e;
+    backdrop-filter: blur(4px);
+  }
+  body dialog > section {
+    padding: 0;
+  }
+  body dialog > section > .cardhead {
+    padding: 20px 24px;
+    background: var(--foNav);
+    border-bottom: 3px solid var(--foGold);
+    margin: 0 0 18px;
+  }
+  body dialog > section > .cardhead h2,
+  body dialog > section > .cardhead button {
+    color: white;
+  }
+  body dialog > section > .cardhead button:hover {
+    background: #35495c;
+  }
+  body dialog > section > :not(.cardhead) {
+    margin-inline: 22px;
+  }
+  body dialog > section > :last-child {
+    margin-bottom: 22px;
+  }
+  body dialog .footer {
+    margin-top: 23px;
+    padding-top: 17px;
+    gap: 10px;
+    border-color: var(--foEdge);
+  }
+  .app .station form {
+    background: #f6f9fc;
+    padding: 17px;
+    border-radius: 14px;
+    border: 1px solid var(--foEdge);
+  }
+  .app .search,
+  .app .tools > .select {
+    background: #f9fbfd;
+    border-radius: 10px;
+  }
+  .app .tools {
+    gap: 12px;
+  }
+}
+@media screen {
+  .saLedger {
+    margin-block: 16px;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .saTableTools,
+  .saPager,
+  .reportTools,
+  .reportName {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .saTableTools,
+  .reportTools {
+    justify-content: space-between;
+    margin-bottom: 14px;
+  }
+  .foConsole .saTableTools label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: #f8fafc;
+    color: #54687c;
+    border: 1px solid #d5dfe9;
+    border-radius: 10px;
+    padding: 0 12px;
+    min-width: 0;
+    width: min(100%, 350px);
+  }
+  .foConsole.sa .saTableTools input[type='search'] {
+    border: none;
+    background: transparent;
+    box-shadow: none !important;
+    padding: 0;
+    width: 100%;
+    min-width: 0;
+  }
+  .foConsole .saTableTools label:focus-within {
+    outline: 2px solid #ae7400;
+  }
+  .saTableTools span,
+  .saPager,
+  .reportName span {
+    color: var(--foSlate);
+    font-size: 13px;
+    font-weight: 520;
+  }
+  .saGridScroll {
+    max-width: 100%;
+    overflow: auto;
+    border: 1px solid var(--foEdge);
+    border-radius: 12px;
+  }
+  .app .overflow,
+  .saGridScroll {
+    scrollbar-width: thin;
+    scrollbar-color: #becbd8 transparent;
+    overscroll-behavior-x: contain;
+  }
+  .saGridScroll table {
+    width: 100%;
+    border-spacing: 0;
+    border-collapse: collapse;
+    text-align: left;
+    font-size: 14px;
+  }
+  .saGridScroll td,
+  .saGridScroll th {
+    padding: 14px 16px;
+    vertical-align: middle;
+    line-height: 1.52;
+    min-width: 105px;
+  }
+  .saGridScroll td:first-child {
+    min-width: 150px;
+    font-weight: 670;
+    color: #162f47;
+  }
+  .saGridScroll th {
+    white-space: nowrap;
+  }
+  .saGridScroll td {
+    overflow-wrap: break-word;
+  }
+  .saGridScroll tr + tr td,
+  .app .overflow tr + tr td {
+    border-top: 1px solid #e6edf3;
+  }
+  .saGridScroll td button {
+    margin: 2px;
+  }
+  .foConsole .saGridScroll td button.saLink {
+    font-size: 15px;
+    color: #173d64;
+    font-weight: 680;
+  }
+  .foConsole .saGridScroll td .saEdit {
+    min-width: 175px;
+    margin: 0;
+  }
+  .foConsole .saGridScroll td .saFields {
+    margin: 0;
+    grid-template-columns: 1fr;
+  }
+  .saGridScroll progress {
+    max-width: 100%;
+    height: 10px;
+    accent-color: #177c74;
+  }
+  .saGridScroll th,
+  .app .overflow th,
+  .app .report th {
+    background: #edf2f7;
+    color: #3c5368;
+    font-weight: 710;
+    font-size: 12px;
+    letter-spacing: 0.045em;
+    text-transform: uppercase;
+    padding-top: 13px;
+    padding-bottom: 13px;
+    border-color: #dce5ed;
+  }
+  .app .overflow th:first-child,
+  .saGridScroll th:first-child {
+    box-shadow: inset 4px 0 var(--foGold);
+  }
+  .app .overflow td,
+  .saGridScroll td {
+    font-variant-numeric: tabular-nums;
+    font-size: 14px;
+  }
+  .app .overflow td.numberCell {
+    text-align: right;
+    font-weight: 610;
+  }
+  .app .overflow tbody tr:nth-child(even),
+  .saGridScroll tbody tr:nth-child(even) {
+    background: #f9fbfd;
+  }
+  .app .overflow tbody tr:hover,
+  .saGridScroll tbody tr:hover {
+    background: #fff8e9;
+  }
+  .app .overflow.isDense td {
+    padding-block: 6px;
+    height: 38px;
+    font-size: 13px;
+  }
+  .app .overflow.isDense img.vehicle {
+    height: 28px;
+  }
+  .app .pager,
+  .saPager {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 9px;
+    padding: 13px 17px;
+    color: #506476;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .app .pager > span {
+    margin-right: auto;
+  }
+  .app .pager label {
+    display: flex;
+    gap: 7px;
+    align-items: center;
+    flex-direction: row;
+    font-size: 13px;
+    margin: 0;
+  }
+  .app .pager select {
+    min-height: 32px;
+    width: auto;
+    font-size: 13px;
+    padding: 5px 8px;
+  }
+  .app .pager button.outline,
+  .foConsole .saPager button {
+    min-height: 33px;
+    height: auto;
+    min-width: 34px;
+    width: auto;
+    padding: 6px 9px;
+  }
+  .saEmpty,
+  .app .empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 30px 15px;
+    flex-wrap: wrap;
+    border: 1px dashed #cad6df;
+    background: #f9fbfd;
+    border-radius: 12px;
+    color: #52677d;
+    font-size: 14px;
+  }
+  .app .empty {
+    border: none;
+  }
+  .suiteTag,
+  .app .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: 20px;
+    font-size: 13px;
+    line-height: 1.42;
+    font-weight: 650;
+    padding: 4px 10px;
+  }
+  .suiteTag {
+    background: #e4f6ef;
+    color: #075f4a;
+    white-space: nowrap;
+  }
+  .suiteTag:before {
+    content: '';
+    border-radius: 50%;
+    background: currentColor;
+    width: 6px;
+    height: 6px;
+  }
+  .suiteTag:is([data-state='Disabled'], [data-state='Archived'], [data-state='Closed']) {
+    background: #eaf0f5;
+    color: #475a70;
+  }
+  .suiteTag:is([data-state='Suspended'], [data-state='Rejected']) {
+    background: #ffe8e5;
+    color: #a12b24;
+  }
+  .suiteTag:is(
+    [data-state='Trial'],
+    [data-state='Pending'],
+    [data-state='Open'],
+    [data-state='Grace'],
+    [data-state='Read only']
+  ) {
+    background: #fff2d5;
+    color: #805311;
+  }
+  .app .report {
+    overflow: hidden;
+  }
+  .app .report > .cardhead {
+    background: linear-gradient(108deg, #13263b, #203c55);
+    padding: 17px 20px;
+    gap: 12px;
+  }
+  .app .reportName {
+    min-width: 0;
+    flex-wrap: nowrap;
+  }
+  .app .card.report .cardhead .reportName h2 {
+    color: white;
+    margin: 0;
+    line-height: 1.4;
+    font-size: 17px;
+  }
+  .app .reportName h2:before {
+    display: none;
+  }
+  .app .reportName svg {
+    color: #ffc347;
+    flex-shrink: 0;
+  }
+  .app .reportName span {
+    color: #cee0ee;
+  }
+  .app .reportTools {
+    padding: 14px 19px 0;
+    margin: 0;
+  }
+  .app .reportTools .search {
+    min-width: 0;
+    width: min(100%, 320px);
+  }
+  .app .report .reportOptions {
+    margin: 0;
+    padding: 14px 20px;
+    background: white;
+    border: none;
+  }
+  .app .report .reportOptions summary {
+    color: #284963;
+    font-size: 14px;
+    font-weight: 660;
+  }
+  .app .reportOptions[open] .actions {
+    background: #f5f8fb;
+    padding: 13px;
+    border-radius: 10px;
+  }
+  .app .reportOptions .actions label:has(input:checked) {
+    color: #173c56;
+    font-weight: 600;
+  }
+  .app .reportOptions input[type='checkbox'] {
+    accent-color: #1d4565;
+  }
+  .app .report .overflow td {
+    height: 49px;
+    line-height: 1.45;
+  }
+  .app .report .isDense td {
+    height: 35px;
+  }
+  .foConsole :is([role='alert'], [role='status']),
+  .app .error,
+  .app .info {
+    border-radius: 11px;
+    padding: 14px 17px;
+    font-weight: 540;
+  }
+  .app .info {
+    background: #e9f2fa;
+    color: #204568;
+  }
+  .app .toast,
+  body .toast {
+    background: #11283d;
+    color: #fff;
+    border-left: 4px solid var(--foGold);
+  }
+}
+@media screen and (max-width: 800px) {
+  .foConsole .suiteTitle,
+  .app .shell main .heading,
+  .app .boardTop {
+    padding: 18px 16px;
+    gap: 12px;
+  }
+  .foConsole .suiteTitle {
+    align-items: center;
+  }
+  .foConsole .suiteTitle > div {
+    flex: 1 1 160px;
+  }
+  .foConsole .suiteTitle button {
+    padding: 8px;
+    font-size: 13px;
+  }
+  .suiteIcon {
+    height: 40px;
+    width: 40px;
+  }
+  .app .shell main .heading .actions {
+    width: 100%;
+    justify-content: flex-start;
+    margin: 0;
+  }
+  .app .heading .actions > button {
+    min-height: 40px;
+    white-space: normal;
+  }
+  .app .tenantStrip > div:first-child {
+    gap: 4px;
+    width: 100%;
+  }
+  .app .tenantStrip span {
+    display: block;
+    width: 100%;
+    font-size: 12px;
+  }
+  .app .tenantStrip .actions {
+    gap: 7px;
+  }
+  .app .tenantStrip .tenantState {
+    width: auto;
+  }
+  .app .shell main nav.workspaceTabs,
+  .app .cpTabs,
+  .app .boardTabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    max-width: 100%;
+  }
+  .app .shell main :is(.workspaceTabs, .cpTabs, .boardTabs) button {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .app .shell > main {
+    gap: 13px;
+    padding-top: 14px;
+  }
+  .app aside nav button,
+  .app aside .bottom button {
+    min-height: 44px;
+  }
+  .app .metrics > .card,
+  .app .boardKpis .card,
+  .foConsole .saMetrics article {
+    padding: 13px;
+  }
+  .app .metrics strong,
+  .app .boardKpis strong,
+  .foConsole .saMetrics strong {
+    font-size: 19px;
+  }
+  .app .report > .cardhead {
+    padding: 16px;
+    align-items: flex-start;
+  }
+  .app .reportTools,
+  .app .report .reportOptions {
+    padding-inline: 14px;
+  }
+  body dialog > section > .cardhead {
+    padding: 16px;
+  }
+  body dialog > section > :not(.cardhead) {
+    margin-inline: 16px;
+  }
+  .app .fields,
+  .app .checks,
+  .foConsole .saFields {
+    gap: 13px;
+  }
+  .app .pager {
+    padding: 12px;
+    gap: 6px;
+  }
+  .app .pager > span {
+    width: 100%;
+  }
+  .foConsole article,
+  .app .block {
+    padding: 15px;
+  }
+  .foConsole .saGridScroll {
+    border: 0;
+    overflow: visible;
+  }
+  .saGridScroll table,
+  .saGridScroll tbody,
+  .saGridScroll tr {
+    display: block;
+  }
+  .saGridScroll thead {
+    position: absolute;
+    clip-path: inset(50%);
+    height: 1px;
+    width: 1px;
+    overflow: hidden;
+  }
+  .saGridScroll tr {
+    border: 1px solid var(--foEdge);
+    border-radius: 12px;
+    padding: 7px 13px;
+    margin-bottom: 11px;
+  }
+  .foConsole .saGridScroll td {
+    display: grid;
+    grid-template-columns: minmax(80px, 32%) minmax(0, 1fr);
+    gap: 10px;
+    min-width: 0;
+    padding: 10px 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  .saGridScroll td:before {
+    content: attr(data-label);
+    font-size: 13px;
+    color: var(--foSlate);
+    font-weight: 570;
+  }
+  .foConsole .saGridScroll td + td {
+    border-top: 1px solid #e6edf3;
+  }
+  .foConsole .saGridScroll td .saEdit {
+    min-width: 0;
+  }
+  .saGridScroll td button {
+    justify-self: start;
+    max-width: 100%;
+    white-space: normal;
+  }
+  .saGridScroll td .suiteTag {
+    justify-self: start;
+  }
+}
+@media print {
+  .tenantStrip .actions,
+  .reportTools,
+  .reportOptions,
+  .pager,
+  .workspaceTabs,
+  .saTableTools,
+  .saPager,
+  .saRail,
+  .saTop,
+  .suiteTitle button,
+  .foConsole footer {
+    display: none !important;
+  }
+  body .app .report {
+    break-inside: auto;
+    overflow: visible;
+    box-shadow: none;
+    border: none;
+  }
+  .report thead,
+  .saGridScroll thead {
+    display: table-header-group;
+  }
+  .report tr,
+  .saGridScroll tr {
+    break-inside: avoid;
+  }
+  .report th,
+  .report td,
+  .saGridScroll td,
+  .saGridScroll th {
+    font-size: 10pt;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    padding: 6px;
+    border-bottom: 1px solid #b5bfca;
+  }
+  .reportName span {
+    font-size: 10pt;
+  }
+  .saGridScroll table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .foConsole.sa {
+    display: block;
+  }
+}
+
+.app aside button.brand {
+  font-size: 1.17rem;
+  letter-spacing: -0.65px;
+  padding-left: 16px;
+  white-space: nowrap;
+}
+.sa .saRail h2 {
+  font-size: 1.1rem;
+  white-space: nowrap;
+  letter-spacing: -0.6px;
+}
+.saLogin .foBrand,
+.app .mobileBrand {
+  font-size: clamp(1rem, 4vw, 1.35rem);
+  white-space: nowrap;
+}

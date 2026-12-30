@@ -7,6 +7,7 @@ export default {
     <article>
       <h2>{c.name}</h2>
       <List
+        labels="Unit|Type|Parent|Manager|Action"
         rows={c.units.map((u) => [
           u.name,
           u.type,

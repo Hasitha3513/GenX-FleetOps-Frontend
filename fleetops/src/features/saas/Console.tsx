@@ -1,11 +1,34 @@
+import { recoveryPrefix, requests } from './recovery'
 import { loadTenant } from './tenant'
 import { username } from './company'
 import { Login } from './Login'
 
 import { useEffect, useState } from 'react'
-import { Building2, Layers3, LogOut } from 'lucide-react'
 import {
-  initial,
+  Building2,
+  LogOut,
+  LayoutDashboard,
+  BadgeCheck,
+  Network,
+  Landmark,
+  UserRoundCog,
+  KeyRound,
+  ShieldCheck,
+  CreditCard,
+  Boxes,
+  Receipt,
+  ClipboardCheck,
+  Server,
+  Database,
+  LockKeyhole,
+  Headphones,
+  Bell,
+  Palette,
+  ChartColumn,
+  Sparkles,
+  type LucideIcon,
+} from 'lucide-react'
+import {
   signIn,
   memberships,
   type Session,
@@ -15,29 +38,49 @@ import {
   type Company,
   check,
 } from './model'
-import { readDirectory, saveDirectory, remember } from '../../services/storage/tenants'
+import { saveDirectory, remember } from '../../services/storage/tenants'
 import * as pages from './panels'
 import type { Panel } from './common'
 import './saas.css'
+const navIcons: Record<string, LucideIcon> = {
+  Overview: LayoutDashboard,
+  Companies: Building2,
+  Business: Landmark,
+  Owners: BadgeCheck,
+  PasswordSettings: KeyRound,
+  Units: Network,
+  Accounts: UserRoundCog,
+  Roles: KeyRound,
+  Policies: ShieldCheck,
+  Subscriptions: CreditCard,
+  Modules: Boxes,
+  Billing: Receipt,
+  Workflow: ClipboardCheck,
+  Provision: Server,
+  Operations: Database,
+  Security: LockKeyhole,
+  Support: Headphones,
+  Inbox: Bell,
+  Brand: Palette,
+  Analytics: ChartColumn,
+  Assistant: Sparkles,
+}
 const panels: Record<string, Panel> = pages
-export function Console() {
-  const [data, set] = useState<Platform>(() => {
-    const raw = readDirectory()
-    if (raw) return JSON.parse(raw)
-    const seed = initial()
-    saveDirectory(JSON.stringify(seed), null)
-    return seed
-  })
+export function Console({ directory }: { directory: Platform }) {
+  const [data, set] = useState<Platform>(directory)
   const session: Session | null = JSON.parse(remember() || 'null')
   const [target, select] = useState(session?.id || data.companies[0].id)
   useEffect(() => {
     function sync(e: StorageEvent) {
+      if (e.key?.startsWith(recoveryPrefix)) tick((x) => x + 1)
       if (e.key === 'fleetops.platform.v1') location.reload()
     }
     window.addEventListener('storage', sync)
     return () => window.removeEventListener('storage', sync)
   }, [])
-  const [page, show] = useState('Overview')
+  const [page, show] = useState(
+    new URLSearchParams(location.search).get('recovery') === '1' ? 'Operations' : 'Overview',
+  )
   const [notice, notify] = useState('')
   const [problem, fail] = useState('')
   const [, tick] = useState(0)
@@ -48,6 +91,7 @@ export function Console() {
 
   const login = session?.login || ''
   const platform = login === 'platform'
+  const count = platform ? requests(data).length : 0
   const choices = platform ? data.companies : memberships(data, login)
   const c = choices.find((t) => t.id === target)!
   const member = c?.members.find((m) => m.login === login)
@@ -80,7 +124,7 @@ export function Console() {
         <button
           onClick={() => {
             remember('')
-            location.reload()
+            location.replace('?saas=1')
           }}
         >
           Sign out
@@ -90,9 +134,11 @@ export function Console() {
       <main>Checking membership…</main>
     )
   const admin = member?.role === 'Administrator'
-  const menu = Object.entries(panels).filter(([, v]) =>
-    platform ? v.scope !== 'owner' : v.scope === 'all' || (admin && v.scope !== 'platform'),
-  )
+  const menu = Object.keys(navIcons)
+    .map((key): [string, Panel] => [key, panels[key]])
+    .filter(([, v]) =>
+      platform ? v.scope !== 'owner' : v.scope === 'all' || (admin && v.scope !== 'platform'),
+    )
   function switchCompany(id: string) {
     remember(JSON.stringify(signIn(data, login, id)))
     location.reload()
@@ -118,9 +164,11 @@ export function Console() {
       fn(t, d)
       check(t.name, 'Enter a business name')
       d.rev++
-      d.events.unshift({ action, login, company: t.id, at: new Date().toISOString() })
+      const created = d.companies.find((x) => !data.companies.some((y) => y.id === x.id))
+      d.events.unshift({ action, login, company: created?.id ?? t.id, at: new Date().toISOString() })
       saveDirectory(JSON.stringify(d), JSON.stringify(data))
       set(d)
+      if (created) go('Business', created.id)
       fail('')
       notify(action)
     } catch (e) {
@@ -130,29 +178,40 @@ export function Console() {
   }
   const current = menu.find(([key]) => key === page)?.[1] || panels.Overview
   const View = current.view
+  const PageIcon = navIcons[page] || LayoutDashboard
   return (
-    <div className="sa" style={{ '--accent': c.color } as React.CSSProperties}>
+    <div className="sa foConsole" style={{ '--accent': c.color } as React.CSSProperties}>
       <section className="saRail">
         <h2>
-          <Layers3 /> FleetOps
+          <img src="/fleetops/mark.svg" alt="" /> GeneX FleetOps
         </h2>
-        <small>SAAS · PREVIEW</small>
+        <small>{platform ? 'Platform admin' : 'Company workspace'}</small>
         {Array.from(new Set(menu.map(([, v]) => v.section))).map((group) => (
           <div key={group}>
             <small>{group}</small>
             {menu
               .filter(([, v]) => v.section === group)
-              .map(([key, v]) => (
-                <button className={v === current ? 'chosen' : ''} key={key} onClick={() => go(key)}>
-                  {v.title}
-                </button>
-              ))}
+              .map(([key, v]) => {
+                const Icon = navIcons[key]
+                return (
+                  <button
+                    aria-current={v === current ? 'page' : undefined}
+                    className={v === current ? 'chosen' : ''}
+                    key={key}
+                    onClick={() => go(key)}
+                  >
+                    <Icon size={17} />
+                    {v.title}
+                    {key === 'Inbox' && count > 0 && <b className="resetCount">{count}</b>}
+                  </button>
+                )
+              })}
           </div>
         ))}
         <button
           onClick={() => {
             remember('')
-            location.reload()
+            location.replace('?saas=1')
           }}
         >
           <LogOut size={16} /> Sign out
@@ -162,7 +221,7 @@ export function Console() {
         <div className="saTop">
           {!platform && (
             <button className="saPrimary" onClick={() => location.assign('?saas=erp')}>
-              Open FleetOps ERP
+              Open GeneX FleetOps ERP
             </button>
           )}
           <span>
@@ -182,8 +241,29 @@ export function Console() {
             </select>
           )}
         </div>
-        <small>FleetOps / {current.section}</small>
-        <h1>{current.title}</h1>
+        {current !== panels.Overview && (
+          <div className="suiteTitle">
+            <span className="suiteIcon">
+              <PageIcon size={25} />
+            </span>
+            <div>
+              <small>
+                {current.section} / {c.code.toUpperCase()}
+              </small>
+              <h1>{current.title}</h1>
+            </div>
+            <button onClick={() => go('Overview')}>
+              <LayoutDashboard size={16} />
+              Overview
+            </button>
+          </div>
+        )}
+        {count > 0 && page !== 'Inbox' && page !== 'PasswordSettings' && (
+          <button className="resetBanner" onClick={() => go('Inbox')}>
+            <Bell size={17} /> GeneX Admin · {count} password reset{' '}
+            {count === 1 ? 'request' : 'requests'} · View notifications
+          </button>
+        )}
         {problem && <p role="alert">{problem}</p>}
         {notice && <p role="status">{notice}</p>}
         <View key={page + c.id + data.rev} {...{ data, c, platform, member, login, go, save, fail }} />

@@ -1,18 +1,21 @@
+import { OwnerAccess } from './AdminFields'
+import { principal } from './company'
 import { Form, type Panel } from './common'
 import { check, makeMember } from './model'
 export default {
   title: 'Owners & directors',
   section: 'Workspace',
-  view: ({ c, save }) => (
+  view: ({ c, save, platform }) => (
     <>
-      {[...c.owners, {}].map((o, i) => (
+      {platform && <OwnerAccess c={c} save={save} />}
+      {(platform && !c.owners.length ? [] : [...c.owners, {}]).map((o, i) => (
         <article key={i}>
           <h2>
             {i === c.owners.length
               ? 'Add representative'
               : i
                 ? 'Director ' + (i + 1)
-                : 'Principal owner · owner.' + c.code.toUpperCase()}
+                : 'Principal owner · ' + principal(c)}
           </h2>
           <Form
             values={o}

@@ -26,6 +26,8 @@ export type Person = {
   details: string
 }
 export type Vehicle = {
+  customer?: string
+  customerPhone?: string
   assetEnabled?: boolean
   plantNo?: string
   brandId?: string
@@ -89,6 +91,10 @@ export type Fuel = {
   price: number
 }
 export type Job = {
+  customer?: string
+  customerPhone?: string
+  estimate?: number
+  technician?: string
   id: string
   vehicle: string
   project: string
@@ -576,5 +582,5 @@ export function resolveCode(db: Db, code: string) {
       driver: d.id,
       vehicle: db.runs.find((r) => r.driver === d.id && r.state === 'Running')?.vehicle || '',
     }
-  throw new Error('Code not recognized. Use a FleetOps QR code or exact plate number.')
+  throw new Error('Code not recognized. Use a GeneX FleetOps QR code or exact plate number.')
 }

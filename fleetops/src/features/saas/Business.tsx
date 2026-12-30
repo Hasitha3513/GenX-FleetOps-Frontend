@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Building2, Pencil } from 'lucide-react'
 import { Form, FieldGrid, type Panel } from './common'
 import { effective, today } from './model'
-import { updateBusiness, username } from './company'
+import { updateBusiness, principal } from './company'
 const groups: Record<string, Record<string, string | string[]>> = {
   'Business details': {
     'name|Legal name': 'text',
@@ -77,7 +77,7 @@ export default {
           </header>
           <p>
             {owner
-              ? 'Principal owner · ' + owner.name + ' · ' + username('owner@' + c.code, c)
+              ? 'Principal owner · ' + owner.name + ' · ' + principal(c)
               : 'Principal owner pending'}
           </p>
           <div className="saRelated">
@@ -87,6 +87,7 @@ export default {
                 ['Units', 'Organization'],
                 ['Brand', 'Branding'],
                 ['Subscriptions', 'Subscription'],
+                ['Modules', 'Module access'],
               ] as const
             ).map(([key, text]) => (
               <button key={key} onClick={() => go(key)}>

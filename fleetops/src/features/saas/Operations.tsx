@@ -1,3 +1,5 @@
+import { PortableBackup } from './PortableBackup'
+import { ownerMember } from './adminLogin'
 import { useState } from 'react'
 import { type Panel, Grid } from './common'
 import { snapshot, databaseName } from '../../services/storage/tenants'
@@ -7,7 +9,7 @@ import { loadTenant } from './tenant'
 export default {
   title: 'Data & recovery',
   section: 'Operations',
-  view: function Operations({ c, platform, save, fail }) {
+  view: function Operations({ c, platform, save, fail, data, member }) {
     const [size, set] = useState('—')
     const last = c.items.find((i) => i.kind === 'Snapshot')
     async function act(task: string) {
@@ -48,28 +50,34 @@ export default {
       }
     }
     return (
-      <article>
-        <h2>{databaseName(c.id)}</h2>
-        <Grid
-          stats={[
-            ['Estimated size', size],
-            ['Last snapshot', last ? new Date(last.at).toLocaleDateString() : 'None'],
-          ]}
-        />
-        <p>
-          One local recovery point per company. A new snapshot replaces the previous one. Platform
-          configuration stays separate.
-        </p>
-        {(platform ? ['Inspect'] : ['Inspect', 'Save snapshot', 'Restore snapshot']).map((task) => (
-          <button
-            key={task}
-            disabled={task === 'Restore snapshot' && !last}
-            onClick={() => void act(task)}
-          >
-            {task}
-          </button>
-        ))}
-      </article>
+      <>
+        {!platform && member && ownerMember(c) === member && !member.employee && !member.project && (
+          <PortableBackup c={c} data={data} />
+        )}
+        <article>
+          <h2>Local snapshot</h2>
+          <small>{databaseName(c.id)}</small>
+          <Grid
+            stats={[
+              ['Estimated size', size],
+              ['Last snapshot', last ? new Date(last.at).toLocaleDateString() : 'None'],
+            ]}
+          />
+          <p>
+            Clearing browser data deletes this local recovery point. A new snapshot replaces the previous
+            one. Platform configuration stays separate.
+          </p>
+          {(platform ? ['Inspect'] : ['Inspect', 'Save snapshot', 'Restore snapshot']).map((task) => (
+            <button
+              key={task}
+              disabled={task === 'Restore snapshot' && !last}
+              onClick={() => void act(task)}
+            >
+              {task}
+            </button>
+          ))}
+        </article>
+      </>
     )
   },
 } satisfies Panel

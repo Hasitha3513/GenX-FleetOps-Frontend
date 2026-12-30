@@ -17,6 +17,7 @@ export default {
           }
         />
         <List
+          labels="Username|Role|Session|Action"
           rows={c.members.map((m) => [
             username(m.login, c),
             m.role,
@@ -36,6 +37,7 @@ export default {
       <article>
         <h2>Company audit trail</h2>
         <List
+          labels="User|Event|Time"
           rows={data.events
             .filter((e) => e.company === c.id)
             .map((e) => [e.login, e.action, new Date(e.at).toLocaleString()])}

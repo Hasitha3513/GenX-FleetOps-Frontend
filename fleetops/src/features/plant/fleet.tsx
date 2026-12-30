@@ -219,7 +219,8 @@ export function VehicleDetail({ v }: { v: Vehicle }) {
   )
 }
 export function VehicleForm({ id }: { id?: string }) {
-  const { db, save } = useApp(),
+  const { db, save, garage, actor } = useApp(),
+    projects = !actor.rights || actor.rights.pages.includes('projects'),
     v = get(db.vehicles, id || '')
   const [choice, pick] = useState({ brand: v?.brandId || '', model: v?.modelId || '' })
   const [serial, setSerial] = useState(v?.plate || '')
@@ -236,8 +237,8 @@ export function VehicleForm({ id }: { id?: string }) {
     [unit, setUnit] = useState(v?.unit || 'KM')
   return (
     <Form
-      title={v ? 'Edit ' + v.plantNo : 'Register asset'}
-      button={v ? 'Save asset' : 'Register asset'}
+      title={v ? 'Edit ' + v.plantNo : garage ? 'Register customer vehicle' : 'Register asset'}
+      button={garage ? 'Save vehicle' : v ? 'Save asset' : 'Register asset'}
       submit={(s) =>
         save((d) => {
           if (!current) throw Error('Choose a category, family and plant type.')
@@ -248,32 +249,53 @@ export function VehicleForm({ id }: { id?: string }) {
             )
           )
             throw Error('Registration already in use.')
+          if (
+            garage &&
+            (!s.customer.trim() ||
+              !/^\+?[0-9 ()-]{7,22}$/.test(s.customerPhone) ||
+              s.customerPhone.replace(/\D/g, '').length < 7)
+          )
+            throw Error('Enter a customer name and valid phone number.')
           const base = {
             plate,
-            assetEnabled: !owner && s.assetEnabled === 'yes',
+            ...(garage ? { customer: s.customer.trim(), customerPhone: s.customerPhone.trim() } : {}),
+            assetEnabled: garage ? (v ? v.assetEnabled : false) : !owner && s.assetEnabled === 'yes',
             ...(v && !v.modelId && !choice.brand
               ? { model: v.model }
               : resolveModel(d, type, choice.brand, choice.model, !!v && v.modelId === choice.model)),
             variant: s.variant,
             modelYear: s.modelYear,
             img: current!.img,
-            charge: +s.charge,
-            hire: owner ? +s.hire : 0,
+            charge: garage ? (v?.charge ?? 0) : +s.charge,
+            hire: garage ? (v?.hire ?? 0) : owner ? +s.hire : 0,
             owner,
             unit,
           }
           if (v) {
-            allocate(d, v.id, s.project)
+            if (!garage && projects) allocate(d, v.id, s.project)
             Object.assign(get(d.vehicles, v.id), base)
-          } else
-            register(d, type, {
+          } else {
+            const registered = register(d, type, {
               ...base,
               meter: +s.meter,
               unit: current!.group === 'Tool' ? 'HR' : (unit as Vehicle['unit']),
             })
+            if (garage) registered.project = 'garage-main'
+          }
         }, 'Vehicle saved')
       }
     >
+      {garage && (
+        <>
+          <Input label="Customer name" name="customer" defaultValue={v?.customer} />
+          <Input
+            label="Customer phone"
+            type="tel"
+            name="customerPhone"
+            defaultValue={v?.customerPhone}
+          />
+        </>
+      )}
       <Input
         label="Registration or serial"
         name="plate"
@@ -348,7 +370,7 @@ export function VehicleForm({ id }: { id?: string }) {
           </small>
         )}
       </div>
-      {v && (
+      {v && !garage && projects && (
         <Field label="Project">
           <Select label="Vehicle project" name="project" defaultValue={v.project}>
             <option value="">Unassigned</option>
@@ -374,63 +396,67 @@ export function VehicleForm({ id }: { id?: string }) {
         readOnly={!!v}
         defaultValue={v?.meter ?? 0}
       />
-      <div className="full">
-        <label style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <input
-            type="checkbox"
-            name="assetEnabled"
-            value="yes"
-            style={{ width: 18, height: 18 }}
-            disabled={!!owner}
-            key={owner ? 'hire' : 'company'}
-            defaultChecked={!owner && v?.assetEnabled !== false}
+      {!garage && (
+        <>
+          <div className="full">
+            <label style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <input
+                type="checkbox"
+                name="assetEnabled"
+                value="yes"
+                style={{ width: 18, height: 18 }}
+                disabled={!!owner}
+                key={owner ? 'hire' : 'company'}
+                defaultChecked={!owner && v?.assetEnabled !== false}
+              />
+              Include in Asset register
+            </label>
+            <small>
+              {owner
+                ? 'Hired plant is excluded from company assets.'
+                : 'Turn off to keep this item out of Assets. Existing purchase terms are retained.'}
+            </small>
+          </div>
+          <Field label="Ownership">
+            <Select
+              label="Hire supplier"
+              disabled={!!v}
+              value={owner}
+              onChange={(e) => setOwner(e.target.value)}
+            >
+              <option value="">Company</option>
+              {db.owners
+                .filter((x) => !x.disabled || v?.owner === x.id)
+                .map((x) => (
+                  <option value={x.id} key={x.id}>
+                    Hired • {x.name}
+                  </option>
+                ))}
+            </Select>
+          </Field>
+          <Input
+            label={'Revenue / ' + unit + ' (Rs.)'}
+            name="charge"
+            type="number"
+            defaultValue={v?.charge ?? 0}
+            min="0"
           />
-          Include in Asset register
-        </label>
-        <small>
-          {owner
-            ? 'Hired plant is excluded from company assets.'
-            : 'Turn off to keep this item out of Assets. Existing purchase terms are retained.'}
-        </small>
-      </div>
-      <Field label="Ownership">
-        <Select
-          label="Hire supplier"
-          disabled={!!v}
-          value={owner}
-          onChange={(e) => setOwner(e.target.value)}
-        >
-          <option value="">Company</option>
-          {db.owners
-            .filter((x) => !x.disabled || v?.owner === x.id)
-            .map((x) => (
-              <option value={x.id} key={x.id}>
-                Hired • {x.name}
-              </option>
-            ))}
-        </Select>
-      </Field>
-      <Input
-        label={'Revenue / ' + unit + ' (Rs.)'}
-        name="charge"
-        type="number"
-        defaultValue={v?.charge ?? 0}
-        min="0"
-      />
-      {owner && (
-        <Input
-          label={'Hire / ' + unit + ' (Rs.)'}
-          name="hire"
-          type="number"
-          defaultValue={v?.hire}
-          min=".01"
-        />
+          {owner && (
+            <Input
+              label={'Hire / ' + unit + ' (Rs.)'}
+              name="hire"
+              type="number"
+              defaultValue={v?.hire}
+              min=".01"
+            />
+          )}
+          <p className="full muted">
+            {v
+              ? 'Rates apply to future runs. End any open run before editing.'
+              : 'Register a hire supplier in Suppliers before adding their vehicles.'}
+          </p>
+        </>
       )}
-      <p className="full muted">
-        {v
-          ? 'Rates apply to future runs. End any open run before editing.'
-          : 'Register a hire supplier in Suppliers before adding their vehicles.'}
-      </p>
     </Form>
   )
 }

@@ -68,7 +68,7 @@ export function Code({ id, kind }: { id: string; kind: 'driver' | 'vehicle' }) {
   return (
     <Modal title={kind === 'driver' ? 'Driver QR' : 'Vehicle QR'}>
       <section className="qr">
-        <h2>FleetOps • {name}</h2>
+        <h2>GeneX FleetOps • {name}</h2>
         <QRCodeCanvas
           ref={qr}
           role="img"

@@ -179,7 +179,7 @@ export const changes = [
     path: 'reports/summary',
     name: 'Shared report filters',
     phase: 5,
-    help: 'Use the same project and date or month in the report view. Original VMS routes offer the same FleetOps report and retain the original view.',
+    help: 'Use the same project and date or month in the report view. Original VMS routes offer the same GeneX FleetOps report and retain the original view.',
   },
   {
     group: 'G42',

@@ -1,4 +1,4 @@
-"""FleetOps preview, isolated databases, membership and responsive panels."""
+"""GeneX FleetOps preview, isolated databases, membership and responsive panels."""
 import os
 from playwright.sync_api import sync_playwright, expect
 url=os.environ['FLEET_URL']+'?saas=1'
@@ -11,11 +11,15 @@ with sync_playwright() as pw:
     p.set_default_timeout(6000)
     def click(name):
         p.get_by_role('button',name=name,exact=True).first.click()
-    def login(name):
+    def login(name,console=True):
         p.goto(url)
         p.get_by_label('Username.CompanyCode').fill(name)
         p.locator('[name=password]').fill(name.split('.')[-1] if '.' in name else 'FLEETOPS')
         click('Sign in')
+        if name!='platform':
+            expect(p.locator('.app')).to_be_visible()
+            if not console:return
+            p.locator('main').get_by_role('button',name='Company console',exact=True).click()
         expect(p.locator('.saTop')).to_contain_text(name)
     def panels():
         rail=p.locator('.saRail')
@@ -23,7 +27,11 @@ with sync_playwright() as pw:
         for label in labels:
             if 'Sign out' in label: continue
             rail.get_by_role('button',name=label,exact=True).click()
-            expect(p.locator('main h1')).to_have_text(label)
+            if label == 'Overview':
+                expect(p.locator('main h1')).to_be_visible()
+                expect(p.locator('.foMetrics .foMetric')).to_have_count(4)
+            else:
+                expect(p.locator('main h1')).to_have_text(label)
             assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),label
         print(len(labels)-1,'panels')
     p.goto(url)
@@ -36,13 +44,19 @@ with sync_playwright() as pw:
     expect(p.get_by_role('alert')).to_be_visible()
     p.set_viewport_size({'width':1400,'height':900})
     login('platform')
-    expect(p.locator('.saTop option')).to_have_count(5)
+    expect(p.locator('.saTop option')).to_have_count(7)
+    click('Users')
+    expect(p.locator('.foSeries')).to_contain_text('24 total')
+    click('Plant')
+    expect(p.locator('.foSeries')).to_contain_text('668 total')
     panels()
     click('Sign out')
     login('owner.ABC')
     p.set_viewport_size({'width':390,'height':850})
     panels()
     p.set_viewport_size({'width':1400,'height':900})
+    click('12M')
+    expect(p.get_by_role('button',name='12M',exact=True)).to_have_attribute('aria-pressed','true')
     click('Business profile')
     click('Edit profile')
     p.fill('[name=registration]','TEST-ABC')
@@ -66,7 +80,7 @@ with sync_playwright() as pw:
     click('Restore snapshot')
     expect(p.get_by_text('Company sign in')).to_be_visible()
     login('owner.ABC')
-    click('Open FleetOps ERP')
+    click('Open GeneX FleetOps ERP')
     expect(p.locator('.app')).to_contain_text('ABC Construction')
     p.goto(url.replace('=1','=erp')+'#settings/projects')
     click('New project')
@@ -80,7 +94,7 @@ with sync_playwright() as pw:
     click('Company console')
     click('Sign out')
     login('stores.METRO')
-    click('Open FleetOps ERP')
+    click('Open GeneX FleetOps ERP')
     expect(p.locator('.app')).to_contain_text('Metro Transport')
     assert p.url.endswith('#inventory')
     expect(p.locator('.app')).not_to_contain_text('ABC only project')
@@ -88,7 +102,7 @@ with sync_playwright() as pw:
     click('Sign out')
     login('driver.ABC')
     expect(p.get_by_role('button',name='Business profile')).to_have_count(0)
-    click('Open FleetOps ERP')
+    click('Open GeneX FleetOps ERP')
     expect(p.locator('.app')).to_contain_text('ABC Construction')
     expect(p.locator('aside nav')).not_to_contain_text('Master Plant')
     p.goto(url.replace('=1','=erp')+'#access')
@@ -106,7 +120,7 @@ with sync_playwright() as pw:
     login('owner.METRO')
     click('Business profile')
     expect(p.locator('main')).not_to_contain_text('ops@abc.example')
-    click('Open FleetOps ERP')
+    click('Open GeneX FleetOps ERP')
     p.wait_for_url('**/?saas=erp#*')
     p.goto(url.replace('=1','=erp')+'#settings/projects')
     p.locator('.cpCards').wait_for()
@@ -135,7 +149,7 @@ with sync_playwright() as pw:
     click('Companies')
     p.get_by_text('New company',exact=True).click()
     draft=p.locator('details')
-    for k,v in [('code','newco'),('name','New Company'),('sector','Plant hire')]:
+    for k,v in [('code','newco'),('name','New Company'),('sector','Plant hire'),('adminName','New Owner'),('adminEmail','owner@newco.example'),('adminUsername','newadmin'),('temporaryPassword','test-only-temp-123'),('confirmPassword','test-only-temp-123')]:
         draft.locator('[name='+k+']').fill(v)
     click('Create draft')
     p.get_by_label('Company context').select_option(label='New Company')
@@ -153,9 +167,19 @@ with sync_playwright() as pw:
     click('Provision 14-day trial')
     expect(p.get_by_role('status')).to_contain_text('Workspace ready')
     click('Sign out')
-    login('owner.NEWCO')
-    click('Open FleetOps ERP')
+    p.get_by_label('Username.CompanyCode').fill('newadmin.NEWCO')
+    p.fill('[name=password]','test-only-temp-123')
+    click('Sign in')
+    expect(p.get_by_text('Change password',exact=True)).to_be_visible()
+    p.fill('[name=next]','test-only-new-456')
+    p.fill('[name=confirm]','test-only-new-456')
+    click('Change password and sign in')
     expect(p.locator('.app')).to_contain_text('New Company')
+    click('Sign out')
+    login('Hasitha3513.HMTP',console=False)
+    expect(p.locator('.tenantStrip')).to_contain_text('HMTP')
+    expect(p.locator('.adminHero')).to_be_visible()
+    assert p.url.endswith('#overview')
     assert not errors,errors
     b.close()
-    print('FleetOps SaaS browser passed')
+    print('GeneX FleetOps SaaS browser passed')

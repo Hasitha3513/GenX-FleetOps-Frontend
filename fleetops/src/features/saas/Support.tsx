@@ -22,6 +22,7 @@ export default {
         />
       )}
       <List
+        labels="Issue|Priority|Status|Diagnostics|Actions"
         rows={c.items
           .filter((x) => x.kind === 'Ticket')
           .map((x) => {
@@ -38,7 +39,7 @@ export default {
               x.priority,
               state,
               active
-                ? 'FleetOps · ' +
+                ? 'GeneX FleetOps · ' +
                   c.members.length +
                   ' accounts · ' +
                   c.plan +

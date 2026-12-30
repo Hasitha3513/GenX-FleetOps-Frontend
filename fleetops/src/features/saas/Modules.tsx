@@ -1,7 +1,9 @@
+import { FeaturePicker } from './ModePicker'
+import { configureERP, selected, features } from './modes'
 import { username } from './company'
-import { Checks, Form, List, type Panel } from './common'
-import { enabled, grants } from './policy'
-import { check } from './model'
+import { Form, List, type Panel } from './common'
+import { grants } from './policy'
+
 export default {
   title: 'Module access',
   section: 'Commercial',
@@ -10,26 +12,28 @@ export default {
     return (
       <>
         <article>
-          <h2>Purchased modules · {plan.name}</h2>
+          <h2>GeneX FleetOps ERP · {plan.name}</h2>
           {platform ? (
             <Form
               fields={{}}
               submit={(v) =>
                 save('Entitlements saved', (t) => {
-                  check(v.Enabled, 'Enable at least one module')
-                  t.disabled = plan.modules.filter((k) => !v.Enabled.split(',').includes(k))
+                  configureERP(t, v.visibleModules.split(','), plan)
                 })
               }
             >
-              <Checks items={plan.modules} name="Enabled" selected={enabled(data, c)} />
+              <FeaturePicker plan={plan} active={selected(c, plan)} />
             </Form>
           ) : (
-            enabled(data, c).join(' · ')
+            selected(c, plan)
+              .map((k) => features[k])
+              .join(' · ')
           )}
         </article>
         <article>
           <h2>Effective workspace permissions</h2>
           <List
+            labels="Account|Role|Workspaces"
             rows={c.members.map((m) => [
               username(m.login, c),
               m.role,

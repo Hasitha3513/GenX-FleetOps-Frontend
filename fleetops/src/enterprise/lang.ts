@@ -59,7 +59,7 @@ const phrases: Record<string, [string, string]> = {
     'ඊළඟ ආරම්භක අගය නොඉක්මවන නිවැරදි අගයක් දෙන්න.',
     'அடுத்த தொடக்க அளவீட்டை மீறாத சரியான அளவை உள்ளிடவும்.',
   ],
-  'Code not recognized. Use a FleetOps QR code or exact plate number.': [
+  'Code not recognized. Use a GeneX FleetOps QR code or exact plate number.': [
     'කේතය වැරදියි. QR හෝ නිවැරදි වාහන අංකය දෙන්න.',
     'குறியீடு தவறு. QR அல்லது சரியான வாகன எண்ணைத் தரவும்.',
   ],

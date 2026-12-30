@@ -1,3 +1,4 @@
+import { Bars, Panel as Chart, Ring } from '../../components/Insights'
 import { useState } from 'react'
 import { Grid, List, type Panel } from './common'
 import { money, effective } from './model'
@@ -31,10 +32,32 @@ export default {
             ['Payments recorded', money(v.paid)],
           ]}
         />
+        {list.length > 0 && (
+          <div className="foHome">
+            <div className="foCharts">
+              <Chart title="Registered fleet by company">
+                <Bars
+                  rows={list.map((t) => ({ name: t.code.toUpperCase(), value: t.size }))}
+                  unit="Registered assets"
+                />
+              </Chart>
+              <Chart title="Subscription status">
+                <Ring
+                  rows={Array.from(new Set(list.map((t) => effective(t)))).map((name) => ({
+                    name,
+                    value: list.filter((t) => effective(t) === name).length,
+                  }))}
+                  label="Companies"
+                />
+              </Chart>
+            </div>
+          </div>
+        )}
         <p>Recurring amounts use active plans at list price. Invoice balances include discounts.</p>
         <article>
           <h2>Fleet and user limits</h2>
           <List
+            labels="Company|Plan|Status|Renewal|Fleet|Users"
             rows={list
               .slice()
               .sort((a, b) => a.renew.localeCompare(b.renew))

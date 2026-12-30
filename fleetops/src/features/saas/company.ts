@@ -1,8 +1,30 @@
-import { type Platform, type Fields, type Company, signIn, check } from './model.ts'
+import { type Platform, type Fields, type Company, signIn, check, effective } from './model.ts'
 
 // Stable member IDs are used in existing approval chains and ERP history.
 export function username(login: string, c: Company) {
-  return login === 'platform' ? 'platform' : login.split('@')[0] + '.' + c.code.toUpperCase()
+  return login === 'platform'
+    ? 'platform'
+    : (c.members.find((m) => m.login === login)?.adminLogin?.prefix ?? login.split('@')[0]) +
+        '.' +
+        c.code.toUpperCase()
+}
+export function resolveCompany(data: Platform, input: string) {
+  const name = input.trim().toLowerCase()
+
+  const index = name.lastIndexOf('.')
+  check(
+    index > 0 && index < name.length - 1 && !name.includes('@'),
+    'Enter Username.CompanyCode, for example owner.ABC.',
+  )
+  const code = name.slice(index + 1)
+  const c = data.companies.find((t) => t.code === code)
+  check(
+    c &&
+      ['Active', 'Trial', 'Grace', 'Read only'].includes(effective(c)) &&
+      data.plans.some((p) => p.name === c.plan),
+    'Company unavailable. Check the code and subscription with your administrator.',
+  )
+  return c
 }
 export function companySession(data: Platform, input: string, pass: string) {
   const name = input.trim().toLowerCase()
@@ -11,17 +33,10 @@ export function companySession(data: Platform, input: string, pass: string) {
     check(pass === 'FLEETOPS', invalid)
     return signIn(data, name)
   }
-  const index = name.lastIndexOf('.')
-  check(
-    index > 0 && index < name.length - 1 && !name.includes('@'),
-    'Enter Username.CompanyCode, for example owner.ABC.',
-  )
-  const code = name.slice(index + 1),
-    prefix = name.slice(0, index)
-  const c = data.companies.find((t) => t.code === code)
-  check(c && pass === code.toUpperCase(), invalid)
+  const c = resolveCompany(data, input)
+  check(pass === c.code.toUpperCase(), invalid)
   const matches = c.members.filter((m) => username(m.login, c).toLowerCase() === name)
-  check(prefix && matches.length === 1 && matches[0].login !== 'platform', invalid)
+  check(matches.length === 1 && !matches[0].adminLogin && matches[0].login !== 'platform', invalid)
   return signIn(data, matches[0].login, c.id)
 }
 export function updateBusiness(data: Platform, t: Company, v: Fields) {
@@ -49,4 +64,8 @@ export function updateBusiness(data: Platform, t: Company, v: Fields) {
   t.name = v.name
   t.sector = v.sector
   Object.assign(t.profile, v)
+}
+export function principal(c: Company) {
+  const owner = c.members.find((m) => m.role === 'Administrator')
+  return owner ? username(owner.login, c) : 'Pending'
 }

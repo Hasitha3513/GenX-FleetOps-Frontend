@@ -1,1 +1,1 @@
-export { Console } from '../../features/saas'
+export { Console, initializeDirectory } from '../../features/saas'

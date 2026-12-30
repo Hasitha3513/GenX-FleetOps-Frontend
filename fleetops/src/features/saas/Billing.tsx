@@ -40,6 +40,7 @@ export default {
           />
         )}
         <List
+          labels="Invoice|Cycle|Due date|Amount|Status|Payment"
           rows={bills.map((x) => [
             x.number,
             x.cycle,

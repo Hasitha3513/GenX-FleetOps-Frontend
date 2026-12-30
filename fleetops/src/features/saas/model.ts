@@ -1,5 +1,6 @@
 export type Fields = Record<string, string>
 export type Member = {
+  adminLogin?: import('./adminLogin.ts').AdminLogin
   login: string
   employee: string
   role: string
@@ -12,6 +13,8 @@ export type Member = {
 export type Role = { name: string; pages: string[]; actions: string[] }
 export type Plan = { name: string; price: number; users: number; fleet: number; modules: string[] }
 export type Company = {
+  mode?: 'garage' | 'construction'
+  pages?: string[]
   id: string
   code: string
   name: string
@@ -156,6 +159,12 @@ export function effective(c: Company, date = today()) {
   return (Date.parse(date) - Date.parse(c.renew)) / 86400000 <= c.days ? 'Grace' : 'Read only'
 }
 export function capacity(c: Company, p: Plan) {
+  if (c.mode || c.pages)
+    check(
+      p.modules.includes('Fleet') &&
+        ((c.mode !== 'garage' && !c.pages?.includes('customers')) || p.modules.includes('Maintenance')),
+      'Plan must support the selected ERP workspace.',
+    )
   check(c.size <= p.fleet && c.members.length <= p.users, 'Plan below current fleet or account usage')
 }
 export function payment(c: Company, id: string, ref: string) {
@@ -173,9 +182,24 @@ export function validSession(c: Company, s: Session) {
   return (
     c.id === s.id &&
     m?.active &&
+    !m.adminLogin?.temporary &&
     m.epoch === s.epoch &&
     (!m.until || m.until >= today()) &&
     Date.now() - s.started < Number(c.profile.minutes || 120) * 60000 &&
     ['Active', 'Trial', 'Grace', 'Read only'].includes(c.status)
   )
+}
+
+// Add the sample exactly once, leaving existing company codes and memberships untouched.
+export function withDemoTenant(data: Platform & { demoRevision?: number }) {
+  if (data.demoRevision) return data
+  const next = { ...data, companies: [...data.companies], demoRevision: 1, rev: data.rev + 1 }
+  if (!data.companies.some((c) => c.code.toLowerCase() === 'hmtp' || c.id === 'fo-0006')) {
+    const c = company('hmtp', 'HMTP Heavy Machinery', 'Machinery & transport', 48)
+    c.id = 'fo-0006'
+    c.members = [makeMember('hasitha3513@hmtp', 'Administrator')]
+    c.owners[0].name = 'Hasitha3513'
+    next.companies.push(c)
+  }
+  return next
 }

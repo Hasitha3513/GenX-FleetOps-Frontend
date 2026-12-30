@@ -14,6 +14,7 @@ export type Popup = { name: string; id?: string; sub?: string }
 import { canAct } from '../enterprise/access'
 export type Commit = (fn: (db: Db) => void, message: string, intent?: 'post' | 'approve') => boolean
 export const Ctx = createContext<{
+  garage?: boolean
   db: Db
   actor: import('../enterprise/access').Actor
   open: (name: string, id?: string, sub?: string) => void
@@ -88,8 +89,14 @@ export function Machine({ v }: { v: Vehicle }) {
   )
 }
 export function VehicleName({ id }: { id: string }) {
-  const { db, go } = useApp(),
+  const { db, go, garage } = useApp(),
     v = get(db.vehicles, id)
+  if (garage)
+    return (
+      <strong>
+        {v.assetLabel} · {v.model}
+      </strong>
+    )
   return (
     <button className="link name" onClick={() => go('vehicles', id)}>
       <Machine v={v} />
@@ -228,14 +235,16 @@ export function Table<T>({
   empty?: string
   limit?: number
 }) {
+  const [size, resize] = useState(limit),
+    [dense, compact] = useState(false)
   const [page, set] = useState(0),
-    pages = Math.ceil(list.length / limit),
+    pages = Math.ceil(list.length / size),
     p = Math.max(0, Math.min(page, pages - 1))
   useEffect(() => set(0), [list.length])
   return (
     <>
       <div
-        className="overflow"
+        className={dense ? 'overflow isDense' : 'overflow'}
         tabIndex={0}
         role="region"
         aria-label={heads.filter(Boolean).slice(0, 2).join(' · ') || 'Records'}
@@ -250,7 +259,7 @@ export function Table<T>({
               ))}
             </tr>
           </thead>
-          <tbody>{list.slice(p * limit, p * limit + limit).map(row)}</tbody>
+          <tbody>{list.slice(p * size, p * size + size).map(row)}</tbody>
         </table>
       </div>
       {!list.length ? (
@@ -259,11 +268,31 @@ export function Table<T>({
           {empty}
         </div>
       ) : (
-        pages > 1 && (
+        list.length > limit && (
           <div className="pager" role="group" aria-label="Table pagination">
             <span>
-              {p * limit + 1}–{Math.min(list.length, (p + 1) * limit)} of {num(list.length)}
+              {p * size + 1}–{Math.min(list.length, (p + 1) * size)} of {num(list.length)}
             </span>
+            <label>
+              Rows
+              <select
+                aria-label="Rows per page"
+                value={size}
+                onChange={(e) => {
+                  resize(+e.target.value)
+                  set(0)
+                }}
+              >
+                {Array.from(new Set([limit, 25, 50, 100]))
+                  .sort((a, b) => a - b)
+                  .map((n) => (
+                    <option key={n}>{n}</option>
+                  ))}
+              </select>
+            </label>
+            <button className="outline" aria-pressed={dense} onClick={() => compact(!dense)}>
+              Compact
+            </button>
             <button
               className="outline"
               disabled={p === 0}

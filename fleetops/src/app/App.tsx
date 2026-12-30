@@ -1,3 +1,4 @@
+import { remember } from '../services/storage/tenants'
 import { groups } from './router/navigation'
 import {
   TransferDesk,
@@ -56,6 +57,7 @@ import { useLocation } from 'react-router-dom'
 import { field, load, persist, dbKey, version } from '../services/storage/workspace'
 import {
   Bell,
+  LogOut as ExitIcon,
   Search,
   PanelLeft,
   UsersRound,
@@ -91,6 +93,11 @@ import '../style.css'
 import '../enterprise/style.css'
 import { actors, can, canAct, scoped, setup, ensure } from '../enterprise/access'
 type Tenant = {
+  portable: boolean
+  customerJobs: boolean
+  code: string
+  status: string
+  logout: () => void
   actor: import('../enterprise/access').Actor
   name: string
   color: string
@@ -115,6 +122,9 @@ export function App({ initial, tenant }: { initial: Db; tenant?: Tenant }) {
   const actor = tenant?.actor || actors(raw).find((a) => a.id === profile) || actors(raw)[0]
   const db = scoped(raw, actor)
   const allowed = (key: string) => (!tenant && key === 'access') || can(actor, raw, key)
+  const customers = tenant?.customerJobs && allowed('plants')
+  const customerTab = current === 'plants' && arg === 'customers' && customers
+  const serviceReport = tenant?.customerJobs && current === 'reports' && arg === 'service'
   const home =
     current === 'supply' && arg === 'supplier' && allowed('suppliers')
       ? 'suppliers'
@@ -146,6 +156,8 @@ export function App({ initial, tenant }: { initial: Db; tenant?: Tenant }) {
         .filter((f) => f.area === key)
         .map((f) => ({ page: key, id: f.key, label: f.title }))
     const items = [{ page: key, id: '', label: workspaces[home].pages[key] }]
+    if (key === 'plants' && customers)
+      items.push({ page: key, id: 'customers', label: 'Customer vehicles' })
     if (key === 'fuel' && allowed('settings'))
       items.push({ page: key, id: 'storage', label: 'Fuel storage' })
     return items
@@ -306,7 +318,13 @@ export function App({ initial, tenant }: { initial: Db; tenant?: Tenant }) {
   const v = get(db.vehicles, arg)
   const content = () => {
     if (!tenant && page === 'access') return <Access list={actors(raw)} change={change} />
-    if (!allowed(current))
+    if (
+      !allowed(current) ||
+      (current === 'settings' &&
+        (arg === 'projects' || arg.startsWith('project~')) &&
+        !allowed('projects')) ||
+      (current === 'plants' && arg === 'customers' && !customers)
+    )
       return (
         <div className="card block">
           <h2>
@@ -327,9 +345,26 @@ export function App({ initial, tenant }: { initial: Db; tenant?: Tenant }) {
           </div>
         </div>
       )
-    if (current === 'overview') return <Overview />
+    if (current === 'overview') return <Overview company={tenant?.name} />
     if (current === 'boards') return <Boards arg={arg} />
     if (current === 'supply' && arg === 'supplier' && allowed('suppliers')) return <Suppliers id="" />
+    if (tenant?.customerJobs && current === 'reports')
+      return (
+        <>
+          <nav className="workspaceTabs" aria-label="Reports">
+            <button aria-current={!serviceReport ? 'page' : undefined} onClick={() => go('reports')}>
+              Reports
+            </button>
+            <button
+              aria-current={serviceReport ? 'page' : undefined}
+              onClick={() => go('reports', 'service')}
+            >
+              Service report
+            </button>
+          </nav>
+          {serviceReport ? <Maintenance report /> : <Desk area="reports" arg={arg} />}
+        </>
+      )
     if (areas[current])
       return (
         <>
@@ -399,7 +434,25 @@ export function App({ initial, tenant }: { initial: Db; tenant?: Tenant }) {
       {fatal} · <a href="?saas=1">Reopen saved workspace</a>
     </main>
   ) : (
-    <Ctx.Provider key={actor.id} value={{ actor, db, open, close, save, go, error, setError, reset }}>
+    <Ctx.Provider
+      key={actor.id}
+      value={{
+        garage: !!(
+          customerTab ||
+          serviceReport ||
+          (tenant?.customerJobs && (current === 'maintenance' || modal?.name === 'job'))
+        ),
+        actor,
+        db,
+        open,
+        close,
+        save,
+        go,
+        error,
+        setError,
+        reset,
+      }}
+    >
       <div
         style={tenant ? ({ '--blue': tenant.color } as React.CSSProperties) : undefined}
         className={'app ' + (sidebar ? 'toggled' : '')}
@@ -411,7 +464,7 @@ export function App({ initial, tenant }: { initial: Db; tenant?: Tenant }) {
         <aside>
           <button className="brand" onClick={() => go(tenant?.start || 'dashboard')}>
             <img src="/fleetops/mark.svg" alt="" />
-            FleetOps
+            GeneX FleetOps
           </button>
           <nav>
             {navigation.map((g) => (
@@ -425,7 +478,7 @@ export function App({ initial, tenant }: { initial: Db; tenant?: Tenant }) {
                     onClick={() => go(target)}
                   >
                     <Icon />
-                    {name}
+                    {tenant && key === 'overview' ? 'Company overview' : name}
                     {pages.includes('transfers') && incomingActions > 0 && <em>{incomingActions}</em>}
                     {pages.includes('approvals') && count > 0 && <em>{count}</em>}
                   </button>
@@ -434,7 +487,20 @@ export function App({ initial, tenant }: { initial: Db; tenant?: Tenant }) {
             ))}
           </nav>
           <div className="bottom">
-            {!tenant && <button onClick={() => location.assign('?saas=1')}>FleetOps SaaS</button>}
+            {tenant && (
+              <button
+                onClick={() => {
+                  if (!writing.current) {
+                    remember('')
+                    location.replace('?saas=1')
+                  }
+                }}
+              >
+                <ExitIcon size={18} />
+                Sign out
+              </button>
+            )}
+            {!tenant && <button onClick={() => location.assign('?saas=1')}>GeneX FleetOps SaaS</button>}
             <button onClick={() => go('access')}>
               <UsersRound />
               {tenant ? 'Company console' : 'Access & identity'}
@@ -474,7 +540,7 @@ export function App({ initial, tenant }: { initial: Db; tenant?: Tenant }) {
             </button>
             <span className="mobileBrand">
               <img src="/fleetops/mark.svg" alt="" />
-              FleetOps
+              GeneX FleetOps
             </span>
             <span className="divider" />
             {allowed('search') && (
@@ -506,24 +572,37 @@ export function App({ initial, tenant }: { initial: Db; tenant?: Tenant }) {
           </header>
           <main id="workspace" tabIndex={-1} key={route}>
             {tenant && (
-              <div
-                className="card block"
-                style={{
-                  padding: 12,
-                  marginBottom: 14,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 8,
-                  flexWrap: 'wrap',
-                }}
-              >
-                <b>
-                  {tenant.name} · {actor.name}
-                </b>
-                <button className="outline" onClick={() => go('access')}>
-                  Company console
-                </button>
+              <div className="tenantStrip">
+                <div>
+                  <strong>{tenant.name}</strong>
+                  <span>
+                    {tenant.code} · {actor.name} · {actor.role}
+                  </span>
+                </div>
+                <div className="actions">
+                  {tenant.status !== 'Active' && <span className="tenantState">{tenant.status}</span>}
+                  {tenant.portable && (
+                    <button
+                      className="outline"
+                      onClick={() => {
+                        if (!writing.current) location.assign('?saas=1&recovery=1')
+                      }}
+                    >
+                      Backup &amp; restore
+                    </button>
+                  )}
+                  <button className="outline" onClick={() => go('access')}>
+                    Company console
+                  </button>
+                  <button
+                    className="outline"
+                    onClick={() => {
+                      if (!writing.current) tenant.logout()
+                    }}
+                  >
+                    Sign out
+                  </button>
+                </div>
               </div>
             )}
             {!tenant && !version && (
@@ -547,11 +626,13 @@ export function App({ initial, tenant }: { initial: Db; tenant?: Tenant }) {
                     key={t.page + t.id}
                     aria-current={
                       current === t.page &&
-                      (current === 'energy'
-                        ? t.id === (arg || 'tank')
-                        : current === 'fuel'
-                          ? t.id === (arg.startsWith('storage') ? 'storage' : '')
-                          : true)
+                      (current === 'plants'
+                        ? t.id === (customerTab ? 'customers' : '')
+                        : current === 'energy'
+                          ? t.id === (arg || 'tank')
+                          : current === 'fuel'
+                            ? t.id === (arg.startsWith('storage') ? 'storage' : '')
+                            : true)
                         ? 'page'
                         : undefined
                     }
@@ -742,18 +823,18 @@ function Finder() {
   )
 }
 function Preferences({ managed }: { managed: boolean }) {
-  const { db, open } = useApp()
+  const { db, open, actor } = useApp()
   function backup() {
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob([JSON.stringify(db)], { type: 'application/json' }))
-    a.download = 'FleetOps-' + day() + '.json'
+    a.download = 'GeneX FleetOps-' + day() + '.json'
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 500)
   }
   return (
     <>
       <Heading title="Settings" />
-      <ProjectShortcut />
+      {can(actor, db, 'projects') && <ProjectShortcut />}
       <Patterns />
       <Rules />
       {!managed && <Backup />}
@@ -786,8 +867,8 @@ function Preferences({ managed }: { managed: boolean }) {
           <Database />
           <h2>Browser data</h2>
           <p>
-            FleetOps starts with sample data. Changes stay in this browser profile on this site. Export
-            before clearing data or changing devices.
+            GeneX FleetOps starts with sample data. Changes stay in this browser profile on this site.
+            Export before clearing data or changing devices.
           </p>
           <div className="actions">
             <button className="primary" onClick={backup}>

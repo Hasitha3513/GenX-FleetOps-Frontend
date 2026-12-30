@@ -1,0 +1,556 @@
+/* Shared FleetOps workspace surfaces. Keep sign-in, QR and print views independent. */
+:root {
+  --navy: #102033;
+  --gold: #ffbe39;
+  --edge: #dce4ed;
+  --quiet: #53657b;
+  --tint: #f3f6fa;
+  --lift: 0 2px 5px #14253b06, 0 6px 18px #14253b04;
+}
+@media screen {
+  body .app .shell,
+  body .foConsole.sa {
+    background: #f4f6f9;
+    color: #142337;
+  }
+  .app .shell > header {
+    border-bottom: 1px solid var(--edge);
+    box-shadow: 0 2px 10px #10203305;
+  }
+  .app aside .bottom .user span {
+    background: #354960;
+    color: #ffda8e;
+  }
+  .app aside .bottom .user div {
+    color: #fff;
+  }
+  .app .shell main {
+    max-width: 1700px;
+    margin-inline: auto;
+  }
+  .app main .tenantBar {
+    border-left: 4px solid var(--gold);
+    font-size: 14px;
+    color: #40536a;
+  }
+  .app .shell main .heading,
+  .foConsole main .moduleTitle,
+  .app .board .boardTop {
+    background:
+      linear-gradient(102deg, #102033 0%, #172d43 54%, #152b40da 76%, #0d19274a),
+      url('/fleet-service.webp') right 52%/52% auto no-repeat,
+      #14273c;
+    padding: clamp(17px, 2vw, 26px);
+    border-radius: 16px;
+    margin: 0 0 20px;
+    color: white;
+    align-items: center;
+    gap: 16px;
+    box-shadow: var(--lift);
+    overflow-wrap: anywhere;
+  }
+  .foConsole .moduleTitle {
+    display: flex;
+  }
+  .foConsole .moduleTitle > svg {
+    color: #ffcb61;
+    flex: none;
+    width: 48px;
+    height: 48px;
+    padding: 11px;
+    border-radius: 14px;
+    background: #ffffff12;
+    border: 1px solid #ffffff24;
+  }
+  .foConsole .moduleTitle small,
+  .app main .boardTop .eyebrow {
+    font-size: 12px;
+    font-weight: 750;
+    text-transform: uppercase;
+    letter-spacing: 1.2px;
+    color: #ffd278;
+  }
+  .foConsole main .moduleTitle h1,
+  .app .shell main :is(.heading, .boardTop) h1 {
+    font-size: clamp(23px, 2.2vw, 32px);
+    font-weight: 720;
+    line-height: 1.19;
+    letter-spacing: -0.8px;
+    color: white;
+    margin: 2px 0;
+  }
+  .app .shell .heading p,
+  .app .boardTop p {
+    color: #dce6f2;
+    font-size: 14px;
+    margin: 6px 0 0;
+  }
+  .app main .heading .actions,
+  .app main .boardTop .actions {
+    max-width: 100%;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .app main .heading :is(.outline, .icon),
+  .app main .boardTop .outline {
+    background: white;
+    color: var(--navy);
+  }
+  .app main .heading .link {
+    color: #ffdb92;
+  }
+  .app main nav.workspaceTabs,
+  .app main .boardTabs,
+  .app main .cpTabs {
+    background: #e6ecf2;
+    border-radius: 13px;
+    padding: 5px;
+    gap: 5px;
+  }
+  .app main nav.workspaceTabs button,
+  .app .boardTabs button {
+    font-size: 14px;
+  }
+  .app main nav.workspaceTabs button[aria-current],
+  .app main .boardTabs button.active,
+  .app .cpTabs button.active,
+  .app .menu button.chosen {
+    color: var(--navy);
+    background: #fff;
+    box-shadow:
+      0 2px 5px #10203313,
+      inset 0 -3px var(--gold);
+    font-weight: 750;
+  }
+  .app main .menu button.chosen {
+    background: #fff5dd;
+    box-shadow: inset 3px 0 var(--gold);
+  }
+  .app main .menu button:not(.chosen):hover {
+    background: var(--tint);
+    color: var(--navy);
+  }
+  .app main .card,
+  .foConsole main article {
+    border: 1px solid var(--edge);
+    border-radius: 16px;
+    box-shadow: var(--lift);
+    min-width: 0;
+  }
+  .app .card .cardhead h2,
+  .foConsole main article h2,
+  .app .workspaceTitle h2 {
+    letter-spacing: -0.45px;
+    font-weight: 730;
+    color: #172b41;
+  }
+  .app main :is(.metrics, .boardKpis) > .card,
+  .foConsole main .saMetrics > article {
+    position: relative;
+    background: linear-gradient(125deg, #fff 70%, #f7f9fc);
+    padding: 19px;
+    overflow-wrap: anywhere;
+  }
+  .app main :is(.metrics, .boardKpis) > .card:before,
+  .foConsole main .saMetrics > article:before {
+    content: '';
+    display: block;
+    height: 4px;
+    width: 32px;
+    border-radius: 3px;
+    background: var(--gold);
+    margin-bottom: 12px;
+  }
+  :is(.app main .metrics, .app main .boardKpis, .foConsole main .saMetrics) > :nth-child(2n):before {
+    background: #269888;
+  }
+  :is(.app main .metrics, .app main .boardKpis, .foConsole main .saMetrics) > :nth-child(3n):before {
+    background: #5683c9;
+  }
+  .foConsole .saMetrics small,
+  .app .metrics .card > span {
+    font-size: 14px;
+    color: var(--quiet);
+    font-weight: 600;
+  }
+  .foConsole main .saMetrics strong,
+  .app main .metrics strong {
+    font-size: clamp(19px, 1.6vw, 27px);
+    letter-spacing: -0.7px;
+    font-variant-numeric: tabular-nums;
+  }
+  .app button.primary,
+  body dialog button.primary,
+  .foConsole.sa main button.saPrimary {
+    border: 1px solid #f4b22a;
+    background: #ffbe39;
+    color: #102033;
+    box-shadow: 0 2px 3px #152b4012;
+    font-weight: 730;
+    border-radius: 10px;
+  }
+  .app button.primary:hover,
+  body dialog button.primary:hover,
+  .foConsole.sa main button.saPrimary:hover {
+    background: #ffd06b;
+    color: #102033;
+  }
+  .app button.outline,
+  dialog button.outline,
+  .foConsole main button:not(.saLink, .saPrimary, .foCta, .foMetric) {
+    border-color: #d2dce7;
+    border-radius: 10px;
+  }
+  .app button.outline:hover,
+  dialog button.outline:hover,
+  .foConsole main button:not(.saLink, .saPrimary, .foCta, .foMetric):hover {
+    background: #edf2f7;
+    color: #102033;
+    border-color: #93a6bc;
+  }
+  body dialog[open] {
+    border: 0;
+    border-radius: 20px;
+    box-shadow: 0 22px 85px #08182745;
+  }
+  body dialog::backdrop {
+    background: #0c1b2e91;
+    backdrop-filter: blur(4px);
+  }
+  body dialog > section > .cardhead:first-child {
+    background: var(--navy);
+    border-bottom: 3px solid var(--gold);
+    padding: 18px 22px;
+  }
+  body dialog > section > .cardhead:first-child :is(h2, button) {
+    color: white;
+  }
+  body dialog > section > .cardhead:first-child button:hover {
+    background: #31435a;
+  }
+  body dialog .footer {
+    background: #f6f8fb;
+    border-top: 1px solid var(--edge);
+    gap: 10px;
+  }
+  .foConsole .saFields,
+  .app .fields,
+  dialog .fields {
+    gap: 18px 16px;
+  }
+  .foConsole main label,
+  .app main form label,
+  body dialog label {
+    font-size: 14px;
+    line-height: 1.45;
+    font-weight: 630;
+    color: #30445b;
+    min-width: 0;
+  }
+  .foConsole .requiredMark {
+    color: #ad421e;
+    display: contents;
+  }
+  .foConsole .saFields label {
+    display: block;
+  }
+  .foConsole .saFields label :is(input, select) {
+    display: block;
+    width: 100%;
+    margin-top: 6px;
+  }
+  :is(.foConsole main, .app .shell, body dialog)
+    :is(
+      input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']),
+      select,
+      textarea
+    ) {
+    background-color: #fff;
+    border-color: #cbd6e1;
+    border-radius: 10px;
+    box-shadow: 0 1px 2px #10203306;
+    color: #182c42;
+    max-width: 100%;
+    font-weight: 500;
+    font-size: 14px;
+  }
+  :is(.foConsole main, .app .shell, body dialog) :is(input, select, textarea):focus {
+    outline: 3px solid #f7b82a4d;
+    border-color: #966714;
+    outline-offset: 1px;
+  }
+  :is(.foConsole main, .app .shell, body dialog) :is(input, select, textarea):disabled {
+    background-color: #edf1f5;
+    color: #57687d;
+    opacity: 1;
+  }
+  :is(.foConsole, .app, dialog) :is(input, progress) {
+    accent-color: #187b72;
+  }
+  .foConsole main fieldset {
+    border: 1px solid var(--edge);
+    background: #f7f9fc;
+    border-radius: 12px;
+    margin: 14px 0;
+    padding: 14px;
+    min-width: 0;
+  }
+  .foConsole main fieldset legend {
+    font-weight: 700;
+    padding: 0 6px;
+  }
+  .foConsole main article details,
+  .app .report .reportOptions {
+    border: 1px solid var(--edge);
+    border-radius: 11px;
+    background: #f7f9fb;
+    padding: 12px 15px;
+    margin: 14px 0;
+  }
+  .foConsole main summary,
+  .app .report summary {
+    color: #30465d;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .foConsole details[open] > summary {
+    margin-bottom: 15px;
+  }
+  .foConsole .directoryTools {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+  .foConsole .directoryTools h2 {
+    margin: 0;
+  }
+  .foConsole .directoryTools label {
+    position: relative;
+    max-width: 100%;
+    width: 290px;
+  }
+  .foConsole .directoryTools svg {
+    position: absolute;
+    left: 12px;
+    top: 12px;
+    color: var(--quiet);
+  }
+  .foConsole .directoryTools input {
+    padding-left: 38px;
+    min-height: 42px;
+    width: 100%;
+  }
+  .foConsole .tableWrap,
+  .app .overflow,
+  dialog .overflow {
+    max-width: 100%;
+    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #9aacbf transparent;
+  }
+  .foConsole .tableWrap {
+    border: 1px solid var(--edge);
+    border-radius: 12px;
+  }
+  .foConsole .tableWrap table {
+    border-collapse: collapse;
+    width: 100%;
+    white-space: nowrap;
+  }
+  .foConsole .tableWrap small {
+    display: block;
+    margin-top: 3px;
+    font-size: 13px;
+  }
+  :is(.foConsole .tableWrap, .app main, body dialog) table th {
+    background: #edf2f7;
+    color: #41556d;
+    letter-spacing: 0.5px;
+    font-size: 12px;
+    font-weight: 750;
+    text-transform: uppercase;
+    text-align: left;
+    border-bottom: 1px solid #dce3ec;
+    padding: 13px 16px;
+  }
+  :is(.foConsole .tableWrap, .app main, body dialog) table td {
+    font-size: 14px;
+    border-bottom: 1px solid #e9edf3;
+    padding: 14px 16px;
+    font-variant-numeric: tabular-nums;
+  }
+  :is(.foConsole .tableWrap, .app main, body dialog) tbody tr:nth-child(even),
+  .foConsole .saList > div:nth-child(even) {
+    background-color: #f9fbfd;
+  }
+  :is(.foConsole .tableWrap, .app main, body dialog) tbody tr:hover,
+  .foConsole .saList > div:hover {
+    background: #fff8e9;
+  }
+  .foConsole .saList {
+    border: 1px solid var(--edge);
+    border-radius: 12px;
+    overflow: clip;
+    margin-block: 13px;
+  }
+  .foConsole .saList > div {
+    padding: 14px;
+    font-size: 14px;
+    min-width: 0;
+  }
+  .foConsole .saList > div:first-child {
+    border: 0;
+  }
+  .foConsole .saList > span,
+  .foConsole .saList > div > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .foConsole .saList > p {
+    padding: 0 14px;
+  }
+  .foConsole .statusTag {
+    display: inline-block;
+    font-size: 13px;
+    border-radius: 20px;
+    padding: 4px 10px;
+    background: #eef1f7;
+    color: #415571;
+  }
+  .foConsole .statusTag:is([data-state='Active'], [data-state='Verified'], [data-state='Paid']) {
+    background: #def6ed;
+    color: #116450;
+  }
+  .foConsole .statusTag:is([data-state='Suspended'], [data-state='Overdue']) {
+    background: #ffe6e3;
+    color: #962f23;
+  }
+  .foConsole .statusTag:is([data-state='Pending'], [data-state='Grace'], [data-state='Trial']) {
+    background: #fff0cd;
+    color: #77500b;
+  }
+  .app main .report .cardhead {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+  }
+  .app .report .cardhead > div:first-child {
+    flex: 1 1 180px;
+    min-width: 0;
+  }
+  .app .report .cardhead .search {
+    width: min(100%, 245px);
+    min-width: 0;
+  }
+  .app .reportCount {
+    display: block;
+    font-size: 13px;
+    color: var(--quiet);
+    margin-top: 5px;
+  }
+  .app .report .reportOptions {
+    margin: 0 16px 14px;
+  }
+  .app .pager {
+    background: #f8fafc;
+    border-top: 1px solid var(--edge);
+    font-variant-numeric: tabular-nums;
+  }
+  .app .empty {
+    background: #f8fafc;
+    border-radius: 12px;
+    margin: 12px;
+  }
+  @media (max-width: 760px) {
+    .app .shell main .heading,
+    .app .board .boardTop,
+    .foConsole main .moduleTitle {
+      background-size: cover, cover;
+      background-position: center;
+      flex-wrap: wrap;
+      background-image: linear-gradient(100deg, #102033fa, #102033b8), url('/fleet-service.webp');
+    }
+    .app main .heading .actions {
+      gap: 8px;
+    }
+    .app .shell main .heading .actions > * {
+      min-width: 0;
+      max-width: 100%;
+    }
+    .app main .tenantBar b {
+      font-size: 13px;
+      overflow-wrap: anywhere;
+    }
+    .app main :is(.metrics, .boardKpis) > .card,
+    .foConsole main .saMetrics > article {
+      padding: 13px;
+    }
+    .foConsole .saFields {
+      grid-template-columns: 1fr;
+    }
+    .foConsole .saMetrics {
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .foConsole .saMetrics > article {
+      margin: 0;
+    }
+    .foConsole .saList > div {
+      gap: 10px;
+    }
+    .foConsole .saList > div > span:first-child {
+      grid-column: 1/-1;
+    }
+    .foConsole .saList button {
+      max-width: 100%;
+      white-space: normal;
+    }
+    .app main .report .cardhead .search {
+      order: 3;
+      width: 100%;
+    }
+  }
+}
+@media print {
+  .app .report .search,
+  .app .reportOptions,
+  .app .tenantBar,
+  .foConsole .saRail,
+  .foConsole .saTop,
+  .foConsole footer {
+    display: none !important;
+  }
+  .foConsole.sa {
+    display: block;
+  }
+  .foConsole main article,
+  .app .report {
+    break-inside: avoid;
+    box-shadow: none;
+  }
+}
+@media screen {
+  body dialog > section > .cardhead:first-child {
+    margin: -22px -25px 22px;
+  }
+  body :is(.app, dialog, .foConsole) input:is([type='checkbox'], [type='radio']):not([hidden]) {
+    width: 18px;
+    height: 18px;
+    min-height: 0;
+    flex-shrink: 0;
+    box-shadow: none;
+  }
+  body .app .shell .tenantBar {
+    border-left: 4px solid var(--gold);
+  }
+  @media (max-width: 560px) {
+    body dialog > section > .cardhead:first-child {
+      margin: -17px -17px 18px;
+    }
+  }
+}

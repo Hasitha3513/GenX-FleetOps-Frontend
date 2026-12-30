@@ -1,0 +1,85 @@
+.erpChoice {
+  grid-column: 1/-1;
+  min-width: 0;
+  width: 100%;
+  margin: 12px 0;
+}
+.erpChoice h3 {
+  font-size: 15px;
+  margin: 18px 0 10px;
+}
+.erpChoice :is(.modeCards, .modeModules) {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+}
+.foConsole .erpChoice :is(button, label) {
+  display: flex;
+  gap: 13px;
+  align-items: center;
+  padding: 15px;
+  border: 1px solid #d7e0eb;
+  border-radius: 12px;
+  text-align: left;
+  background: white;
+  color: #14283b;
+  height: auto;
+  white-space: normal;
+  cursor: pointer;
+}
+.foConsole .erpChoice button[aria-pressed='true'] {
+  background: #122538;
+  color: white;
+  border-color: #122538;
+  box-shadow: inset 4px 0 #ffbd37;
+}
+.erpChoice button[aria-pressed='true'] svg {
+  color: #ffbe33;
+}
+.foConsole .erpChoice small {
+  display: block;
+  margin-top: 4px;
+  font-weight: 400;
+  color: inherit;
+  opacity: 0.82;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.foConsole .erpChoice label:has(:checked) {
+  background: #fff9eb;
+  border-color: #f1dba7;
+}
+.foConsole .erpChoice label input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  min-height: 0;
+  accent-color: #162e45;
+  flex: none;
+}
+.erpChoice svg {
+  flex: none;
+}
+.foConsole .erpChoice .featureSummary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  background: #122538;
+  color: white;
+  border-radius: 12px;
+  padding: 15px;
+}
+.featureSummary div {
+  margin-right: auto;
+}
+.foConsole .erpChoice .featureSummary button {
+  padding: 9px 12px;
+  font-size: 13px;
+}
+.foConsole .erpChoice .featureSummary button:first-of-type {
+  background: #ffbe33;
+  border-color: #ffbe33;
+}
+.foConsole .erpChoice .modeModules label {
+  padding: 11px 14px;
+}

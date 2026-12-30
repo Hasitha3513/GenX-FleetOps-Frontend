@@ -138,11 +138,67 @@ export function Patterns() {
   )
 }
 export function Plant() {
-  const { db, go, open, save } = useApp()
+  const { db, go, open, save, garage, actor } = useApp()
   const [query, set] = useState(''),
     [filters, filter] = useState(blank)
   const [type, choose] = useState(''),
     [choice, pick] = useState(none)
+  if (garage) {
+    const vehicles = db.vehicles.filter(
+      (v) =>
+        v.customer &&
+        hit(query, v.plate, v.plantNo || '', v.model, v.customer || '', v.customerPhone || ''),
+    )
+    const write = actor.role === 'Administrator' && actor.rights?.actions.includes('post')
+    return (
+      <>
+        <Heading
+          title="Customer vehicles"
+          sub="Register a vehicle once and keep its service history under the same plant number."
+        >
+          {write && (
+            <button className="primary" onClick={() => open('vehicle')}>
+              Register vehicle
+            </button>
+          )}
+        </Heading>
+        <section className="card">
+          <div className="tools">
+            <SearchBox q={query} set={set} hint="Customer, phone, plate or plant no." />
+          </div>
+          <Table
+            heads={['Plant no.', 'Registration', 'Vehicle', 'Customer', 'Phone', 'Services', '']}
+            list={vehicles}
+            row={(v) => (
+              <tr key={v.id}>
+                <td>{v.plantNo}</td>
+                <td>{v.plate}</td>
+                <td>{v.model}</td>
+                <td>{v.customer || '—'}</td>
+                <td>{v.customerPhone || '—'}</td>
+                <td>{db.jobs.filter((j) => j.vehicle === v.id).length}</td>
+                <td>
+                  {write && (
+                    <>
+                      <button className="link" onClick={() => open('vehicle', v.id)}>
+                        Edit
+                      </button>{' '}
+                      {actor.rights?.pages.includes('maintenance') && (
+                        <button className="link" onClick={() => open('job', v.id)}>
+                          New job
+                        </button>
+                      )}
+                    </>
+                  )}
+                </td>
+              </tr>
+            )}
+          />
+        </section>
+      </>
+    )
+  }
+  const access = (key: string) => !actor.rights || actor.rights.pages.includes(key)
   const levels = (t: PlantType) =>
     (db.levels![t.family!] || []).map((l) => l.label + ' · ' + l.values[t.id]).join(' / ')
   const rows = db.vehicles
@@ -184,7 +240,7 @@ export function Plant() {
     'Model',
     'Variant',
     'Year',
-    'Project',
+    ...(access('projects') ? ['Project'] : []),
     'Status',
     'Asset register',
   ]
@@ -192,20 +248,32 @@ export function Plant() {
     <>
       <Heading
         title="Master Plant Register"
-        sub="Register vehicles, equipment and tools here before allocating them to a project."
+        sub={
+          access('projects')
+            ? 'Register vehicles, equipment and tools here before allocating them to a project.'
+            : 'Register vehicles, equipment and tools here.'
+        }
       >
-        <button className="outline" onClick={() => go('finance', 'asset')}>
-          Asset register
-        </button>
-        <button className="outline" onClick={() => go('reports', 'plantExceptions')}>
-          Outside Assets
-        </button>
-        <button className="outline" onClick={() => go('supply', 'custody')}>
-          Tool checkout
-        </button>
-        <button className="outline" onClick={() => go('settings')}>
-          Categories, brands & models
-        </button>
+        {access('finance') && (
+          <button className="outline" onClick={() => go('finance', 'asset')}>
+            Asset register
+          </button>
+        )}
+        {access('reports') && (
+          <button className="outline" onClick={() => go('reports', 'plantExceptions')}>
+            Outside Assets
+          </button>
+        )}
+        {access('supply') && (
+          <button className="outline" onClick={() => go('supply', 'custody')}>
+            Tool checkout
+          </button>
+        )}
+        {access('settings') && (
+          <button className="outline" onClick={() => go('settings')}>
+            Categories, brands & models
+          </button>
+        )}
         <button className="primary" onClick={() => open('vehicle')}>
           Register asset
         </button>
@@ -243,7 +311,13 @@ export function Plant() {
           <ModelFields report type={type} value={choice} change={pick} />
         </div>
         <div className="tools">
-          <SearchBox hint="Plant no., type, serial or project" q={query} set={set} />
+          <SearchBox
+            hint={
+              access('projects') ? 'Plant no., type, serial or project' : 'Plant no., type or serial'
+            }
+            q={query}
+            set={set}
+          />
           <b>{rows.length} assets</b>
           <Export
             onClick={() =>
@@ -261,7 +335,7 @@ export function Plant() {
                   makeInfo(db, v)[1],
                   v.variant,
                   v.modelYear,
-                  site,
+                  ...(access('projects') ? [site] : []),
                   status(db, v),
                   exclusion(v) || 'Included',
                 ]),
@@ -275,9 +349,13 @@ export function Plant() {
           row={({ v, t, site }) => (
             <tr key={v.id}>
               <td>
-                <button className="link" onClick={() => go('vehicles', v.id)}>
-                  {v.plantNo}
-                </button>
+                {!access('vehicles') ? (
+                  v.plantNo
+                ) : (
+                  <button className="link" onClick={() => go('vehicles', v.id)}>
+                    {v.plantNo}
+                  </button>
+                )}
               </td>
               <td>{t.group}</td>
               <td>{pathOf(db, t).category!.name}</td>
@@ -289,7 +367,7 @@ export function Plant() {
               <td>{makeInfo(db, v)[1]}</td>
               <td>{v.variant}</td>
               <td>{v.modelYear}</td>
-              <td>{site}</td>
+              {access('projects') && <td>{site}</td>}
               <td>{status(db, v)}</td>
               <td>
                 {v.owner ? (
@@ -324,7 +402,7 @@ export function Plant() {
               </td>
               <td>
                 <button className="link" onClick={() => open('vehicle', v.id)}>
-                  Edit / allocate
+                  {access('projects') ? 'Edit / allocate' : 'Edit'}
                 </button>
               </td>
             </tr>

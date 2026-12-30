@@ -18,6 +18,8 @@ import {
   Search,
   X,
 } from 'lucide-react'
+import { FleetInsights } from '../../components/Insights'
+import { can } from '../../enterprise/access'
 import { useApp } from '../../components/ui'
 import { advancedLinks, dashboardRoutes, moduleGroups, searchAdmin } from '../../enterprise/admin'
 import { directory } from '../../enterprise/directory'
@@ -38,34 +40,65 @@ const symbols = [
   MapPinned,
   ListChecks,
 ]
-export function Overview() {
-  const { db, go } = useApp(),
+export function Overview({ company }: { company?: string }) {
+  const { db, go, actor } = useApp(),
     [query, setQuery] = useState('')
   const [phase, pick] = useState(1)
   const phases = ['Dispatch', 'Stores', 'Workshop', 'Finance', 'Field and reports', 'Integrations']
-  const matches = searchAdmin(query)
+  const visible = (path: string) =>
+    !company || can(actor, db, path === 'settings/projects' ? 'projects' : path.split('/')[0])
+  const matches = searchAdmin(query).filter((x) => visible(x.path))
+  const routes = dashboardRoutes.filter((x) => visible(x.path))
   const follow = (path: string) => {
     const [page, arg] = path.split('/')
     go(page, arg)
   }
   return (
     <div className="adminHub">
-      <div className="adminHero">
+      <div className="adminHero foBanner">
         <div>
-          <div className="adminScope">
-            <ShieldCheck size={18} /> {db.office?.mode} · All projects
+          <div className="adminScope foKicker">
+            <ShieldCheck size={18} /> {company ? 'Company ERP' : db.office?.mode} ·{' '}
+            {!visible('projects')
+              ? 'Company workspace'
+              : actor.project
+                ? 'Assigned project'
+                : 'All projects'}
           </div>
-          <h1>Super Admin</h1>
+          <h1>{company || 'Super Admin'}</h1>
           <p>
-            {db.vehicles.length} assets <span>·</span> {db.projects.length} projects <span>·</span>{' '}
-            {db.office?.entries.filter((x) => x.kind === 'supplier' && x.state !== 'Superseded').length}{' '}
-            suppliers <span>·</span> {db.stores.length} stores
+            {db.vehicles.length} assets <span>·</span>{' '}
+            {visible('projects') && (
+              <>
+                {db.projects.length} projects <span>·</span>
+              </>
+            )}{' '}
+            {visible('suppliers') && (
+              <>
+                {
+                  db.office?.entries.filter((x) => x.kind === 'supplier' && x.state !== 'Superseded')
+                    .length
+                }{' '}
+                suppliers{' '}
+              </>
+            )}
+            {visible('stores') && (
+              <>
+                {' '}
+                <span>·</span> {db.stores.length} stores
+              </>
+            )}
           </p>
         </div>
-        <button className="primary" onClick={() => go('dashboard')}>
-          Fleet overview <ArrowRight />
-        </button>
+        {visible('dashboard') && (
+          <button className="foCta" onClick={() => go('dashboard')}>
+            Fleet overview
+          </button>
+        )}
       </div>
+      {['plants', 'maintenance', 'fuel', 'dashboard'].every((k) => can(actor, db, k)) && (
+        <FleetInsights db={db} open={go} />
+      )}
       <div className="adminLookup">
         <Search size={19} />
         <input
@@ -97,73 +130,94 @@ export function Overview() {
         </>
       ) : (
         <>
+          <div className="adminTitle">
+            <h2>Quick actions</h2>
+          </div>
           <section className="card p2Panel">
-            <button className="primary" onClick={() => go('plants')}>
-              Master Plant Register <ArrowRight size={16} />
-            </button>
-            <button className="outline" onClick={() => go('settings')}>
-              Categories, brands & models
-            </button>
-            <button className="outline" onClick={() => follow('supply/custody')}>
-              Tool checkout
-            </button>
-            <button className="outline" onClick={() => go('settings', 'projects')}>
-              Company projects
-            </button>
-            <button className="outline" onClick={() => go('transfers')}>
-              Project transfers
-            </button>
-            <button className="outline" onClick={() => go('suppliers')}>
-              Suppliers
-            </button>
-            <button className="outline" onClick={() => go('hr')}>
-              Human resources
-            </button>
-            <div className="p2Links">
-              {advancedLinks.map((x) => (
-                <button key={x.group} onClick={() => follow(x.path)}>
-                  <small>{x.group}</small>
-                  {x.name}
-                  <ArrowUpRight size={15} />
-                </button>
-              ))}
-            </div>
-          </section>
-          <details className="card releasePanel">
-            <summary>
-              P1 changes <span>6 phases · {changes.length} report items</span>
-            </summary>
-            <div className="phaseFilters" aria-label="Implementation phases">
-              {phases.map((p, i) => (
-                <button key={p} aria-pressed={phase === i + 1} onClick={() => pick(i + 1)}>
-                  {i + 1} · {p}
-                </button>
-              ))}
-            </div>
-            {phase === 6 && (
-              <p className="info">
-                Local integration previews. No device, mailbox or payroll service is connected.
-              </p>
+            {visible('plants') && (
+              <button className="primary" onClick={() => go('plants')}>
+                Master Plant Register <ArrowRight size={16} />
+              </button>
             )}
-            <div className="phaseCards">
-              {changes
-                .filter((x) => x.phase === phase)
+            {visible('settings') && (
+              <button className="outline" onClick={() => go('settings')}>
+                Categories, brands & models
+              </button>
+            )}
+            {visible('supply/custody') && (
+              <button className="outline" onClick={() => follow('supply/custody')}>
+                Tool checkout
+              </button>
+            )}
+            {visible('projects') && (
+              <button className="outline" onClick={() => go('projects')}>
+                Company projects
+              </button>
+            )}
+            {visible('transfers') && (
+              <button className="outline" onClick={() => go('transfers')}>
+                Project transfers
+              </button>
+            )}
+            {visible('suppliers') && (
+              <button className="outline" onClick={() => go('suppliers')}>
+                Suppliers
+              </button>
+            )}
+            {visible('hr') && (
+              <button className="outline" onClick={() => go('hr')}>
+                Human resources
+              </button>
+            )}
+            <div className="p2Links">
+              {advancedLinks
+                .filter((x) => visible(x.path))
                 .map((x) => (
                   <button key={x.group} onClick={() => follow(x.path)}>
-                    <b>
-                      {x.group} · {x.name}
-                    </b>
-                    <span>{x.help}</span>
+                    <small>{x.group}</small>
+                    {x.name}
+                    <ArrowUpRight size={15} />
                   </button>
                 ))}
             </div>
-          </details>
+          </section>
+          {!company && (
+            <details className="card releasePanel">
+              <summary>
+                P1 changes <span>6 phases · {changes.length} report items</span>
+              </summary>
+              <div className="phaseFilters" aria-label="Implementation phases">
+                {phases.map((p, i) => (
+                  <button key={p} aria-pressed={phase === i + 1} onClick={() => pick(i + 1)}>
+                    {i + 1} · {p}
+                  </button>
+                ))}
+              </div>
+              {phase === 6 && (
+                <p className="info">
+                  Local integration previews. No device, mailbox or payroll service is connected.
+                </p>
+              )}
+              <div className="phaseCards">
+                {changes
+                  .filter((x) => x.phase === phase && visible(x.path))
+                  .map((x) => (
+                    <button key={x.group} onClick={() => follow(x.path)}>
+                      <b>
+                        {x.group} · {x.name}
+                      </b>
+                      <span>{x.help}</span>
+                    </button>
+                  ))}
+              </div>
+            </details>
+          )}
           <div className="adminTitle">
             <h2>Dashboards</h2>
-            <span>{dashboardRoutes.length} views</span>
+            <span>{routes.length} views</span>
           </div>
           <div className="adminBoards">
-            {dashboardRoutes.map(({ name, path }, i) => {
+            {routes.map(({ name, path }, i) => {
               const Icon = symbols[i]
               return (
                 <button key={path} className="card" onClick={() => follow(path)}>
@@ -177,24 +231,29 @@ export function Overview() {
             })}
           </div>
           <div className="adminTitle">
-            <h2>All modules</h2>
-            <span>
-              {features.length} workflows · {directory.length} original requirements
-            </span>
+            <h2>{company ? 'Enabled modules' : 'All modules'}</h2>
+            {!company && (
+              <span>
+                {features.length} workflows · {directory.length} original requirements
+              </span>
+            )}
           </div>
           <div className="adminGroups">
-            {moduleGroups.map(({ title, items }) => (
-              <section key={title} className="card">
-                <h3>{title}</h3>
-                {items.map((x) => (
-                  <button key={x.key} onClick={() => go(x.key)}>
-                    <span>{x.title}</span>
-                    {!!x.flows.length && <small>{x.flows.length}</small>}
-                    <ArrowUpRight />
-                  </button>
-                ))}
-              </section>
-            ))}
+            {moduleGroups
+              .map((g) => ({ ...g, items: g.items.filter((x) => visible(x.key)) }))
+              .filter((g) => g.items.length)
+              .map(({ title, items }) => (
+                <section key={title} className="card">
+                  <h3>{title}</h3>
+                  {items.map((x) => (
+                    <button key={x.key} onClick={() => go(x.key)}>
+                      <span>{x.title}</span>
+                      {!!x.flows.length && <small>{x.flows.length}</small>}
+                      <ArrowUpRight />
+                    </button>
+                  ))}
+                </section>
+              ))}
           </div>
           <p className="adminNote">
             Frontend preview · Data stays in this browser. Independent approvals still require a second

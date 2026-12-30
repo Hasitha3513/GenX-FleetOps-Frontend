@@ -1,3 +1,4 @@
+import { grants } from './policy'
 import { useState, useEffect } from 'react'
 import { username } from './company'
 import { permissions } from '../../enterprise/access'
@@ -32,6 +33,7 @@ export default {
       <article>
         <h2>HR-linked memberships</h2>
         <List
+          labels="Username|Employee|Role|Status|Access"
           rows={c.members.map((m) => [
             username(m.login, c),
             people.find((e) => e.id === m.employee)?.name ||
@@ -68,7 +70,11 @@ export default {
               check(
                 /^[a-z0-9._-]+$/.test(v.name.toLowerCase()) &&
                   !t.members.some(
-                    (m) => username(m.login, t) === username(login, t) || m.employee === v.employee,
+                    (m) =>
+                      m.login === login ||
+                      username(m.login, t).toLowerCase() ===
+                        v.name.toLowerCase() + '.' + t.code.toLowerCase() ||
+                      m.employee === v.employee,
                   ),
                 'Use a unique username and employee.',
               )
@@ -81,7 +87,12 @@ export default {
                 emp && (v.role !== 'Driver' || emp.driver),
                 'Select a licensed operator for Driver access.',
               )
-              t.members.push(makeMember(login, v.role, v.employee))
+              const account = makeMember(login, v.role, v.employee)
+              check(
+                grants(d, t, account).pages.length,
+                'This role has no enabled ERP pages. Check Module access or choose a different role.',
+              )
+              t.members.push(account)
             })
           }
         />

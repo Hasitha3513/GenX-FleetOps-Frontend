@@ -4,7 +4,7 @@ import { prepare } from './plants.ts'
 import { ensure, setup } from './access.ts'
 import { get, uid, type Db } from '../domain.ts'
 export function validate(d: Db) {
-  ensure(d && typeof d === 'object' && typeof d.manager === 'string', 'Not a FleetOps backup')
+  ensure(d && typeof d === 'object' && typeof d.manager === 'string', 'Not a GeneX FleetOps backup')
   for (const k of [
     'vehicles',
     'projects',
@@ -33,7 +33,7 @@ export function validate(d: Db) {
         Number.isFinite(p.level) &&
         p.level >= 0 &&
         p.level <= p.cap &&
-        p.cap > 0,
+        (p.cap > 0 || (p.id === 'garage-main' && p.cap === 0 && p.level === 0)),
       'Invalid tank',
     )
   const codes = new Set<string>()

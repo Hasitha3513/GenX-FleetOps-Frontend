@@ -1,3 +1,5 @@
+import { authenticate } from './adminLogin.ts'
+import { permits, available } from './modes.ts'
 import { alertOwner } from './insights.ts'
 import { snapshot, readDirectory, saveDirectory, remember } from '../../services/storage/tenants.ts'
 import {
@@ -20,11 +22,12 @@ export function seed(c: Company) {
   const sample = c.id.startsWith('fo-')
   const d = sample ? demo() : prepare(empty())
   d.manager = c.name
+  if (!sample && permits(c, 'customers')) workshop(d)
   if (sample) {
     for (const group of [d.projects, d.stores, d.drivers, d.owners])
       for (const row of group) row.name = c.code.toUpperCase() + ' · ' + row.name
     examples(d)
-    const target = [150, 85, 65, 120, 200][Number(c.id.slice(-1)) - 1]
+    const target = [150, 85, 65, 120, 200, 48][Number(c.id.slice(-1)) - 1]
     for (let i = d.vehicles.length; i < target; i++) {
       const v = d.vehicles[i % 9]
       const brand = d.makes!.find(
@@ -68,12 +71,27 @@ export function seed(c: Company) {
     }
   return d
 }
+export function workshop(db: import('../../domain.ts').Db) {
+  const id = 'garage-main'
+  if (!db.projects.some((p) => p.id === id))
+    db.projects.push({ id, name: 'Main workshop', site: 'Service centre', cap: 0, level: 0 })
+  if (!db.stores.some((s) => s.project === id))
+    db.stores.push({
+      id: 'garage-parts',
+      name: 'Parts counter',
+      project: id,
+      site: 'Main workshop',
+      keeper: '',
+    })
+  return id
+}
 export async function loadTenant(c: Company) {
   check(c.status !== 'Draft', 'Finish provisioning first.')
   return ((await snapshot(c.id)) ??
     (await snapshot(c.id, (previous) => previous ?? { revision: 1, db: seed(c) })))!
 }
 
+import { companySession, resolveCompany } from './company.ts'
 import { grants } from './policy.ts'
 import type { Db } from '../../domain.ts'
 import { setup, type Actor } from '../../enterprise/access.ts'
@@ -82,6 +100,7 @@ export function bind(data: Platform, s: Session, db: Db) {
   const c = data.companies.find((t) => t.id === s.id)
   check(c && validSession(c, s), 'Choose an active company.')
   const m = c.members.find((x) => x.login === s.login)!
+  if (permits(c, 'customers')) workshop(db)
   const actor = identityFor(data, c, db, m)
   const rights = actor.rights!
   setup(db).accounts = c.members.flatMap((row) => {
@@ -100,7 +119,16 @@ export function bind(data: Platform, s: Session, db: Db) {
       return []
     return [identityFor(data, c, db, row)]
   })
-  return { actor, start: landing(rights.pages, m), c }
+  return {
+    actor,
+    start:
+      permits(c, 'customers') &&
+      !rights.pages.includes('overview') &&
+      rights.pages.includes('maintenance')
+        ? 'maintenance'
+        : landing(rights.pages, m),
+    c,
+  }
 }
 function identityFor(data: Platform, c: Company, db: Db, m: Member) {
   const e = db.hr?.people.find((x) => x.id === m.employee)
@@ -108,15 +136,17 @@ function identityFor(data: Platform, c: Company, db: Db, m: Member) {
   check(m.role !== 'Driver' || (e?.driver && e.operator !== 'no'), 'Driver access unavailable')
   const rights = grants(data, c, m)
   if (m.role === 'Administrator') {
-    if (rights.pages.includes('plants')) rights.pages.push('settings')
+    if (rights.pages.includes('plants') && permits(c, 'settings')) rights.pages.push('settings')
     if (
       data.plans.find((p) => p.name === c.plan)?.modules.length === Object.keys(modules).length &&
-      !c.disabled.length
+      !c.disabled.length &&
+      available(data.plans.find((p) => p.name === c.plan)!).every(
+        (k) => k === 'customers' || permits(c, k),
+      )
     )
       rights.pages.push('search', 'alerts')
-    if (rights.pages.includes('supply') || rights.pages.includes('plants'))
+    if (permits(c, 'suppliers') && (rights.pages.includes('supply') || rights.pages.includes('plants')))
       rights.pages.push('suppliers')
-    if (rights.pages.includes('plants')) rights.pages.push('scan')
   }
   const actor: Actor = {
     id: m.login,
@@ -155,10 +185,21 @@ function landing(pages: string[], m: Member) {
   check(start, 'No workspaces enabled. Contact the owner.')
   return start
 }
+// Browser-only preview. Only publish a session after reading the chosen database
+// and checking the employee, role, entitlements and project scope.
+export async function loginDestination(data: Platform, input: string, pass: string, read = loadTenant) {
+  if (input.trim().toLowerCase() === 'platform')
+    return { session: companySession(data, input, pass), url: '?saas=1' }
+  const company = resolveCompany(data, input)
+  const session = await authenticate(data, input, pass)
+  const { db } = await read(company)
+  const { start } = bind(data, session, db)
+  return { session, url: '?saas=erp#' + start }
+}
 export async function openERP() {
   const source = readDirectory(),
     identity = remember()
-  check(source && identity, 'Sign in to FleetOps')
+  check(source && identity, 'Sign in to GeneX FleetOps')
   const data: Platform = JSON.parse(source),
     s: Session = JSON.parse(identity)
   const c = data.companies.find((x) => x.id === s.id)!
@@ -200,5 +241,18 @@ export async function openERP() {
     valid,
     name: c.profile.brand || c.name,
     color: c.color,
+    customerJobs:
+      permits(c, 'customers') &&
+      data.plans.find((p) => p.name === c.plan)!.modules.includes('Maintenance'),
+    code: c.code.toUpperCase(),
+    portable:
+      c.members.find((m) => m.role === 'Administrator')?.login === s.login &&
+      !actor.project &&
+      !c.members.find((m) => m.login === s.login)?.employee,
+    status: effective(c),
+    logout: () => {
+      remember('')
+      location.replace('?saas=1')
+    },
   }
 }

@@ -10,6 +10,7 @@ import {
   today,
   type Fields,
 } from './model.ts'
+import { permits } from './modes.ts'
 import { permissions, resources } from '../../enterprise/access.ts'
 
 export const configurable = resources.filter((k) => !['portal', 'field', 'scan'].includes(k))
@@ -69,6 +70,7 @@ export function grants(d: Platform, c: Company, m: Member) {
   const r = policy(c, m)
   const pages = enabled(d, c)
     .flatMap((k) => modules[k])
+    .filter((k) => permits(c, k))
     .filter((k) => r.pages.includes('*') || r.pages.includes(k))
   return {
     pages: Array.from(new Set(pages)),
