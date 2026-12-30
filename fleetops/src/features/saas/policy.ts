@@ -36,3 +36,14 @@ export function role(c: Company, r: Role) {
   )
   c.roles = [...c.roles.filter((x) => x.name !== r.name), r]
 }
+export function authorize(c: Company, m: Member, project: string, amount: number, action: string) {
+  check(
+    m.active &&
+      (!m.until ||
+        m.until >= new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Colombo' }).format(new Date())),
+    'Membership expired or disabled',
+  )
+  check(!m.project || m.project === project, 'Outside assigned project')
+  check(action === 'view' || policy(c, m).actions.includes(action), 'Action denied')
+  check(!m.limit || amount <= m.limit, 'Above member limit')
+}

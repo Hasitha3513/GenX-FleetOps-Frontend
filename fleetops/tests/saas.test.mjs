@@ -47,3 +47,12 @@ test('P09 company roles cannot grant reserved access or affect other companies',
   assert.throws(() => role(a, { ...r, pages: ['settings'] }))
   assert.throws(() => role(a, { ...r, name: 'Administrator' }))
 })
+import { authorize } from '../src/features/saas/policy.ts'
+test('P10 project, action, amount and expiry restrictions', () => {
+  const c = initial().companies[0],
+    m = { ...c.members[3], project: 'p0', limit: 50 }
+  authorize(c, m, 'p0', 50, 'approve')
+  assert.throws(() => authorize(c, m, 'p0', 51, 'approve'))
+  assert.throws(() => authorize(c, m, 'p1', 5, 'post'))
+  assert.throws(() => authorize(c, { ...m, until: '2000-01-01' }, 'p0', 1, 'view'))
+})
