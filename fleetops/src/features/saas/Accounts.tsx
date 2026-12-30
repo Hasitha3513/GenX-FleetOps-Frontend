@@ -4,14 +4,15 @@ import { check, makeMember, type Company } from './model'
 import { loadTenant } from './tenant'
 import { Form, List, type Panel } from './common'
 import type { Db } from '../../domain'
-export function useDirectory(c: Company) {
+export function useDirectory(c: Company, enabled = true) {
   const [db, set] = useState<Db>(),
     [error, fail] = useState('')
   useEffect(() => {
+    if (!enabled) return
     loadTenant(c)
       .then((x) => set(x.db))
       .catch((e) => fail(e.message))
-  }, [c])
+  }, [c, enabled])
   return { db, error }
 }
 export default {

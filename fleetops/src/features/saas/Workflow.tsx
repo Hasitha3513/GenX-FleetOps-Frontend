@@ -6,7 +6,7 @@ export default {
   section: 'Workspace',
   scope: 'all',
   view: function Workflow({ c, save, member, platform }) {
-    const { db } = useDirectory(c)
+    const { db } = useDirectory(c, !platform)
     const candidates = c.members
       .filter((m) => m.active && policy(c, m).actions.includes('approve'))
       .map((m) => m.login)

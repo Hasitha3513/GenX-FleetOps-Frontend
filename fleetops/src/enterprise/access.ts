@@ -7,6 +7,7 @@ export type Entry = Record<string, string> & {
   state: string
 }
 export interface Actor {
+  rights?: { pages: string[]; actions: string[] }
   id: string
   name: string
   role: string
@@ -127,13 +128,19 @@ export function actors(d: Db): Actor[] {
 }
 export const can = (a: Actor, d: Db, k: string) =>
   a.company === 'FleetOps' &&
-  (a.role === 'Administrator' || (d.office?.grants[a.role] ?? permissions[a.role] ?? []).includes(k))
+  (a.rights
+    ? a.rights.pages.includes(k)
+    : a.role === 'Administrator' || (d.office?.grants[a.role] ?? permissions[a.role] ?? []).includes(k))
 export const roleActions = (d: Db, role: string): readonly Action[] =>
   role === 'Administrator'
     ? actions
     : (d.office?.actions?.[role] ?? (role === 'Executive' ? [] : actions))
 export function canAct(a: Actor, d: Db, k: Action) {
-  if (a.company !== 'FleetOps' || !roleActions(d, a.role).includes(k)) return false
+  if (
+    a.company !== 'FleetOps' ||
+    !(a.rights ? a.rights.actions.includes(k) : roleActions(d, a.role).includes(k))
+  )
+    return false
   if (k !== 'export' || a.role === 'Administrator') return true
   return !['Location', 'Document'].some(
     (resource) =>

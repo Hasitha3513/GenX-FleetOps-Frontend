@@ -121,6 +121,11 @@ export function Console() {
       </section>
       <main>
         <div className="saTop">
+          {!platform && (
+            <button className="saPrimary" onClick={() => location.assign('?saas=erp')}>
+              Open FleetOps ERP
+            </button>
+          )}
           <span>
             <Building2 size={18} /> {login} · {c.profile.brand || c.name}
           </span>

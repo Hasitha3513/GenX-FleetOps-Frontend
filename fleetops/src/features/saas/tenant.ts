@@ -61,3 +61,94 @@ export async function loadTenant(c: Company) {
   return ((await snapshot(c.id)) ??
     (await snapshot(c.id, (previous) => previous ?? { revision: 1, db: seed(c) })))!
 }
+import { type Platform, type Session, validSession, effective } from './model.ts'
+import { grants } from './policy.ts'
+import type { Db } from '../../domain.ts'
+import type { Actor } from '../../enterprise/access.ts'
+import { readDirectory, saveDirectory, remember } from '../../services/storage/tenants.ts'
+export function bind(data: Platform, s: Session, db: Db) {
+  const c = data.companies.find((t) => t.id === s.id)
+  check(c && validSession(c, s), 'Choose an active company.')
+  const m = c.members.find((x) => x.login === s.login)!
+  const e = db.hr?.people.find((x) => x.id === m.employee)
+  check(!m.employee || e?.status === 'Active', 'HR membership inactive')
+  check(m.role !== 'Driver' || (e?.driver && e.operator !== 'no'), 'Driver access unavailable')
+  const rights = grants(data, c, m)
+  if (m.role === 'Administrator') {
+    rights.pages.push('settings')
+    if (rights.pages.includes('supply') || rights.pages.includes('plants'))
+      rights.pages.push('suppliers')
+    if (rights.pages.includes('plants')) rights.pages.push('scan')
+  }
+  const actor: Actor = {
+    id: m.login,
+    name: e?.name || c.owners[0].name,
+    role: m.role,
+    company: 'FleetOps',
+    person: m.role === 'Driver' ? e!.driver : '',
+    project: m.project || e?.project || '',
+    rights,
+  }
+  check(
+    !actor.project || db.projects.some((p) => p.id === actor.project),
+    'Assigned project unavailable',
+  )
+  const home = [
+    'field',
+    'hr',
+    'inventory',
+    'boards',
+    'overview',
+    'fuel',
+    'maintenance',
+    'plants',
+    'reports',
+  ].filter((k) => rights.pages.includes(k))
+  const start =
+    m.role === 'Administrator' && home.includes('overview') ? 'overview' : home[0] || rights.pages[0]
+  check(start, 'No workspaces enabled. Contact the owner.')
+  return { actor, start, c }
+}
+export async function openERP() {
+  const source = readDirectory(),
+    identity = remember()
+  check(source && identity, 'Sign in to FleetOps')
+  const data: Platform = JSON.parse(source),
+    s: Session = JSON.parse(identity)
+  const c = data.companies.find((x) => x.id === s.id)!
+  check(c && validSession(c, s), 'Membership expired. Sign in again.')
+  const state = await loadTenant(c)
+  const { actor, start } = bind(data, s, state.db)
+  let revision = state.revision,
+    expected = source
+  function valid() {
+    return remember() === identity && readDirectory() === expected && !!validSession(c, s)
+  }
+  async function persist(db: Db) {
+    check(valid() && effective(c) !== 'Read only', 'Session changed or expired')
+    const plan = data.plans.find((x) => x.name === c.plan)!
+    check(db.vehicles.length <= plan.fleet, 'Upgrade the plant limit before registering another asset')
+    preparePeople(prepare(db))
+    await snapshot(c.id, (old) => {
+      check(valid() && old?.revision === revision, 'Stale company data. Reopen the workspace.')
+      return { db, revision: revision + 1 }
+    })
+    revision++
+    if (db.vehicles.length !== c.size) {
+      c.size = db.vehicles.length
+      data.rev++
+      const next = JSON.stringify(data)
+      saveDirectory(next, expected)
+      expected = next
+    }
+  }
+  return {
+    initial: state.db,
+    actor,
+    start,
+    persist,
+    valid,
+    name: c.profile.brand || c.name,
+    color: c.color,
+  }
+}

@@ -90,7 +90,17 @@ import {
 import '../style.css'
 import '../enterprise/style.css'
 import { actors, can, canAct, scoped, setup, ensure } from '../enterprise/access'
-export function App({ initial }: { initial: Db }) {
+type Tenant = {
+  actor: import('../enterprise/access').Actor
+  name: string
+  color: string
+  persist: (db: Db) => Promise<void>
+  start: string
+  valid: () => boolean
+}
+export function App({ initial, tenant }: { initial: Db; tenant?: Tenant }) {
+  const writing = useRef(false)
+  const [fatal, block] = useState('')
   const [raw, setDb] = useState<Db>(initial)
   const [profile, switchProfile] = useState(() => session.getItem('fleetops-actor') || 'Administrator')
   const route = useLocation().pathname
@@ -102,9 +112,9 @@ export function App({ initial }: { initial: Db }) {
   const timer = useRef(0)
   const [page, arg = ''] = route.slice(1).split('/'),
     current = page || 'dashboard'
-  const actor = actors(raw).find((a) => a.id === profile) || actors(raw)[0]
+  const actor = tenant?.actor || actors(raw).find((a) => a.id === profile) || actors(raw)[0]
   const db = scoped(raw, actor)
-  const allowed = (key: string) => key === 'access' || can(actor, raw, key)
+  const allowed = (key: string) => (!tenant && key === 'access') || can(actor, raw, key)
   const home =
     current === 'supply' && arg === 'supplier' && allowed('suppliers')
       ? 'suppliers'
@@ -204,6 +214,10 @@ export function App({ initial }: { initial: Db }) {
     setModal(null)
   }
   function go(page: string, id = '') {
+    if (tenant && page === 'access') {
+      if (!writing.current) location.assign('?saas=1')
+      return
+    }
     close()
     if (innerWidth <= 960) toggle(false)
     location.hash = page + (id ? '/' + id : '')
@@ -224,7 +238,7 @@ export function App({ initial }: { initial: Db }) {
       if (e.key === 'Escape' && innerWidth <= 960) toggle(false)
     }
     function sync(e: StorageEvent) {
-      if (e.key === dbKey) {
+      if (!tenant && e.key === dbKey) {
         setDb(load())
         close()
         notify('Updated from another tab')
@@ -242,7 +256,17 @@ export function App({ initial }: { initial: Db }) {
     }
   }, [])
   function write(d: Db) {
-    persist(d)
+    if (tenant) {
+      ensure(!writing.current && tenant.valid(), 'Saving or session changed. Please retry.')
+      writing.current = true
+      tenant
+        .persist(d)
+        .then(() => notify('Saved in ' + tenant.name))
+        .catch((e) => block(e.message))
+        .finally(() => {
+          writing.current = false
+        })
+    } else persist(d)
     setDb(d)
     close()
   }
@@ -258,7 +282,7 @@ export function App({ initial }: { initial: Db }) {
         intent,
       )
       write(d)
-      notify(actor.role === 'Driver' || current === 'field' ? tr(message) : message)
+      if (!tenant) notify(actor.role === 'Driver' || current === 'field' ? tr(message) : message)
       return true
     } catch (e) {
       setError((e as Error).message)
@@ -269,7 +293,7 @@ export function App({ initial }: { initial: Db }) {
   function reset(useDemo: boolean) {
     try {
       ensure(
-        actor.role === 'Administrator' && setup(raw).mode === 'Sandbox',
+        !tenant && actor.role === 'Administrator' && setup(raw).mode === 'Sandbox',
         'Only sandbox administrators can reset data',
       )
       write(useDemo ? examples(demo()) : empty())
@@ -281,7 +305,7 @@ export function App({ initial }: { initial: Db }) {
   }
   const v = get(db.vehicles, arg)
   const content = () => {
-    if (page === 'access') return <Access list={actors(raw)} change={change} />
+    if (!tenant && page === 'access') return <Access list={actors(raw)} change={change} />
     if (!allowed(current))
       return (
         <div className="card block">
@@ -365,20 +389,27 @@ export function App({ initial }: { initial: Db }) {
       case 'settings':
         if (arg === 'projects') return <ProjectDirectory />
         if (arg.startsWith('project~')) return <ProjectSettings key={arg} id={arg.slice(8)} />
-        return <Preferences />
+        return <Preferences managed={!!tenant} />
       default:
         return <Dashboard />
     }
   }
-  return (
+  return fatal ? (
+    <main role="alert">
+      {fatal} · <a href="?saas=1">Reopen saved workspace</a>
+    </main>
+  ) : (
     <Ctx.Provider key={actor.id} value={{ actor, db, open, close, save, go, error, setError, reset }}>
-      <div className={'app ' + (sidebar ? 'toggled' : '')}>
+      <div
+        style={tenant ? ({ '--blue': tenant.color } as React.CSSProperties) : undefined}
+        className={'app ' + (sidebar ? 'toggled' : '')}
+      >
         {sidebar && <button className="shade" onClick={() => toggle(false)} aria-label="Close menu" />}
         <button className="skipLink" onClick={() => document.getElementById('workspace')?.focus()}>
           Skip to workspace
         </button>
         <aside>
-          <button className="brand" onClick={() => go('dashboard')}>
+          <button className="brand" onClick={() => go(tenant?.start || 'dashboard')}>
             <img src="/fleetops/mark.svg" alt="" />
             FleetOps
           </button>
@@ -403,9 +434,10 @@ export function App({ initial }: { initial: Db }) {
             ))}
           </nav>
           <div className="bottom">
+            {!tenant && <button onClick={() => location.assign('?saas=1')}>FleetOps SaaS</button>}
             <button onClick={() => go('access')}>
               <UsersRound />
-              Access & identity
+              {tenant ? 'Company console' : 'Access & identity'}
             </button>
             {allowed('settings') && (
               <button className={home === 'settings' ? 'active' : ''} onClick={() => go('settings')}>
@@ -473,7 +505,28 @@ export function App({ initial }: { initial: Db }) {
             </div>
           </header>
           <main id="workspace" tabIndex={-1} key={route}>
-            {!version && (
+            {tenant && (
+              <div
+                className="card block"
+                style={{
+                  padding: 12,
+                  marginBottom: 14,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <b>
+                  {tenant.name} · {actor.name}
+                </b>
+                <button className="outline" onClick={() => go('access')}>
+                  Company console
+                </button>
+              </div>
+            )}
+            {!tenant && !version && (
               <div className="error">
                 Browser storage unavailable or invalid. No changes saved. Check storage permissions and
                 reload.
@@ -688,7 +741,7 @@ function Finder() {
     </Modal>
   )
 }
-function Preferences() {
+function Preferences({ managed }: { managed: boolean }) {
   const { db, open } = useApp()
   function backup() {
     const a = document.createElement('a')
@@ -703,7 +756,7 @@ function Preferences() {
       <ProjectShortcut />
       <Patterns />
       <Rules />
-      <Backup />
+      {!managed && <Backup />}
       <Checks />
       <div className="card">
         <CardHead title="Workspace" />
@@ -728,30 +781,32 @@ function Preferences() {
           </div>
         </div>
       </div>
-      <div className="card tile">
-        <Database />
-        <h2>Browser data</h2>
-        <p>
-          FleetOps starts with sample data. Changes stay in this browser profile on this site. Export
-          before clearing data or changing devices.
-        </p>
-        <div className="actions">
-          <button className="primary" onClick={backup}>
-            <Download />
-            Export JSON
-          </button>
-          {!field && (
-            <>
-              <button className="outline" onClick={() => open('reset', 'demo')}>
-                Reload sample data
-              </button>
-              <button className="outline" onClick={() => open('reset', 'blank')}>
-                Start empty
-              </button>
-            </>
-          )}
+      {!managed && (
+        <div className="card tile">
+          <Database />
+          <h2>Browser data</h2>
+          <p>
+            FleetOps starts with sample data. Changes stay in this browser profile on this site. Export
+            before clearing data or changing devices.
+          </p>
+          <div className="actions">
+            <button className="primary" onClick={backup}>
+              <Download />
+              Export JSON
+            </button>
+            {!field && (
+              <>
+                <button className="outline" onClick={() => open('reset', 'demo')}>
+                  Reload sample data
+                </button>
+                <button className="outline" onClick={() => open('reset', 'blank')}>
+                  Start empty
+                </button>
+              </>
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </>
   )
 }

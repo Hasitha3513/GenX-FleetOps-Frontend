@@ -27,7 +27,7 @@ test('P07 explicit choice for a director, suspension removes only one membership
   d.companies[0].status = 'Suspended'
   assert.equal(signIn(d, 'director').id, d.companies[1].id)
 })
-import { seed } from '../src/features/saas/tenant.ts'
+import { seed, bind } from '../src/features/saas/tenant.ts'
 test('P08 five working registers and active employee references', () => {
   for (const c of initial().companies) {
     const d = seed(c)
@@ -107,4 +107,20 @@ test('P17 session revocation, timeout and company binding', () => {
   assert.ok(!validSession(a, { ...s, started: 0 }))
   a.members[0].epoch++
   assert.ok(!validSession(a, s))
+})
+test('P21 user is bound to company, assigned role and active employee', () => {
+  const d = initial(),
+    c = d.companies[0],
+    db = seed(c),
+    s = signIn(d, 'driver@abc')
+  const { actor } = bind(d, s, db)
+  assert.equal(actor.role, 'Driver')
+  assert(!actor.rights.pages.includes('hr'))
+  assert(actor.rights.pages.includes('field'))
+  assert.throws(() => bind(d, { ...s, id: d.companies[1].id }, db))
+  db.hr.people.find((x) => x.id === c.members.find((m) => m.login === s.login).employee).status =
+    'Inactive'
+  assert.throws(() => bind(d, s, db))
+  c.status = 'Suspended'
+  assert.throws(() => bind(d, s, db))
 })

@@ -4,6 +4,11 @@ const root = createRoot(document.getElementById('root')!)
 async function start() {
   const config = environment(import.meta.env)
   if (config.mode !== 'preview') throw Error('Live authentication and API contracts pending')
+  if (new URLSearchParams(location.search).get('saas') === 'erp') {
+    const { ERP } = await import('./app/saas/ERP')
+    root.render(<ERP />)
+    return
+  }
   if (new URLSearchParams(location.search).has('saas')) {
     const { Console } = await import('./app/saas')
     root.render(<Console />)
