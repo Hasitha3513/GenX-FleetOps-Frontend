@@ -1,0 +1,242 @@
+.sa {
+  --accent: #116858;
+  display: grid;
+  grid-template-columns: 228px minmax(0, 1fr);
+  min-height: 100vh;
+  font:
+    15px/1.5 'DM Sans Variable',
+    system-ui,
+    sans-serif;
+  color: #152b38;
+  background: #f3f6f8;
+}
+.sa * {
+  box-sizing: border-box;
+}
+.sa main {
+  width: min(100%, 1280px);
+  margin: auto;
+  margin-top: 0;
+  padding: 30px 4%;
+  min-width: 0;
+}
+.sa .saRail {
+  background: #112b39;
+  color: white;
+  padding: 26px 15px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow: auto;
+}
+.saRail h2,
+.saTop,
+.saTop span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sa h1 {
+  font-size: clamp(24px, 3vw, 34px);
+  margin: 2px 0 22px;
+  letter-spacing: -1px;
+}
+.sa h2 {
+  font-size: 19px;
+  margin: 0 0 14px;
+}
+.sa small,
+.sa footer,
+.sa p {
+  color: #50677a;
+}
+.sa footer {
+  margin-top: 26px;
+  font-size: 13px;
+}
+.sa button {
+  border: 1px solid #d1dce2;
+  background: white;
+  border-radius: 9px;
+  padding: 9px 13px;
+  color: #173944;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  font-size: 14px;
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sa button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.sa button:hover {
+  border-color: var(--accent);
+  background: #e4f2f0;
+  color: #143a3b;
+}
+.sa .saRail button {
+  display: flex;
+  width: 100%;
+  background: transparent;
+  color: #d9e8ed;
+  border: 0;
+  margin: 3px 0;
+  justify-content: flex-start;
+}
+.sa .saRail small {
+  display: block;
+  color: #9cb7c1;
+  font-size: 11px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  margin: 21px 10px 9px;
+}
+.sa .saRail .chosen,
+.sa .saRail button:hover {
+  background: #264b59;
+  color: #a7ffe0;
+}
+.sa .saTop {
+  justify-content: space-between;
+  margin-bottom: 36px;
+  flex-wrap: wrap;
+}
+.sa select,
+.sa input {
+  border: 1px solid #c9d7df;
+  padding: 10px 11px;
+  border-radius: 8px;
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+  color: #142e38;
+  background: white;
+}
+.sa label {
+  display: grid;
+  gap: 6px;
+  font-weight: 550;
+  font-size: 14px;
+}
+.sa article {
+  padding: 22px;
+  background: white;
+  border: 1px solid #e0e8ec;
+  border-radius: 16px;
+  margin: 0 0 18px;
+  overflow-wrap: anywhere;
+}
+.saMetrics,
+.saFields {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+}
+.saMetrics strong {
+  display: block;
+  font-size: 24px;
+  letter-spacing: -0.6px;
+}
+.saFields {
+  margin-bottom: 16px;
+}
+.saList > div {
+  display: grid;
+  align-items: center;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 12px;
+  border-top: 1px solid #e7edef;
+  padding: 13px 0;
+}
+.saList span:first-child {
+  font-weight: 650;
+}
+.sa .saPrimary {
+  background: var(--accent);
+  color: white;
+  border-color: transparent;
+}
+.sa .saLink {
+  padding: 0;
+  color: var(--accent);
+  border: none;
+  text-align: left;
+}
+.sa meter {
+  width: 100%;
+  height: 18px;
+}
+.sa [role='alert'] {
+  color: #982626;
+  background: #ffe9e9;
+  padding: 12px;
+}
+.sa [role='status'] {
+  background: #d8f6ec;
+  color: #09574a;
+  padding: 12px;
+}
+.sa fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  border: 1px solid #dae2e8;
+  border-radius: 12px;
+  margin: 16px 0;
+  padding: 16px;
+}
+.sa fieldset label {
+  display: flex;
+  align-items: center;
+}
+.sa input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+@media (max-width: 800px) {
+  .sa {
+    display: block;
+  }
+  .sa .saRail {
+    position: static;
+    height: auto;
+    padding: 12px;
+    display: flex;
+    align-items: center;
+    overflow-x: auto;
+    white-space: nowrap;
+    gap: 8px;
+  }
+  .saRail > div {
+    display: flex;
+  }
+  .sa .saRail small {
+    display: none;
+  }
+  .sa .saRail h2 {
+    margin: 0;
+  }
+  .sa .saRail button {
+    width: auto;
+  }
+  .sa .saTop {
+    margin-bottom: 17px;
+  }
+  .sa article {
+    padding: 16px;
+  }
+  .saMetrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .saMetrics strong {
+    font-size: 19px;
+  }
+  .saList > div {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
