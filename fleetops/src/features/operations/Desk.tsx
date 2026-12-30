@@ -1,3 +1,4 @@
+import { assetEntries, included, currentPlantView } from '../../enterprise/assetRegister'
 import { BinScan } from './BinScan'
 import { PacketImport } from './PacketImport'
 import { reportView } from '../../enterprise/reporting'
@@ -116,14 +117,27 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
     f = all.find((x) => x.key === arg) || all[0]
   const params = new URLSearchParams(location.search)
   const [project, pick] = useState(params.get('project') || '')
+  const [plantQuery, findPlant] = useState('')
   const [period, periodSet] = useState(params.get('date') || params.get('month') || '')
   const [adding, add] = useState(false),
     [q, search] = useState(''),
     [detail, set] = useState('')
   if (!f) return null
+  const plantReport = f.key === 'plantExceptions' || f.key === 'asset'
+  const plantView = plantReport
+    ? currentPlantView(db, actor.project, f.key === 'plantExceptions' ? project : '', plantQuery)
+    : db
   const fields = f.key === 'queue' ? specs({ ...f, fields: 'run:run operation' }) : specs(f),
-    rows = records(db, f.key),
+    rows = f.key === 'asset' ? assetEntries(plantView) : records(db, f.key),
     labels = new Map(fields.map((x) => [x.key, x.label]))
+  const eligibleAssets = ['asset', 'disposal'].includes(f.key)
+    ? new Set(
+        currentPlantView(db, actor.project)
+          .vehicles.filter(included)
+          .map((v) => v.id),
+      )
+    : null
+  if (f.key === 'asset') for (const row of assetEntries(db)) eligibleAssets?.delete(row.vehicle)
   const options = new Map(fields.map((x) => [x.key, new Map(choices(db, x.kind) || [])]))
   const display = (x: Entry, key: string) =>
     key === 'scan' && x.description ? x.description : options.get(key)?.get(x[key]) || x[key] || '—'
@@ -187,6 +201,19 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
               )}
             </div>
             <p className="muted">{f.help}</p>
+            {plantReport && (
+              <SearchBox q={plantQuery} set={findPlant} hint="Find plant number, serial or model" />
+            )}
+            {f.key === 'asset' && can(actor, db, 'reports') && (
+              <button className="outline" onClick={() => go('reports', 'plantExceptions')}>
+                Outside Assets
+              </button>
+            )}
+            {['asset', 'plantExceptions'].includes(f.key) && can(actor, db, 'plants') && (
+              <button className="outline" onClick={() => go('plants')}>
+                Master Plant Register
+              </button>
+            )}
             {['shipment', 'tankMove'].includes(f.key) && can(actor, db, 'transfers') && (
               <button className="outline" onClick={() => go('transfers')}>
                 Project transfers →
@@ -236,7 +263,9 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
                           </div>
                         </Field>
                       )
-                    const opts = choices(db, kind)
+                    const opts = choices(db, kind)?.filter(
+                      ([id]) => kind !== 'vehicle' || !eligibleAssets || eligibleAssets.has(id),
+                    )
                     if (opts)
                       return (
                         <Field key={key} label={label + (required ? '' : ' (optional)')}>
@@ -391,7 +420,8 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
               <Field label="Report project">
                 <Select label="Report project" value={project} onChange={(e) => pick(e.target.value)}>
                   <option value="">All visible projects</option>
-                  {project && !db.projects.some((p) => p.id === project) && (
+                  {f.key === 'plantExceptions' && <option value="__none__">Unassigned</option>}
+                  {project && project !== '__none__' && !db.projects.some((p) => p.id === project) && (
                     <option value={project}>Project unavailable</option>
                   )}
                   {db.projects.map((p) => (
@@ -401,24 +431,29 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
                   ))}
                 </Select>
               </Field>
-              <Input
-                type="month"
-                label="Report month"
-                required={false}
-                value={period.slice(0, 7)}
-                onChange={(e) => periodSet(e.target.value)}
-              />
-              <Input
-                type="date"
-                label="Exact day"
-                required={false}
-                value={period.length === 10 ? period : ''}
-                onChange={(e) => periodSet(e.target.value)}
-              />
+              {f.key !== 'plantExceptions' && (
+                <>
+                  <Input
+                    type="month"
+                    label="Report month"
+                    required={false}
+                    value={period.slice(0, 7)}
+                    onChange={(e) => periodSet(e.target.value)}
+                  />
+                  <Input
+                    type="date"
+                    label="Exact day"
+                    required={false}
+                    value={period.length === 10 ? period : ''}
+                    onChange={(e) => periodSet(e.target.value)}
+                  />
+                </>
+              )}
               <button
                 className="outline"
                 onClick={() => {
                   pick('')
+                  findPlant('')
                   periodSet('')
                 }}
               >
@@ -427,16 +462,24 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
             </div>
           )}
           {f.analysis && (
-            <Sheets sheets={f.analysis(area === 'reports' ? reportView(db, project, period) : db)} />
+            <Sheets
+              sheets={f.analysis(
+                plantReport ? plantView : area === 'reports' ? reportView(db, project, period) : db,
+              )}
+            />
           )}
           {(!!fields.length || !!rows.length) && (
             <section className="card">
               <div className="cardhead">
-                <SearchBox q={q} set={search} hint="Find records" />
+                <SearchBox
+                  q={q}
+                  set={search}
+                  hint={f.key === 'asset' ? 'Find purchase terms' : 'Find records'}
+                />
                 <Export
                   compact
                   onClick={() =>
-                    csv(f.title, [
+                    csv(f.key === 'asset' ? 'Purchase terms' : f.title, [
                       ['ID', 'Date', ...fields.map((x) => x.label), 'Status'],
                       ...list.map((o) => [
                         o.id,

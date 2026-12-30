@@ -76,7 +76,8 @@ export function validate(d: Db) {
       )
   for (const v of d.vehicles)
     ensure(
-      v.plate &&
+      (v.assetEnabled === undefined || typeof v.assetEnabled === 'boolean') &&
+        v.plate &&
         ['HR', 'KM'].includes(v.unit) &&
         Number.isFinite(v.meter) &&
         (!v.owner || get(d.owners, v.owner)) &&

@@ -1,3 +1,4 @@
+import { exclusion } from '../../enterprise/assetRegister'
 import { useState } from 'react'
 import { get, uid, status } from '../../domain'
 import {
@@ -137,7 +138,7 @@ export function Patterns() {
   )
 }
 export function Plant() {
-  const { db, go, open } = useApp()
+  const { db, go, open, save } = useApp()
   const [query, set] = useState(''),
     [filters, filter] = useState(blank)
   const [type, choose] = useState(''),
@@ -185,6 +186,7 @@ export function Plant() {
     'Year',
     'Project',
     'Status',
+    'Asset register',
   ]
   return (
     <>
@@ -192,6 +194,12 @@ export function Plant() {
         title="Master Plant Register"
         sub="Register vehicles, equipment and tools here before allocating them to a project."
       >
+        <button className="outline" onClick={() => go('finance', 'asset')}>
+          Asset register
+        </button>
+        <button className="outline" onClick={() => go('reports', 'plantExceptions')}>
+          Outside Assets
+        </button>
         <button className="outline" onClick={() => go('supply', 'custody')}>
           Tool checkout
         </button>
@@ -255,6 +263,7 @@ export function Plant() {
                   v.modelYear,
                   site,
                   status(db, v),
+                  exclusion(v) || 'Included',
                 ]),
               ])
             }
@@ -282,6 +291,37 @@ export function Plant() {
               <td>{v.modelYear}</td>
               <td>{site}</td>
               <td>{status(db, v)}</td>
+              <td>
+                {v.owner ? (
+                  exclusion(v)
+                ) : (
+                  <button
+                    className="outline"
+                    aria-label={'Asset register ' + v.plantNo}
+                    aria-pressed={v.assetEnabled !== false}
+                    onClick={() => {
+                      const enable = v.assetEnabled === false
+                      if (
+                        !enable &&
+                        !window.confirm(
+                          'Hide ' +
+                            v.plantNo +
+                            ' from the Asset register and asset returns? Saved purchase terms and operating history will be kept.',
+                        )
+                      )
+                        return
+                      save(
+                        (d) => {
+                          get(d.vehicles, v.id).assetEnabled = enable
+                        },
+                        v.plantNo + (enable ? ' included in Assets' : ' excluded from Assets'),
+                      )
+                    }}
+                  >
+                    {exclusion(v) || 'Included'}
+                  </button>
+                )}
+              </td>
               <td>
                 <button className="link" onClick={() => open('vehicle', v.id)}>
                   Edit / allocate

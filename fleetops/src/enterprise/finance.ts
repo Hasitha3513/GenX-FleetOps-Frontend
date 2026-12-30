@@ -99,14 +99,27 @@ export function budget(d: Db, id: string) {
     available: round(allocated - spent - committed),
   }
 }
+import { assetEntries, included, plantSheet } from './assetRegister.ts'
 export const financeFeatures = [
+  feature(
+    'reports',
+    'plantExceptions',
+    'Master Plant outside Assets',
+    'Current plant excluded from the Asset register. Enable company plant in Master Plant. Hired plant stays with its supplier.',
+    '',
+    undefined,
+    '',
+    undefined,
+    (d) => [plantSheet(d, true)],
+  ),
   feature(
     'finance',
     'asset',
     'Asset register',
-    'Straight-line depreciation uses completed average months from purchase. Lease principal is excluded from cost to avoid counting capital twice.',
+    'Master Plant adds company plant automatically. Use New record to enter purchase terms once. Straight-line depreciation uses completed average months from purchase. Lease principal is excluded from cost to avoid counting capital twice.',
     'vehicle:vehicle date:date price:positive setup:num residual:num months:int:Useful_months source:Cash|Lease|Loan installments:int principal:num interest:num:Monthly_interest',
     (d, e) => {
+      ensure(included(get(d.vehicles, e.vehicle)), 'Enable this company plant in Master Plant first')
       unique(records(d, e.kind), e, 'vehicle')
       ensure(
         !e.owner && +e.months > 0 && +e.residual <= +e.price + +e.setup && e.date <= day(),
@@ -115,41 +128,45 @@ export const financeFeatures = [
     },
     '',
     undefined,
-    (d) => [
-      sheet(
-        'Asset return since purchase',
-        'Plate|Capital|Depreciation|Book value|Total cost|Net|Asset ROI %|Margin %|Operating %',
-        d.vehicles
-          .filter((v) => !v.owner)
-          .map((v) => {
-            const x = asset(d, v)
-            return [
-              v.assetLabel!,
-              x.capital,
-              x.depreciation,
-              x.book,
-              x.tco,
-              x.net,
-              x.roi ?? '—',
-              x.margin ?? '—',
-              x.operating ?? '—',
-            ]
-          }),
-      ),
-      sheet(
-        'Lease projection',
-        'Vehicle|Installment|Principal|Interest|Payment',
-        records(d, 'asset').flatMap((x) =>
-          Array.from({ length: Math.min(+x.installments, 600) }, (_, i) => [
-            get(d.vehicles, x.vehicle).assetLabel!,
-            i + 1,
-            +x.principal,
-            +x.interest,
-            round(+x.principal + +x.interest),
-          ]),
+    (d) => {
+      const valued = new Set(assetEntries(d).map((x) => x.vehicle))
+      return [
+        plantSheet(d),
+        sheet(
+          'Asset return since purchase',
+          'Plate|Capital|Depreciation|Book value|Total cost|Net|Asset ROI %|Margin %|Operating %',
+          d.vehicles
+            .filter((v) => included(v) && valued.has(v.id))
+            .map((v) => {
+              const x = asset(d, v)
+              return [
+                v.assetLabel!,
+                x.capital,
+                x.depreciation,
+                x.book,
+                x.tco,
+                x.net,
+                x.roi ?? '—',
+                x.margin ?? '—',
+                x.operating ?? '—',
+              ]
+            }),
         ),
-      ),
-    ],
+        sheet(
+          'Lease projection',
+          'Vehicle|Installment|Principal|Interest|Payment',
+          assetEntries(d).flatMap((x) =>
+            Array.from({ length: Math.min(+x.installments, 600) }, (_, i) => [
+              get(d.vehicles, x.vehicle).assetLabel!,
+              i + 1,
+              +x.principal,
+              +x.interest,
+              round(+x.principal + +x.interest),
+            ]),
+          ),
+        ),
+      ]
+    },
   ),
   feature(
     'finance',
@@ -231,7 +248,10 @@ export const financeFeatures = [
     'vehicle:vehicle date:date finalMeter:num sale:num buyer ref',
     (d, e) => {
       unique(records(d, e.kind), e, 'vehicle')
-      ensure(!e.owner && e.date <= day(), 'Select an owned vehicle and valid date')
+      ensure(
+        included(get(d.vehicles, e.vehicle)) && e.date <= day(),
+        'Select an enabled company asset and valid date',
+      )
     },
     'Requested>Approved',
     (d, e) => {

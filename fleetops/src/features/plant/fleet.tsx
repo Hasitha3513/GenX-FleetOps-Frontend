@@ -250,6 +250,7 @@ export function VehicleForm({ id }: { id?: string }) {
             throw Error('Registration already in use.')
           const base = {
             plate,
+            assetEnabled: !owner && s.assetEnabled === 'yes',
             ...(v && !v.modelId && !choice.brand
               ? { model: v.model }
               : resolveModel(d, type, choice.brand, choice.model, !!v && v.modelId === choice.model)),
@@ -373,6 +374,25 @@ export function VehicleForm({ id }: { id?: string }) {
         readOnly={!!v}
         defaultValue={v?.meter ?? 0}
       />
+      <div className="full">
+        <label style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <input
+            type="checkbox"
+            name="assetEnabled"
+            value="yes"
+            style={{ width: 18, height: 18 }}
+            disabled={!!owner}
+            key={owner ? 'hire' : 'company'}
+            defaultChecked={!owner && v?.assetEnabled !== false}
+          />
+          Include in Asset register
+        </label>
+        <small>
+          {owner
+            ? 'Hired plant is excluded from company assets.'
+            : 'Turn off to keep this item out of Assets. Existing purchase terms are retained.'}
+        </small>
+      </div>
       <Field label="Ownership">
         <Select
           label="Hire supplier"

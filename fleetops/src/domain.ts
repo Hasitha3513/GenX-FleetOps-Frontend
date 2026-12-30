@@ -26,6 +26,7 @@ export type Person = {
   details: string
 }
 export type Vehicle = {
+  assetEnabled?: boolean
   plantNo?: string
   brandId?: string
   modelId?: string

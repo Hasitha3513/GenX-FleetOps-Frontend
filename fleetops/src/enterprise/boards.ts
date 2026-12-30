@@ -1,6 +1,7 @@
 import { day, amount, round, eligible, first, stats, stock, status, shift, type Db } from '../domain.ts'
 import { storage } from './projectConfig.ts'
 import { records, type Actor } from './access.ts'
+import { included } from './assetRegister.ts'
 import { asset, budget, due } from './finance.ts'
 import { readings } from './observations.ts'
 import { ownerAccount } from './sites.ts'
@@ -73,7 +74,7 @@ export function model(db: Db, name: Name, project: string, month: string, vehicl
   switch (name) {
     case 'CEO': {
       const assets = fleet
-        .filter((x) => !x.owner)
+        .filter(included)
         .map((v) => asset(db, v))
         .filter((x) => x.capital)
       const capital = assets.reduce((n, x) => n + x.capital, 0)

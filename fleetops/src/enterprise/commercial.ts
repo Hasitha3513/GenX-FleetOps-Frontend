@@ -1,6 +1,7 @@
 import { day, first, shift, stats, get, round, type Db } from '../domain.ts'
 import { records, entry, ensure, type Entry } from './access.ts'
 import { feature, sheet, total } from './workflow.ts'
+import { included } from './assetRegister.ts'
 import { asset } from './finance.ts'
 
 export function contractDays(d: Db, c: Entry, month: string) {
@@ -266,7 +267,7 @@ export const commercial = [
       sheet(
         'Asset return since acquisition',
         'Vehicle|Operating profit|Overhead|Shared|Interest|Depreciation|Warranty recovered|Sale less book|Net|Capital|ROI %',
-        d.vehicles.map((v) => {
+        d.vehicles.filter(included).map((v) => {
           const a = asset(d, v),
             base = records(d, 'asset').find((x) => x.vehicle === v.id)
           return [
