@@ -1,4 +1,5 @@
 import {
+  provisioned,
   type Member,
   type Company,
   type Role,
@@ -62,9 +63,24 @@ export function authorize(c: Company, m: Member, project: string, amount: number
   check(!m.limit || amount <= m.limit, 'Above member limit')
 }
 
+function approved(c: Company, code: string): Fields[] {
+  return c.items
+    .filter((x) => x.kind === 'Control' && x.code === code && x.status === 'Approved')
+    .map((x) => JSON.parse(x.payload))
+}
 export function enabled(d: Platform, c: Company) {
+  const windows = approved(c, 'M01.02')
+  const now = today()
+
   const plan = d.plans.find((x) => x.name === c.plan)
-  return plan?.modules.filter((k) => !c.disabled.includes(k)) || []
+  return (
+    plan?.modules.filter(
+      (k) =>
+        !c.disabled.includes(k) &&
+        (!windows.some((x) => x.module === k) ||
+          windows.some((x) => x.module === k && x.start <= now && x.end >= now)),
+    ) || []
+  )
 }
 export function grants(d: Platform, c: Company, m: Member) {
   const r = policy(c, m)
@@ -99,13 +115,46 @@ export function request(c: Company, m: Member, v: Fields) {
     history: '',
   })
 }
+export function canDecide(c: Company, m: Member, item: Fields) {
+  if (item.status !== 'Pending' || item.by === m.login || item.decidedBy?.split(',').includes(m.login))
+    return false
+  const [first, ...remaining] = item.steps.split(',')
+  if (remaining.includes(m.login)) return false
+  const principal = c.members.find((x) => x.login === first),
+    current = c.members.find((x) => x.login === m.login)
+  if (
+    !principal ||
+    !current ||
+    ![principal, current].every((x) => provisioned(x) && !x.adminLogin?.temporary)
+  )
+    return false
+  try {
+    for (const actor of [principal, current]) authorize(c, actor, item.project, +item.amount, 'approve')
+  } catch {
+    return false
+  }
+  if (first === m.login) return true
+  const now = today()
+  return (
+    approved(c, 'M04.03').some(
+      (x) =>
+        x.principal === first &&
+        x.deputy === m.login &&
+        x.start <= now &&
+        x.end >= now &&
+        +x.ceiling >= +item.amount,
+    ) ||
+    approved(c, 'M04.05').some(
+      (x) =>
+        x.task === item.id && x.substitute === m.login && x.expiry >= now && x.forReviewer === first,
+    )
+  )
+}
 export function decide(c: Company, m: Member, id: string, approve: boolean) {
   const item = c.items.find((x) => x.id === id && x.kind === 'Request')
-  check(
-    item && item.status === 'Pending' && item.by !== m.login && item.steps.split(',')[0] === m.login,
-    'Not your approval',
-  )
+  check(item && canDecide(c, m, item), 'Not your approval')
   authorize(c, m, item.project, +item.amount, 'approve')
+  item.decidedBy = [item.decidedBy, m.login].filter(Boolean).join(',')
   item.steps = item.steps.split(',').slice(1).join(',')
   item.status = !approve ? 'Rejected' : item.steps ? 'Pending' : 'Approved'
   item.history += m.login + ' ' + (approve ? 'approved' : 'rejected') + ' ' + today() + ' '

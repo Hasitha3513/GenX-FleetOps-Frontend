@@ -58,7 +58,21 @@ function ar(v: F, s: State) {
   const delta = open - money(v.received)
   return 'Due ' + fmt(Math.max(delta, 0)) + ' · unapplied ' + fmt(Math.max(-delta, 0))
 }
+function duty(v: F, s: State, role: string) {
+  const assignments = s.rows('M02.04').filter((x) => x.account.toUpperCase() === v.beneficiary)
+  const revoked = s.rows('M02.07').filter((x) => x.outcome === 'Revoke')
+  if (assignments.length)
+    check(
+      assignments.some(
+        (x) => x.duty === role && x.member === s.login && !revoked.some((y) => y.assignment === x.ref),
+      ),
+      'Missing active ' + role + ' duty for this beneficiary.',
+    )
+  const limit = active(s.c, s.login).limit
+  check(+v.amount > 0 && (!limit || +v.amount <= limit), 'Above payment limit or empty amount.')
+}
 function batch(v: F, s: State) {
+  duty(v, s, 'Maker')
   const bank = s.one('M10.01', v.beneficiary)
   const latest = s.rows('M10.01').find((x) => x.party === bank.party)
   check(
@@ -69,6 +83,7 @@ function batch(v: F, s: State) {
   check(
     !prev ||
       (prev.outcome !== 'Settled' &&
+        prev.beneficiary === v.beneficiary &&
         money(prev.amount) === money(v.amount) &&
         (!['Timeout', 'Unknown'].includes(prev.outcome) || v.action === 'Enquiry')),
     'Resolve unknown status by enquiry. Never repeat settled lines.',
@@ -331,6 +346,7 @@ export const finance = {
   'M10.03': spec(
     'beneficiary:M10.01 line amount:amount action:Send|Enquiry outcome:Settled|Failed|Timeout|Unknown',
     batch,
+    (v, s) => duty(v, s, 'Releaser'),
   ),
   'M10.04': spec('source destination cheque event:Issue|Bounce amount:amount', (v, s) => {
     const old = s.rows('M10.04').find((x) => x.cheque === v.cheque)

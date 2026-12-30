@@ -58,7 +58,7 @@ for (const def of catalog)
     c.units = [{ type: 'Branch', id: 'unit' }]
     c.items = [
       { kind: 'Ticket', id: 'ticket', status: 'Granted', expires: String(Date.now() + 60000) },
-      { kind: 'Request', id: 'task', by: 'owner@abc', status: 'Pending' },
+      { kind: 'Request', id: 'task', steps: 'hr@abc', by: 'owner@abc', status: 'Pending' },
     ]
     const db = {
       parts: [{ id: 'test' }, { id: 'another' }],

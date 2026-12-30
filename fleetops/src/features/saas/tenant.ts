@@ -96,7 +96,7 @@ export async function loadTenant(c: Company) {
 }
 
 import { companySession, resolveCompany } from './company.ts'
-import { grants } from './policy.ts'
+import { grants, enabled } from './policy.ts'
 import type { Db } from '../../domain.ts'
 import { setup, type Actor } from '../../enterprise/access.ts'
 
@@ -144,7 +144,7 @@ function identityFor(data: Platform, c: Company, db: Db, m: Member) {
   if (m.role === 'Administrator') {
     if (rights.pages.includes('plants') && permits(c, 'settings')) rights.pages.push('settings')
     if (
-      data.plans.find((p) => p.name === c.plan)?.modules.length === Object.keys(modules).length &&
+      enabled(data, c).length === Object.keys(modules).length &&
       !c.disabled.length &&
       available(data.plans.find((p) => p.name === c.plan)!).every(
         (k) => k === 'customers' || permits(c, k),
@@ -214,8 +214,14 @@ export async function openERP() {
   const { actor, start } = bind(data, s, state.db)
   let revision = state.revision,
     expected = source
+  const entitlement = enabled(data, c).join(',')
   function valid() {
-    return remember() === identity && readDirectory() === expected && !!validSession(c, s)
+    return (
+      entitlement === enabled(data, c).join(',') &&
+      remember() === identity &&
+      readDirectory() === expected &&
+      !!validSession(c, s)
+    )
   }
   async function persist(db: Db) {
     check(valid() && effective(c) !== 'Read only', 'Session changed or expired')

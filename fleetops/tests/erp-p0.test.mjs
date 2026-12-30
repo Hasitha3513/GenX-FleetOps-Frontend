@@ -321,3 +321,72 @@ test('P0 assurance: 93 controls, CSV, replay, retention and recovery', () => {
   post('33.05', { ...v, ref: 'q', operation: 'Enquiry', outcome: 'Settled' })
   assert.throws(() => run('33.05', v))
 })
+import { canDecide, decide, enabled } from '../src/features/saas/policy.ts'
+test('Approved cover is capped, expires and cannot approve twice across stages', () => {
+  const { c, s, post } = sample()
+  const deputy = c.members.find((x) => x.login === 'checker')
+  post('04.03', {
+    ref: 'COVER',
+    principal: s.login,
+    deputy: 'checker',
+    ceiling: '10',
+    start: today(),
+    end: future(2),
+  })
+  const request = {
+    kind: 'Request',
+    id: 'r',
+    status: 'Pending',
+    steps: s.login + ',hr@abc',
+    by: 'driver@abc',
+    project: 'p0',
+    amount: '11',
+  }
+  c.items.push(request)
+  assert.equal(canDecide(c, deputy, request), false)
+  request.amount = '10'
+  assert.equal(canDecide(c, deputy, request), true)
+  c.members[0].limit = 5
+  assert.equal(canDecide(c, deputy, request), false)
+  c.members[0].limit = 0
+  decide(c, deputy, 'r', true)
+  assert.equal(request.steps, 'hr@abc')
+  assert.equal(canDecide(c, deputy, request), false)
+})
+test('Module windows narrow plan access and expired grants cannot expand it', () => {
+  const { c, s, d } = sample()
+  const w = def('01.02')
+  submit(w, { ref: 'Window', module: 'Fuel', start: future(2), end: future(5) }, s)
+  assert.ok(enabled(d, c).includes('Fuel'))
+  review(w, c.items[0].id, true, 'Plan approved', state(c, d, 'platform'))
+  assert.ok(!enabled(d, c).includes('Fuel'))
+  assert.ok(enabled(d, c).includes('Inventory'))
+})
+test('Payment release must respect assigned and revoked account duties', () => {
+  const { c, s, r, post } = sample('Accountant')
+  post('10.01', {
+    ref: 'bank',
+    party: 'Demo',
+    lastFour: '3456',
+    verification: 'Verified',
+    evidence: 'Test',
+  })
+  c.members.push(makeMember('super', 'Supervisor'))
+  const grant = (member, duty, ref) => {
+    const w = def('02.04')
+    submit(w, { member, duty, ref, account: 'BANK' }, s)
+    review(w, c.items[0].id, true, 'Checked', state(c, s.data, 'super'))
+  }
+  grant(s.login, 'Maker', 'A')
+  const w = def('10.03')
+  submit(
+    w,
+    { ref: 'pay', beneficiary: 'BANK', line: '1', amount: '20', action: 'Send', outcome: 'Settled' },
+    s,
+  )
+  const id = c.items[0].id
+  assert.throws(() => review(w, id, true, 'Check', r), /Releaser/)
+  grant(r.login, 'Releaser', 'B')
+  review(w, id, true, 'Check', r)
+  assert.equal(c.items.find((x) => x.id === id).status, 'Approved')
+})

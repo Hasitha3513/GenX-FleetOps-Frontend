@@ -28,6 +28,13 @@ This branch starts at the restored FleetOps tree fc51725. The P0 set is the 93 r
 - M08 journals form a company control ledger. Existing operational invoices do not automatically produce a general ledger entry. The trial balance uses only approved journal pairs. M10 and M16 payment states represent review results. No money moves.
 - Personal payslip files are generated from released M16 results for the logged-in HR identity. The existing HR payroll register is not migrated or overwritten. Monthly pay control inputs are explicit. Do not post the same transaction again in another register.
 
+## Applying approved controls to existing workflows
+
+- **M01.02** limits an existing plan entitlement to its approved date windows, including both boundary dates. If a module has no windows its existing plan and disabled flags still govern it. A window never adds a module outside the plan. When all its windows expire, its data is retained. Schedule a current window before a future renewal if uninterrupted access is required.
+- **M04.03 and M04.05** also affect pending requests in the existing Approvals panel. A deputy must be active, authorized for the project, independent of the maker and remaining approval steps, and within the principal's and deputy's current ceilings. Emergency substitutes are tied to the current request step. Extra reviewers cannot turn a timeout into an approval.
+- **M02.04** payment duties use the approved beneficiary record reference from M10.01 as the account key. If duties exist for that reference, the maker and releaser must each have their respective active duty. An approved M02.07 revocation prevents further use of that assignment. M10.03 rechecks the current beneficiary and both members' ceilings before approval.
+- Cross-company changes require a new authenticated context. The company lookup and member checks are local demonstrations. Recovery and access must still be independently verified on a backend.
+
 ## Preview limits
 
 The company directory stores control history through the existing browser save boundary. The underlying ERP uses a separate IndexedDB snapshot. Use one tab for edits and reopen the company after approvals. No server authorization, genuine identity federation, signing, immutable audit store, cross-device locking, actual tenant provisioning service, live tax determination, external notifications, bank requests, integrations or background delivery are provided.
@@ -36,7 +43,7 @@ Workflows that need those services capture local proposals, validations and huma
 
 ## Verification and traceability
 
-Run `npm run check:fleetops` and `CHROMIUM=/path/to/chromium bash fleetops/tests/browser-suite.sh`. The integration build passed lint, architecture, formatting, TypeScript, production build, 252 Node tests and 16 component tests. Vite flagged large chunks. Fixes during development included Node module file extensions, a type error on the reconciliation tuple and a positive arrears fixture with identical previous and revised values.
+Run `npm run check:fleetops` and `CHROMIUM=/path/to/chromium bash fleetops/tests/browser-suite.sh`. The integration build passed lint, architecture, formatting, TypeScript, production build, 255 Node tests and 16 component tests. The full 13-suite browser run passed at phase 5. After connecting the final permission checks, the P0 and SaaS browser suites passed again on the final build. Vite flagged large chunks. Fixes during development included Node module file extensions, a type error on the reconciliation tuple and a positive arrears fixture with identical previous and revised values.
 
 [Catalog](src/features/saas/controls/catalog.ts) links IDs and the supplied rules to the five policy files. [Fixture checks](tests/p0-catalog.test.mjs) validate a sample and empty input per ID. [Cross-workflow checks](tests/erp-p0.test.mjs) exercise approvals, ledger and reversal controls, negative scenarios, stock and equipment gates. [Browser checks](tests/p0-browser.py) exercise all 93 mobile forms, one independent owner-to-HR decision and a second company. These tests do not certify all A/B/C cases from the reference repository.
 

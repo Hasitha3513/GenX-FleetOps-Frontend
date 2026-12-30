@@ -1,5 +1,5 @@
 import { Form, List, type Panel } from './common'
-import { request, decide, policy } from './policy'
+import { request, decide, policy, canDecide } from './policy'
 import { useDirectory } from './Accounts'
 export default {
   title: 'Approvals',
@@ -67,7 +67,8 @@ export default {
                   x.kind === 'Request' &&
                   (member.role === 'Administrator' ||
                     x.by === member.login ||
-                    x.steps.split(',').includes(member.login)),
+                    x.steps.split(',').includes(member.login) ||
+                    canDecide(c, member, x)),
               )
               .map((x) => [
                 x.type + ' · ' + x.reason,
@@ -75,7 +76,7 @@ export default {
                 x.amount,
                 x.history,
                 x.status,
-                x.status === 'Pending' && x.steps.split(',')[0] === member.login ? (
+                canDecide(c, member, x) ? (
                   <>
                     {[true, false].map((ok) => (
                       <button

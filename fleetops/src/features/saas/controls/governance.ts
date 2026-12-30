@@ -184,6 +184,12 @@ export const governance = {
   'M04.05': spec('task substitute:member expiry:date reason', (v, s) => {
     const t = s.c.items.find((x) => x.id === v.task && x.kind === 'Request' && x.status === 'Pending')
     check(t && t.by !== v.substitute && v.expiry >= today(), 'Invalid substitute or closed request.')
-    return 'Substitute review · ' + v.substitute
+    const first = t.steps.split(',')[0]
+    check(
+      first && (!v.forReviewer || first === v.forReviewer) && !t.steps.split(',').includes(v.substitute),
+      'Review step changed or substitute is already assigned.',
+    )
+    v.forReviewer = first
+    return 'Substitute review · ' + v.substitute + ' for ' + first
   }),
 }
