@@ -1,3 +1,4 @@
+import { alertOwner } from './insights.ts'
 import { snapshot, readDirectory, saveDirectory, remember } from '../../services/storage/tenants.ts'
 import { type Company, check, type Platform, type Session, validSession, effective } from './model.ts'
 import { demo, empty } from '../../seed.ts'
@@ -135,7 +136,11 @@ export async function openERP() {
       return { db, revision: revision + 1 }
     })
     revision++
-    if (db.vehicles.length !== c.size) {
+    const before = c.items.length
+    if (c.profile.automation === 'On')
+      for (const owner of c.members.filter((m) => m.active && m.role === 'Administrator'))
+        alertOwner(c, db, owner.login)
+    if (db.vehicles.length !== c.size || before !== c.items.length) {
       c.size = db.vehicles.length
       data.rev++
       const next = JSON.stringify(data)

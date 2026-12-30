@@ -134,3 +134,12 @@ test('P22 revenue scope excludes other companies and suspended subscriptions', (
   a.status = 'Suspended'
   assert.equal(totals(d, [a]).arr, 0)
 })
+import { alertOwner } from '../src/features/saas/insights.ts'
+test('P23 repeated checks send one low fuel finding per owner per day', () => {
+  const c = initial().companies[0],
+    d = seed(c)
+  d.projects[0].cap = 100
+  d.projects[0].level = 20
+  for (let i = 0; i < 2; i++) alertOwner(c, d, 'owner@abc')
+  assert.equal(c.items.filter((x) => x.ref?.includes('/Fuel/')).length, 1)
+})
