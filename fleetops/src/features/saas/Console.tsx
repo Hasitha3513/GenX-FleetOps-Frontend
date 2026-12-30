@@ -92,7 +92,7 @@ export function Console() {
   const current = menu.find(([key]) => key === page)?.[1] || panels.Overview
   const View = current.view
   return (
-    <div className="sa">
+    <div className="sa" style={{ '--accent': c.color } as React.CSSProperties}>
       <section className="saRail">
         <h2>
           <Layers3 /> FleetOps
@@ -122,7 +122,7 @@ export function Console() {
       <main>
         <div className="saTop">
           <span>
-            <Building2 size={18} /> {login}
+            <Building2 size={18} /> {login} · {c.profile.brand || c.name}
           </span>
           <select
             aria-label="Company context"
@@ -141,7 +141,7 @@ export function Console() {
         {problem && <p role="alert">{problem}</p>}
         {notice && <p role="status">{notice}</p>}
         <View key={page + c.id + data.rev} {...{ data, c, platform, member, login, go, save, fail }} />
-        <footer>Frontend preview · Synthetic data in this browser only</footer>
+        <footer>{c.profile.footer} · Frontend preview · Synthetic data in this browser only</footer>
       </main>
     </div>
   )
