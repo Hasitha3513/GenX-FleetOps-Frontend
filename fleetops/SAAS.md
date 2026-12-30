@@ -1,7 +1,5 @@
 # FleetOps SaaS frontend preview
 
-See the [GenX Link comparison](GENX-LINK-COMPARISON.md) for directory filters, monthly seat billing and paid coverage rules.
-
 Run `npm ci` and `npm run dev:fleetops` from the repository root with Node 24. Append `/fleetops/?saas=1` to the Vite origin. The original sandbox and the existing root VMS have separate entry points. The SaaS console uses sample data only. Use an isolated browser profile and a single tab for edits.
 
 ## Company sign in

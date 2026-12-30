@@ -32,7 +32,6 @@ import {
   memberships,
   type Session,
   validSession,
-  validOperator,
   effective,
   type Platform,
   type Company,
@@ -90,7 +89,7 @@ export function Console({ directory }: { directory: Platform }) {
   }, [])
 
   const login = session?.login || ''
-  const platform = validOperator(session)
+  const platform = login === 'platform'
   const count = platform ? requests(data).length : 0
   const choices = platform ? data.companies : memberships(data, login)
   const c = choices.find((t) => t.id === target)!
@@ -154,12 +153,7 @@ export function Console({ directory }: { directory: Platform }) {
   }
   function save(action: string, fn: (t: Company, d: Platform) => void) {
     try {
-      if (platform) {
-        check(
-          validOperator(session) && remember() === JSON.stringify(session),
-          'Platform session expired. Sign in again.',
-        )
-      } else {
+      if (!platform) {
         check(session && validSession(c, session), 'Session expired')
         check(
           effective(c) !== 'Read only',

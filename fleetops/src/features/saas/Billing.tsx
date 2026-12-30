@@ -1,7 +1,5 @@
 import { Form, List, Grid, type Panel } from './common'
-import { SeatBilling } from './SeatBilling'
-import { coverage, applyPaid, tomorrow, dateOK } from './coverage'
-import { money, today } from './model'
+import { money } from './model'
 import { balance, record, issue, resolveAttempt } from './settlement'
 const lkr = (n: number) =>
   'LKR ' + (n / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -13,12 +11,6 @@ export default {
     if (!platform) return null
     const price = data.plans.find((p) => p.name === c.plan)!.price
     const bills = c.items.filter((x) => x.kind === 'Invoice')
-    const until = coverage(c)
-    const next = bills.reduce(
-      (d, b) => (b.status !== 'Void' && dateOK(b.end) && b.end > d ? b.end : d),
-      c.renew,
-    )
-    const start = dateOK(next) && next >= today() ? tomorrow(next) : today()
     const balances = bills.map((b) => balance(c, b))
     const sum = (k: 'outstanding' | 'exposure' | 'held' | 'available') =>
       lkr(balances.reduce((s, b) => s + b[k], 0))
@@ -37,32 +29,20 @@ export default {
             {c.name} · {c.plan}
           </h2>
           <p>
-            {money(price)} per month · Local finance simulation. No money is transferred. Paid periods
-            extend coverage when adjacent or already started. Holds and employee expiry dates remain in
-            place.
-          </p>
-          <p>
-            Subscription through {c.renew}.{' '}
-            {until > c.renew && (
-              <button onClick={() => save('Paid coverage applied through ' + until, applyPaid)}>
-                Apply paid coverage through {until}
-              </button>
-            )}
+            {money(price)} per month · Local finance simulation. No money is transferred and payments do
+            not extend access.
           </p>
           <Form
             label="Issue invoice"
-            key={c.id + start}
-            values={{ discount: '0', due: c.renew >= today() ? c.renew : today(), start }}
+            values={{ discount: '0', due: c.renew }}
             fields={{
               'cycle|Billing cycle': ['Monthly', 'Annual'],
               'discount|Discount %': 'number',
-              'start|Service start': 'date',
               'due|Due date': 'date',
             }}
             submit={(v) => save('Invoice issued', (t) => issue(t, price, v))}
           />
         </article>
-        <SeatBilling key={c.id} {...{ c, data, save }} />
         <article>
           <h2>Subscription ledger</h2>
           <List
@@ -90,18 +70,6 @@ export default {
               <h2>
                 {b.number} · {b.cycle} · {b.status}
               </h2>
-              {b.start && (
-                <p>
-                  {b.companyName} · {b.plan} · {b.start} – {b.end}{' '}
-                  {b.status === 'Paid' && b.end > c.renew ? '· Awaiting coverage' : ''}
-                </p>
-              )}
-              {b.forecast && (
-                <p>
-                  {b.full} full seats at LKR {b.rate} · {b.extra} additions for {b.active}/{b.days} days
-                  ({lkr(+b.partial)}) · Extras LKR {b.addon} · Next full month {lkr(+b.forecast)}
-                </p>
-              )}
               {n.exposure > 0 && (
                 <p role="alert">
                   Pending provider outcome · {lkr(n.exposure)}. Do not retry collection. Bank evidence

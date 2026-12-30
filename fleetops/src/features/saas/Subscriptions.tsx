@@ -1,4 +1,3 @@
-import { applyPaid, dateOK } from './coverage'
 import { Form, Checks, Grid, type Panel } from './common'
 import { seats, modules, capacity, effective, check, money } from './model'
 export default {
@@ -29,10 +28,6 @@ export default {
               }}
               submit={(v) =>
                 save('Subscription updated', (t) => {
-                  check(
-                    dateOK(v.renew) && v.renew >= t.renew,
-                    'Renewal cannot shorten coverage. Use a hold to pause access.',
-                  )
                   capacity(t, data.plans.find((p) => p.name === v.plan)!)
                   check(Number.isSafeInteger(+v.days) && +v.days >= 0, 'Invalid grace period')
                   if (
@@ -43,7 +38,6 @@ export default {
                   )
                     t.members.forEach((m) => m.epoch++)
                   Object.assign(t, v, { days: +v.days })
-                  applyPaid(t)
                 })
               }
             />
@@ -90,13 +84,7 @@ export default {
                           next.modules.length,
                         'Select modules and positive limits',
                       )
-                      d.companies
-                        .filter((t) => t.plan === name)
-                        .forEach((t) => {
-                          capacity(t, next)
-                          if (p && [...p.modules].sort().join() !== [...next.modules].sort().join())
-                            t.members.forEach((m) => m.epoch++)
-                        })
+                      d.companies.filter((t) => t.plan === name).forEach((t) => capacity(t, next))
                       d.plans = [...d.plans.filter((x) => x.name !== name), next]
                     })
                   }
