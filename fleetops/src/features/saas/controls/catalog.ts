@@ -2,7 +2,8 @@ import type { Spec } from './core.ts'
 import { governance } from './governance.ts'
 import { finance } from './finance.ts'
 import { payroll } from './payroll.ts'
-const rules: Record<string, Spec> = { ...governance, ...finance, ...payroll }
+import { operations } from './operations.ts'
+const rules: Record<string, Spec> = { ...governance, ...finance, ...payroll, ...operations }
 export const catalog = [
   {
     id: 'M01.01',
@@ -333,5 +334,149 @@ export const catalog = [
     group: 'Payroll',
     name: 'Annual reconciliation and employee statements',
     rule: 'Use the employer and reporting year specified by reviewed local rules. Restrict employee-level detail.',
+  },
+  {
+    id: 'M22.01',
+    group: 'Inventory',
+    name: 'Lots serials and expiry',
+    rule: 'Serial must be unique per SKU. Expiry cannot precede manufacture. Block expired or recalled units.',
+  },
+  {
+    id: 'M22.02',
+    group: 'Inventory',
+    name: 'Stock ledger',
+    rule: 'Track one unit per serialized line. Prevent negative usable balance unless a specific approved policy permits it.',
+  },
+  {
+    id: 'M22.03',
+    group: 'Inventory',
+    name: 'Reservations',
+    rule: 'With 10 usable and 7 reserved reject an additional strict hold for 4. Lock balances for concurrent requests.',
+  },
+  {
+    id: 'M22.04',
+    group: 'Inventory',
+    name: 'Transfers and transit',
+    rule: 'Sending 12 and receiving 11 leaves one in transit until resolved. Use reciprocal documents between companies.',
+  },
+  {
+    id: 'M22.05',
+    group: 'Inventory',
+    name: 'Costing and valuation',
+    rule: 'Do not overconsume layers. Route late landed costs to remaining inventory and prior consumption under approved policy.',
+  },
+  {
+    id: 'M22.06',
+    group: 'Inventory',
+    name: 'Physical counts',
+    rule: 'Hide expected quantity from blind counters. Zero counted is distinct from an uncounted line.',
+  },
+  {
+    id: 'M22.07',
+    group: 'Inventory',
+    name: 'Replenishment',
+    rule: 'Subtract confirmed inbound supply only once and suppress duplicate open suggestions.',
+  },
+  {
+    id: 'M22.08',
+    group: 'Inventory',
+    name: 'Consignment ownership',
+    rule: 'Physical possession does not automatically mean company ownership. Determine settlement event from agreement.',
+  },
+  {
+    id: 'M22.09',
+    group: 'Inventory',
+    name: 'Kits and bundles',
+    rule: 'Choose one stock deduction method per kit. Prohibit circular bundles.',
+  },
+  {
+    id: 'M24.01',
+    group: 'Transport',
+    name: 'Vehicle register',
+    rule: 'Expired mandatory documents or a blocking repair remove the vehicle from available assignments.',
+  },
+  {
+    id: 'M24.02',
+    group: 'Transport',
+    name: 'Driver qualifications',
+    rule: 'Require a current matching class for the whole trip and prevent overlapping driver assignments.',
+  },
+  {
+    id: 'M24.03',
+    group: 'Transport',
+    name: 'Routes and stops',
+    rule: 'Reject duplicate sequence numbers and flag arrival estimates outside customer windows.',
+  },
+  {
+    id: 'M24.04',
+    group: 'Transport',
+    name: 'Trips and load manifests',
+    rule: 'Block overlapping reservations, duplicate active packages and excess weight or volume. Check vehicle status again at departure.',
+  },
+  {
+    id: 'M24.05',
+    group: 'Transport',
+    name: 'Proof of delivery',
+    rule: '17 accepted, 2 refused and 1 damaged account for 20 loaded. Quarantine damaged goods on return.',
+  },
+  {
+    id: 'M24.06',
+    group: 'Transport',
+    name: 'Fuel and operating costs',
+    rule: 'Reject decreasing meter readings. Exclude zero-distance logs from cost per km and flag missing fuel evidence.',
+  },
+  {
+    id: 'M24.07',
+    group: 'Transport',
+    name: 'Cash on delivery',
+    rule: 'Do not count card receipts as physical cash. Close only when collections minus refunds equal verified handovers.',
+  },
+  {
+    id: 'M24.08',
+    group: 'Transport',
+    name: 'Carrier freight',
+    rule: 'Separate company vehicle costs from carrier invoices. Flag billed distance above agreed tolerance.',
+  },
+  {
+    id: 'M24.09',
+    group: 'Transport',
+    name: 'Accidents and claims',
+    rule: 'Closing an insurance claim cannot independently clear an unsafe vehicle for dispatch.',
+  },
+  {
+    id: 'M24.10',
+    group: 'Transport',
+    name: 'Freight planning and route capacity',
+    rule: 'Test load after each stop, including collections and returns. A feasible starting load may become overloaded.',
+  },
+  {
+    id: 'M25.01',
+    group: 'Maintenance',
+    name: 'Equipment meters',
+    rule: 'A lower reading requires an approved replacement record with prior meter history retained.',
+  },
+  {
+    id: 'M25.02',
+    group: 'Maintenance',
+    name: 'Preventive schedules',
+    rule: 'Time and usage thresholds reached together must produce one open job for that service window.',
+  },
+  {
+    id: 'M25.03',
+    group: 'Maintenance',
+    name: 'Breakdowns and downtime',
+    rule: 'A blocking unresolved fault prevents operational release. Merge overlapping outages for availability metrics.',
+  },
+  {
+    id: 'M25.04',
+    group: 'Maintenance',
+    name: 'Work orders and spares',
+    rule: 'Return unused parts through linked stock reversals. Require inspection before release and separate recoverable warranty costs.',
+  },
+  {
+    id: 'M25.05',
+    group: 'Maintenance',
+    name: 'Shutdown planning',
+    rule: 'Completing one work order cannot lift a shared equipment restriction.',
   },
 ].map((x) => ({ ...x, ...rules[x.id] }))

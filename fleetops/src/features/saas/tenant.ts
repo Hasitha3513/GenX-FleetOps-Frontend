@@ -1,3 +1,6 @@
+import { attach } from './controls/operations.ts'
+import { state as controlContext } from './controls/core.ts'
+import { free } from '../../enterprise/supply.ts'
 import { authenticate } from './adminLogin.ts'
 import { permits, available } from './modes.ts'
 import { alertOwner } from './insights.ts'
@@ -102,6 +105,7 @@ export function bind(data: Platform, s: Session, db: Db) {
   check(c && validSession(c, s), 'Choose an active company.')
   const m = c.members.find((x) => x.login === s.login)!
   if (permits(c, 'customers')) workshop(db)
+  attach(controlContext(c, data, m.login, db), db)
   const actor = identityFor(data, c, db, m)
   const rights = actor.rights!
   setup(db).accounts = c.members.flatMap((row) => {
@@ -218,9 +222,13 @@ export async function openERP() {
     const plan = data.plans.find((x) => x.name === c.plan)!
     check(db.vehicles.length <= plan.fleet, 'Upgrade the plant limit before registering another asset')
     preparePeople(prepare(db))
+    for (const r of db.controlState?.reserved || [])
+      check(free(db, r.part, r.store) >= 0, 'Stock is reserved. Release the reservation first.')
     await snapshot(c.id, (old) => {
       check(valid() && old?.revision === revision, 'Stale company data. Reopen the workspace.')
-      return { db, revision: revision + 1 }
+      const copy = { ...db }
+      delete copy.controlState
+      return { db: copy, revision: revision + 1 }
     })
     revision++
     const before = c.items.length

@@ -39,6 +39,8 @@ function Controls({ data, c, login, platform, save }: Context) {
   const choices = (type: string, key: string): string[][] | undefined => {
     if (type.includes('|')) return type.split('|').map((x) => [x, x])
     if (type === 'member') return c.members.filter((x) => x.active).map((x) => [x.login, x.login])
+    if (type === 'part') return db?.parts.map((p) => [p.id, p.sku + ' · ' + p.name]) || []
+    if (type === 'store') return db?.stores.map((p) => [p.id, p.name]) || []
     if (type === 'plant')
       return db?.vehicles.map((x) => [x.id, (x.plantNo || x.plate) + ' · ' + x.model]) || []
     if (type === 'driver') return db?.drivers.map((x) => [x.id, x.name]) || []

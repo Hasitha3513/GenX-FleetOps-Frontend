@@ -134,6 +134,16 @@ export function evaluate(def: Control, input: F, s: State) {
     if (type === 'amount') money(val)
     if (type === 'int') check(/^\d{1,9}$/.test(val), 'Enter whole units.')
     if (type === 'member') active(s.c, val)
+    if (type === 'part')
+      check(
+        s.db?.parts.some((p) => p.id === val),
+        'Choose a registered part.',
+      )
+    if (type === 'store')
+      check(
+        s.db?.stores.some((p) => p.id === val),
+        'Choose a project store.',
+      )
     if (type === 'plant')
       check(
         s.db?.vehicles.some((x) => x.id === val),

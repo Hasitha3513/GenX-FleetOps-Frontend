@@ -124,6 +124,17 @@ export const fieldFeatures = [
     (d, e) => {
       const v = get(d.vehicles, e.vehicle)
       ensure(!active(d, v.id), 'Close the active run first')
+      if (d.controlState && +e.reading < v.meter) {
+        const token = d.controlState.meters.find(
+          (x) =>
+            x.plant === v.id && x.serial === e.serial && x.reading === +e.reading && x.old === v.meter,
+        )
+        ensure(
+          token && !records(d, 'meter').some((x) => x.authorization === token.ref),
+          'Obtain M25.01 replacement approval first.',
+        )
+        e.authorization = token!.ref
+      }
       e.old = String(v.meter)
       e.unit = v.unit
       v.meter = +e.reading

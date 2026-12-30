@@ -5,6 +5,9 @@ import { feature, unique, sheet, total } from './workflow.ts'
 export function free(d: Db, p: string, s: string) {
   return round(
     stock(d, p, s) -
+      (d.controlState?.reserved
+        .filter((x) => x.part === p && x.store === s)
+        .reduce((n, x) => n + x.qty, 0) || 0) -
       total(
         records(d, 'reservation').filter((x) => x.store === s && x.part === p && x.state === 'Reserved'),
         'qty',

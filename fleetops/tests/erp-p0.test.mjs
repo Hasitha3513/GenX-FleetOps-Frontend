@@ -196,3 +196,93 @@ test('Payroll locks fund amounts, restricts released advice and prevents duplica
   post('16.07', pay)
   assert.throws(() => run('16.07', pay))
 })
+import { attach } from '../src/features/saas/controls/operations.ts'
+import { status } from '../src/domain.ts'
+import { free } from '../src/enterprise/supply.ts'
+test('Operational holds update ERP availability and do not clear with an unfinished job', () => {
+  const { s, r, post, run } = sample('Technician')
+  const p = { id: 'p', project: 'x', meter: 234 }
+  s.db = r.db = { vehicles: [p], jobs: [], runs: [] }
+  const v = {
+    ref: 'block',
+    plant: 'p',
+    action: 'Block',
+    inspection: 'Failed',
+    evidence: 'E',
+    shutdown: 'site',
+    remainingJobs: '2',
+  }
+  post('25.05', v)
+  attach(s, s.db)
+  assert.equal(status(s.db, p), 'Maintenance')
+  const release = { ...v, action: 'Release', ref: 'clear', release: 'BLOCK', inspection: 'Passed' }
+  assert.throws(() => run('25.05', release))
+  post('25.05', { ...release, remainingJobs: '0' })
+  attach(s, s.db)
+  assert.equal(status(s.db, p), 'Available')
+  post('25.01', {
+    ref: 'replacement',
+    plant: 'p',
+    previous: '234',
+    reading: '0',
+    serial: 'X',
+    reason: 'fault',
+  })
+  attach(s, s.db)
+  assert.equal(s.db.controlState.meters[0].old, 234)
+})
+test('Stock 10 less 7 blocks four more, release restores ERP free quantity', () => {
+  const { s, r, post, run } = sample('Storekeeper')
+  const v = { part: 'p', store: 's', qty: '7', purpose: 'test', action: 'Reserve', ref: 'hold' }
+  s.db = r.db = {
+    parts: [{ id: 'p' }],
+    stores: [{ id: 's' }],
+    moves: [{ part: 'p', store: 's', qty: 10, action: 'Receive' }],
+  }
+  post('22.03', v)
+  assert.throws(() => run('22.03', { ...v, qty: '4' }))
+  attach(s, s.db)
+  assert.equal(free(s.db, 'p', 's'), 3)
+  post('22.03', { ...v, ref: 'release', action: 'Release', release: 'HOLD' })
+  attach(s, s.db)
+  assert.equal(free(s.db, 'p', 's'), 10)
+})
+test('Stop-by-stop remaining capacity and POD split', () => {
+  const { s, r, post, run } = sample()
+  const v = {
+    ref: 'leg',
+    route: 'x',
+    sequence: '1',
+    opening: '10',
+    delivered: '3',
+    collected: '2',
+    returned: '0',
+    capacity: '10',
+  }
+  post('24.10', v)
+  assert.throws(() => run('24.10', { ...v, sequence: '2', opening: '9', delivered: '0' }))
+  s.db = r.db = { vehicles: [{ id: 'v', project: 'a' }], drivers: [{ id: 'd' }], runs: [], jobs: [] }
+  post('24.04', {
+    ref: 'trip',
+    plant: 'v',
+    driver: 'd',
+    start: today(),
+    end: today(),
+    packageId: 'p',
+    units: '20',
+    weight: '50',
+    volume: '10',
+    maxWeight: '50',
+    maxVolume: '10',
+  })
+  const proof = {
+    manifest: 'TRIP',
+    accepted: '17',
+    refused: '2',
+    damaged: '1',
+    recipient: 'site',
+    receipt: 'sample',
+  }
+  assert.throws(() => run('24.05', proof))
+  assert.match(run('24.05', { ...proof, quarantineBin: 'Q1' }), /quarantine 1/)
+})

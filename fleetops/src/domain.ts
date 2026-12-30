@@ -125,6 +125,11 @@ export type Movement = {
   price: number
 }
 export type Db = {
+  controlState?: {
+    holds: string[]
+    reserved: { part: string; store: string; qty: number }[]
+    meters: { plant: string; serial: string; old: number; reading: number; ref: string }[]
+  }
   hr?: import('./enterprise/people.ts').HR
   transfers?: import('./enterprise/exchange.ts').Transfer[]
   categories?: import('./enterprise/catalog.ts').Branch[]
@@ -188,7 +193,8 @@ export const active = (db: Db, id: string) =>
 export const status = (db: Db, v: Vehicle) =>
   active(db, v.id)
     ? 'Running'
-    : db.jobs.some((j) => j.vehicle === v.id && j.status === 'In progress')
+    : db.controlState?.holds.includes(v.id) ||
+        db.jobs.some((j) => j.vehicle === v.id && j.status === 'In progress')
       ? 'Maintenance'
       : v.project
         ? 'Available'
@@ -203,6 +209,7 @@ function positive(n: number) {
   check(Number.isFinite(n) && n > 0, 'Enter a positive amount.')
 }
 export function allocate(db: Db, id: string, project: string) {
+  check(!db.controlState?.holds.includes(id), 'Equipment on safety hold.')
   check(
     !db.office?.entries.some((x) => x.kind === 'disposal' && x.vehicle === id && x.state === 'Approved'),
     'Disposed vehicle',

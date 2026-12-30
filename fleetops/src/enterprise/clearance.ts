@@ -26,6 +26,7 @@ export const policyFor = (db: Db, v: Vehicle) =>
 
 // Use local, sortable Colombo timestamps for both roster slots and actual QR starts.
 export function checkClearance(db: Db, v: Vehicle, driver: string, start: string, end?: string) {
+  if (db.controlState?.holds.includes(v.id)) throw Error('Equipment on safety hold.')
   const list = db.office?.entries ?? [],
     date = start.slice(0, 10)
   const employee = db.drivers.find((x) => x.id === driver)
