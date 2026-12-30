@@ -18,6 +18,7 @@ with sync_playwright() as pw:
     def width():
         assert p.evaluate('document.documentElement.scrollWidth')<=391
     p.goto(base+'?preview=super-admin')
+    expect(p).to_have_url(base+'#overview')
     visit('suppliers')
     click('Register supplier')
     fill(ref='VND-08',name='Western Parts',phone='0770000000',address='Colombo')
@@ -58,6 +59,7 @@ with sync_playwright() as pw:
     visit('suppliers')
     expect(p.locator('main')).to_contain_text('authorized workspace')
     p.goto(base+'?preview=super-admin')
+    expect(p).to_have_url(base+'#overview')
     visit('hr')
     click('Payroll')
     click('Approve')

@@ -143,3 +143,35 @@ test('P23 repeated checks send one low fuel finding per owner per day', () => {
   for (let i = 0; i < 2; i++) alertOwner(c, d, 'owner@abc')
   assert.equal(c.items.filter((x) => x.ref?.includes('/Fuel/')).length, 1)
 })
+import { validate } from '../src/enterprise/restore.ts'
+import { can, canAct } from '../src/enterprise/access.ts'
+test('P24 all five snapshots restore with only the selected directory, read-only blocks posting', () => {
+  const d = initial()
+  for (const c of d.companies) {
+    const db = seed(c),
+      s = signIn(d, 'owner@' + c.code)
+    const { actor } = bind(d, s, db)
+    assert.ok(canAct(actor, db, 'post'))
+    assert.deepEqual(
+      db.office.accounts.map((x) => x.id),
+      c.members.map((x) => x.login),
+    )
+    assert.equal(validate(structuredClone(db)).vehicles.length, c.size)
+    c.status = 'Read only'
+    const locked = bind(d, s, db).actor
+    assert.equal(canAct(locked, db, 'post'), false)
+    assert.equal(canAct(locked, db, 'approve'), false)
+    c.disabled.push('Fuel')
+    assert.equal(can(bind(d, s, db).actor, db, 'fuel'), false)
+  }
+})
+test('P24 new customer has a blank register and no sample users', () => {
+  const d = initial(),
+    c = company('newco', 'Newco', 'Rental')
+  d.companies.push(c)
+  const db = seed(c)
+  bind(d, signIn(d, 'owner@newco'), db)
+  assert.equal(db.vehicles.length, 0)
+  assert.equal(db.office.accounts.length, 1)
+  assert.equal(validate(structuredClone(db)).vehicles.length, 0)
+})

@@ -52,6 +52,10 @@ export function saveDirectory(raw: string, expected: string | null) {
   localStorage.setItem(directoryKey, raw)
 }
 export function remember(value?: string) {
-  if (value !== undefined) sessionStorage.setItem('fleetops.active', value)
+  if (value !== undefined) {
+    sessionStorage.removeItem('board-project')
+    sessionStorage.removeItem('board-month')
+    sessionStorage.setItem('fleetops.active', value)
+  }
   return sessionStorage.getItem('fleetops.active') || ''
 }

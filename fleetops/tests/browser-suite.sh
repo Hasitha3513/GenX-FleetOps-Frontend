@@ -13,7 +13,7 @@ for attempt in {1..30}; do
 done
 kill -0 "$server"
 failed=0
-for suite in accessibility architecture-browser navigation-browser hr-browser transfer-browser project-browser plant-browser p1-browser field browser screens; do
+for suite in saas-browser accessibility architecture-browser navigation-browser hr-browser transfer-browser project-browser plant-browser p1-browser field browser screens; do
   python3 "fleetops/tests/$suite.py" || { echo "FAILED $suite"; failed=1; }
 done
 exit "$failed"

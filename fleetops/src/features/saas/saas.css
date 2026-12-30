@@ -1,3 +1,15 @@
+body:has(.sa) {
+  margin: 0;
+}
+.sa,
+.saLogin article,
+.saLogin section {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.saTop {
+  flex-wrap: wrap;
+}
 .sa {
   --accent: #116858;
   display: grid;

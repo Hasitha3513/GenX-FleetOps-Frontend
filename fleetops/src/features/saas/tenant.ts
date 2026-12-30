@@ -1,6 +1,16 @@
 import { alertOwner } from './insights.ts'
 import { snapshot, readDirectory, saveDirectory, remember } from '../../services/storage/tenants.ts'
-import { type Company, check, type Platform, type Session, validSession, effective } from './model.ts'
+import {
+  modules,
+  type Member,
+  today,
+  type Company,
+  check,
+  type Platform,
+  type Session,
+  validSession,
+  effective,
+} from './model.ts'
 import { demo, empty } from '../../seed.ts'
 import { examples } from '../../enterprise/samples.ts'
 import { prepare, register } from '../../enterprise/plants.ts'
@@ -66,18 +76,44 @@ export async function loadTenant(c: Company) {
 
 import { grants } from './policy.ts'
 import type { Db } from '../../domain.ts'
-import type { Actor } from '../../enterprise/access.ts'
+import { setup, type Actor } from '../../enterprise/access.ts'
 
 export function bind(data: Platform, s: Session, db: Db) {
   const c = data.companies.find((t) => t.id === s.id)
   check(c && validSession(c, s), 'Choose an active company.')
   const m = c.members.find((x) => x.login === s.login)!
+  const actor = identityFor(data, c, db, m)
+  const rights = actor.rights!
+  setup(db).accounts = c.members.flatMap((row) => {
+    const person = db.hr?.people.find((x) => x.id === row.employee)
+    if (
+      !row.active ||
+      (row.until && row.until < today()) ||
+      (row.employee && person?.status !== 'Active') ||
+      (row.role === 'Driver' && (!person?.driver || person.operator === 'no'))
+    )
+      return []
+    if (
+      (row.project || person?.project) &&
+      !db.projects.some((p) => p.id === (row.project || person?.project))
+    )
+      return []
+    return [identityFor(data, c, db, row)]
+  })
+  return { actor, start: landing(rights.pages, m), c }
+}
+function identityFor(data: Platform, c: Company, db: Db, m: Member) {
   const e = db.hr?.people.find((x) => x.id === m.employee)
   check(!m.employee || e?.status === 'Active', 'HR membership inactive')
   check(m.role !== 'Driver' || (e?.driver && e.operator !== 'no'), 'Driver access unavailable')
   const rights = grants(data, c, m)
   if (m.role === 'Administrator') {
-    rights.pages.push('settings')
+    if (rights.pages.includes('plants')) rights.pages.push('settings')
+    if (
+      data.plans.find((p) => p.name === c.plan)?.modules.length === Object.keys(modules).length &&
+      !c.disabled.length
+    )
+      rights.pages.push('search', 'alerts')
     if (rights.pages.includes('supply') || rights.pages.includes('plants'))
       rights.pages.push('suppliers')
     if (rights.pages.includes('plants')) rights.pages.push('scan')
@@ -95,6 +131,10 @@ export function bind(data: Platform, s: Session, db: Db) {
     !actor.project || db.projects.some((p) => p.id === actor.project),
     'Assigned project unavailable',
   )
+  return actor
+}
+function landing(pages: string[], m: Member) {
+  const rights = { pages }
   const home = [
     'field',
     'hr',
@@ -107,9 +147,13 @@ export function bind(data: Platform, s: Session, db: Db) {
     'reports',
   ].filter((k) => rights.pages.includes(k))
   const start =
-    m.role === 'Administrator' && home.includes('overview') ? 'overview' : home[0] || rights.pages[0]
+    m.role === 'Administrator'
+      ? ['overview', 'plants', 'inventory', 'hr', 'maintenance', 'fuel', 'finance'].find((x) =>
+          rights.pages.includes(x),
+        ) || rights.pages[0]
+      : home[0] || rights.pages[0]
   check(start, 'No workspaces enabled. Contact the owner.')
-  return { actor, start, c }
+  return start
 }
 export async function openERP() {
   const source = readDirectory(),

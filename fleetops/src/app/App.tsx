@@ -322,7 +322,7 @@ export function App({ initial, tenant }: { initial: Db; tenant?: Tenant }) {
                 </button>
               ))}
             <button className="primary" onClick={() => go('access')}>
-              Switch profile
+              {tenant ? 'Company console' : 'Switch profile'}
             </button>
           </div>
         </div>

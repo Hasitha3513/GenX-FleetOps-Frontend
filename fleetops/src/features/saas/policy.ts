@@ -27,7 +27,8 @@ export function policy(c: Company, m: Member): Role {
     c.roles.find((r) => r.name === m.role) ?? {
       name: m.role,
       pages: permissions[m.role] || [],
-      actions: m.role === 'Executive' ? [] : ['post', 'approve', 'export'],
+      actions:
+        m.role === 'Executive' ? [] : m.role === 'Driver' ? ['post'] : ['post', 'approve', 'export'],
     }
   )
 }
@@ -76,6 +77,7 @@ export function grants(d: Platform, c: Company, m: Member) {
 }
 
 export function request(c: Company, m: Member, v: Fields) {
+  authorize(c, m, v.project, 0, 'post')
   const rule = c.rules.find((x) => x.type === v.type)
   check(rule && +v.amount > 0, 'Configure a workflow and enter a positive amount')
   check(!m.project || m.project === v.project, 'Outside member project')

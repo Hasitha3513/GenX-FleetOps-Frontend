@@ -1,3 +1,4 @@
+import { loadTenant } from './tenant'
 import { Login } from './Login'
 
 import { useEffect, useState } from 'react'
@@ -43,13 +44,50 @@ export function Console() {
     const id = setInterval(() => tick((x) => x + 1), 15000)
     return () => clearInterval(id)
   }, [])
-  if (!session) return <Login data={data} />
-  const { login } = session
+
+  const login = session?.login || ''
   const platform = login === 'platform'
   const choices = platform ? data.companies : memberships(data, login)
   const c = choices.find((t) => t.id === target)!
   const member = c?.members.find((m) => m.login === login)
-  if (!c || (!platform && !validSession(c, session))) return <Login data={data} />
+  const [verified, verify] = useState('')
+  useEffect(() => {
+    if (!member?.employee || !c) return
+    let active = true
+    loadTenant(c)
+      .then(({ db }) => {
+        const e = db.hr?.people.find((x) => x.id === member.employee)
+        if (active)
+          verify(
+            e?.status === 'Active' && (member.role !== 'Driver' || (e.driver && e.operator !== 'no'))
+              ? c.id
+              : 'denied',
+          )
+      })
+      .catch(() => {
+        if (active) verify('denied')
+      })
+    return () => {
+      active = false
+    }
+  }, [member, c])
+  if (!session || !c || (!platform && !validSession(c, session))) return <Login data={data} />
+  if (member?.employee && verified !== c.id)
+    return verified === 'denied' ? (
+      <main>
+        HR membership unavailable.{' '}
+        <button
+          onClick={() => {
+            remember('')
+            location.reload()
+          }}
+        >
+          Sign out
+        </button>
+      </main>
+    ) : (
+      <main>Checking membership…</main>
+    )
   const admin = member?.role === 'Administrator'
   const menu = Object.entries(panels).filter(([, v]) =>
     platform ? v.scope !== 'owner' : v.scope === 'all' || (admin && v.scope !== 'platform'),

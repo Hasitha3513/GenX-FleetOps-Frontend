@@ -1,6 +1,6 @@
 # FleetOps enterprise frontend
 
-The enterprise UI is the React and TypeScript app under `/fleetops/`. The existing VMS at `/` keeps its own login, routing and API configuration. Its login page links to FleetOps. No application server, new API, database or authentication provider ships in this branch.
+The enterprise UI is the React and TypeScript app under `/fleetops/`. The existing VMS at `/` keeps its own login, routing and API configuration. Its login page links to FleetOps. The SaaS preview uses browser storage. No application server, new API, hosted database or authentication provider ships in this branch.
 
 ## Run
 
@@ -12,6 +12,10 @@ npm run dev:fleetops
 ```
 
 Open [FleetOps](http://localhost:5173/fleetops/). Use **Dashboards → Analytics · 12** to open the dashboard switcher. **Search** or **Ctrl K** accepts a plate, person, project, workflow name or requirement ID such as A035. The [implementation register](FEATURES.md) maps all 128 requested items to a working area and describes the limits of the demonstration. Several requirements share the same form, report or business rule.
+
+## FleetOps SaaS
+
+Open [the demo login](http://localhost:5173/fleetops/?saas=1) or select **FleetOps SaaS** in the sidebar. Use `platform` to administer subscriptions, `owner@abc` for company administration or `director` to switch between two companies. [See the phase guide and test procedure](SAAS.md).
 
 ## Super Admin preview
 

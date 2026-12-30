@@ -1,16 +1,26 @@
 import { Grid, List, type Panel } from './common'
-import { money } from './model'
+import { totals } from './metrics'
+import { effective, money } from './model'
 const panel: Panel = {
   title: 'Overview',
   section: 'Workspace',
   scope: 'all',
-  view: ({ data, c, go, platform }) => {
+  view: ({ data, c, go, platform, member }) => {
+    if (!platform && member?.role !== 'Administrator')
+      return (
+        <article>
+          <h2>{c.name}</h2>
+          <p>
+            {member?.login} · {member?.role} · {effective(c)}
+          </p>
+          <p>Open FleetOps ERP to use your assigned workspaces.</p>
+          <button onClick={() => go('Workflow')}>Approvals</button>
+          <button onClick={() => go('Inbox')}>Notifications</button>
+        </article>
+      )
     const list = platform ? data.companies : [c]
     const fleet = list.reduce((s, t) => s + t.size, 0)
-    const mrr = list.reduce(
-      (s, t) => s + (t.status === 'Active' ? data.plans.find((p) => p.name === t.plan)?.price || 0 : 0),
-      0,
-    )
+    const { mrr } = totals(data, list)
     return (
       <>
         <Grid
@@ -31,7 +41,7 @@ const panel: Panel = {
               t.sector,
               <meter aria-label={t.name} value={t.size} max={Math.max(1, ...list.map((x) => x.size))} />,
               t.size + ' units',
-              t.status,
+              effective(t),
             ])}
           />
         </article>

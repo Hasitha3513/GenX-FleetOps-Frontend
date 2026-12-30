@@ -75,7 +75,7 @@ export default {
             save('Company profile updated', (t) => {
               t.name = v.name
               t.sector = v.sector
-              t.profile = v
+              Object.assign(t.profile, v)
             })
           }
         />
