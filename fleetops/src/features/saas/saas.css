@@ -240,3 +240,50 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+.sa.saLogin {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7%;
+  align-items: center;
+  background: linear-gradient(135deg, #092231, #11534c);
+  padding: 8%;
+}
+.saLogin section {
+  color: white;
+  max-width: 510px;
+}
+.saLogin section b {
+  display: block;
+  font-size: 24px;
+  margin-bottom: 36px;
+}
+.saLogin section h1 {
+  font-size: clamp(32px, 4.4vw, 68px);
+  line-height: 1.06;
+  letter-spacing: -2px;
+}
+.saLogin section p {
+  color: #b8e4da;
+}
+.saLogin article {
+  padding: clamp(22px, 4vw, 52px);
+  max-width: 550px;
+  margin: 0;
+}
+.saLogin button {
+  margin: 5px;
+}
+.saLogin .saPrimary {
+  width: 100%;
+  justify-content: center;
+  margin: 14px 0;
+}
+@media (max-width: 800px) {
+  .sa.saLogin {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  .saLogin section b {
+    margin-bottom: 10px;
+  }
+}

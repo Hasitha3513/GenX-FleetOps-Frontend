@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { Login } from './Login'
+import { memberships, type Session } from './model'
+import { useEffect, useState } from 'react'
 import { Building2, Layers3, LogOut } from 'lucide-react'
 import { initial, type Platform, type Company, check } from './model'
 import { readDirectory, saveDirectory, remember } from '../../services/storage/tenants'
@@ -14,14 +16,29 @@ export function Console() {
     saveDirectory(JSON.stringify(seed), null)
     return seed
   })
-  const [target, select] = useState(data.companies[0].id)
+  const session: Session | null = JSON.parse(remember() || 'null')
+  const [target, select] = useState(session?.id || data.companies[0].id)
+  useEffect(() => {
+    function sync(e: StorageEvent) {
+      if (e.key === 'fleetops.platform.v1') location.reload()
+    }
+    window.addEventListener('storage', sync)
+    return () => window.removeEventListener('storage', sync)
+  }, [])
   const [page, show] = useState('Overview')
   const [notice, notify] = useState('')
   const [problem, fail] = useState('')
-  const login = 'platform'
-  const platform = true
-  const c = data.companies.find((t) => t.id === target)!
-  const menu = Object.entries(panels).filter(([, v]) => platform || v.scope !== 'platform')
+  if (!session) return <Login data={data} />
+  const { login } = session
+  const platform = login === 'platform'
+  const choices = platform ? data.companies : memberships(data, login)
+  const c = choices.find((t) => t.id === target)!
+  const member = c?.members.find((m) => m.login === login)
+  if (!c || (!platform && (!member || member.epoch !== session.epoch))) return <Login data={data} />
+  const admin = member?.role === 'Administrator'
+  const menu = Object.entries(panels).filter(([, v]) =>
+    platform ? v.scope !== 'owner' : v.scope === 'all' || (admin && v.scope !== 'platform'),
+  )
   function go(next: string, id = target) {
     select(id)
     show(next)
@@ -82,7 +99,7 @@ export function Console() {
             <Building2 size={18} /> {login}
           </span>
           <select aria-label="Company context" value={c.id} onChange={(e) => go(page, e.target.value)}>
-            {data.companies.map((t) => (
+            {choices.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name}
               </option>
@@ -93,7 +110,7 @@ export function Console() {
         <h1>{current.title}</h1>
         {problem && <p role="alert">{problem}</p>}
         {notice && <p role="status">{notice}</p>}
-        <View key={page + c.id + data.rev} {...{ data, c, platform, login, go, save, fail }} />
+        <View key={page + c.id + data.rev} {...{ data, c, platform, member, login, go, save, fail }} />
         <footer>Frontend preview · Synthetic data in this browser only</footer>
       </main>
     </div>

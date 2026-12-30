@@ -124,3 +124,19 @@ export function initial(): Platform {
     plans: [{ name: 'Enterprise', price: 45000, users: 500, fleet: 500, modules: Object.keys(modules) }],
   }
 }
+export function memberships(d: Platform, login: string) {
+  return d.companies.filter(
+    (c) =>
+      ['Active', 'Trial', 'Grace', 'Read only'].includes(c.status) &&
+      c.members.some((m) => m.login === login && m.active && (!m.until || m.until >= today())),
+  )
+}
+export type Session = { login: string; id: string; epoch: number; started: number }
+export function signIn(d: Platform, username: string, id?: string): Session {
+  const login = username.trim().toLowerCase()
+  if (login === 'platform') return { login, id: '', epoch: 0, started: Date.now() }
+  const list = memberships(d, login)
+  const c = id ? list.find((x) => x.id === id) : list.length === 1 ? list[0] : undefined
+  check(c, 'Choose an active company membership.')
+  return { login, id: c.id, epoch: c.members.find((m) => m.login === login)!.epoch, started: Date.now() }
+}

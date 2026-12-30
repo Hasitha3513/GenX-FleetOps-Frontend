@@ -13,3 +13,10 @@ test('P01 isolated keys and independent company data', () => {
   companies[0].profile.country = 'US'
   assert.equal(companies[1].profile.country, 'Sri Lanka')
 })
+import { signIn, memberships } from '../src/features/saas/model.ts'
+test('P06 resolve username and reject arbitrary company IDs', () => {
+  const d = initial()
+  assert.equal(signIn(d, ' Owner@ABC ').id, d.companies[0].id)
+  assert.throws(() => signIn(d, 'owner@abc', d.companies[1].id))
+  assert.throws(() => signIn(d, 'unknown'))
+})
