@@ -140,19 +140,8 @@ export type Db = {
   manager: string
 }
 export const uid = () => crypto.randomUUID()
-export const round = (n: number) => Math.round(n * 100) / 100
-const localDate = new Intl.DateTimeFormat('sv-SE', {
-  timeZone: 'Asia/Colombo',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-})
-const dates = new Map<string, string>()
-export function day(date: Date | string = new Date()) {
-  if (typeof date !== 'string') return localDate.format(date)
-  if (!dates.has(date)) dates.set(date, localDate.format(new Date(date)))
-  return dates.get(date)!
-}
+import { day, round } from './domain/values.ts'
+export { day, round }
 export const at = (d: string, h = 12) => new Date(d + 'T' + String(h).padStart(2, '0') + ':00:00+05:30')
 export const shift = (d: string, n: number) => day(new Date(+at(d) + n * 86400000))
 export const first = (d: string, n = 0) =>

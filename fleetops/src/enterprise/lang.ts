@@ -1,3 +1,4 @@
+import { preference } from '../services/storage/preferences.ts'
 const phrases: Record<string, [string, string]> = {
   'Correct returned run': ['ආපසු එවූ ධාවනය නිවැරදි කරන්න', 'திருப்பி அனுப்பிய பயணத்தைத் திருத்தவும்'],
   'Correction notes': ['නිවැරදි කිරීමේ හේතුව', 'திருத்தக் காரணம்'],
@@ -113,7 +114,7 @@ const phrases: Record<string, [string, string]> = {
   'End reading': ['අවසන් මීටර අගය', 'இறுதி அளவீடு'],
 }
 export function tr(s: string) {
-  const lang = localStorage.getItem('driver-lang')
+  const lang = preference.getItem('driver-lang')
   const i = lang === 'සිංහල' ? 0 : lang === 'தமிழ்' ? 1 : -1
   if (i < 0) return s
   if (phrases[s]) return phrases[s][Number(i)]

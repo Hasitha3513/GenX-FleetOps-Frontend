@@ -1,4 +1,5 @@
-import { type Db, day, round, type Movement } from '../domain.ts'
+import { day, round } from '../domain/values.ts'
+import type { Db, Movement } from '../domain.ts'
 export function lotQuantity(d: Db, part: string, store: string, lot = '') {
   return round(
     (d.stockLedger ?? d.moves).reduce(

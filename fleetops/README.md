@@ -11,7 +11,7 @@ npm ci
 npm run dev:fleetops
 ```
 
-Open [FleetOps](http://localhost:5173/fleetops/). Use **Analytics · 12** to open the dashboard switcher. **Search** or **Ctrl K** accepts a plate, person, project, workflow name or requirement ID such as A035. The [implementation register](FEATURES.md) maps all 128 requested items to a working area and describes the limits of the demonstration. Several requirements share the same form, report or business rule.
+Open [FleetOps](http://localhost:5173/fleetops/). Use **Dashboards → Analytics · 12** to open the dashboard switcher. **Search** or **Ctrl K** accepts a plate, person, project, workflow name or requirement ID such as A035. The [implementation register](FEATURES.md) maps all 128 requested items to a working area and describes the limits of the demonstration. Several requirements share the same form, report or business rule.
 
 ## Super Admin preview
 
@@ -59,7 +59,7 @@ Operating return divides operating profit by operating cost. Margin uses charges
 
 ## Local architecture and boundaries
 
-- `src/domain.ts` implements the core vehicle, run, fuel, maintenance and stock rules. `src/enterprise/registry.ts` collects 108 workflows. A workspace can have inputs, commands, linked states, validations and analytical sheets. The same browser data powers boards, statements and exports.
+- `src/domain.ts` implements the core vehicle, run, fuel, maintenance and stock rules. `src/enterprise/registry.ts` collects 116 workflows. A workspace can have inputs, commands, linked states, validations and analytical sheets. The same browser data powers boards, statements and exports.
 - `src/enterprise/access.ts` holds role grants, project/company restrictions and personal data filters. The preview company is FleetOps. `src/enterprise/workflow.ts` checks permission on writes and separates submitters from reviewers at designated transitions. Administrators can model role grants and named assignments. UI controls and browser storage are not a security boundary.
 - Storage events share changes between same-origin tabs. The local stale-version check rejects a changed copy. Offline runs queue after the page has loaded. Retry checks local overlaps without replaying the run. It cannot synchronize devices, provide atomic server locks or recover browser data after storage is cleared. Attachments are compressed locally and subject to quota.
 - Delivery, device readings, geofence checks and payments are local simulations or user-entered records. The forecasting view uses mean failure intervals and a holdout comparison to a 30-day baseline. Event review uses explicit thresholds. No deployed ML service, live GPS, background delivery, independent audit archive, remote backup or production enforcement exists.
@@ -82,3 +82,7 @@ FLEET_URL=http://127.0.0.1:5173/fleetops/ python3 fleetops/tests/screens.py
 ```
 
 Set CHROMIUM to use an installed Chromium binary. The first check exercises transactions and permissions. The second verifies both viewport sizes, dashboard rendering, workflow navigation, form opening and page overflow. Rendering is not an end-to-end assertion for every business case.
+
+## V11 engineering notes
+
+See [scope](SPEC.md), [architecture](ARCHITECTURE.md), [development](DEVELOPMENT_GUIDE.md), [design system](DESIGN_SYSTEM.md), [verification](TESTING_STRATEGY.md) and [migration tasks](TASKS.md).
