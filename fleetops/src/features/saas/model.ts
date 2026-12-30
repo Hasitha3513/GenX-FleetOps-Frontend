@@ -121,7 +121,18 @@ export function initial(): Platform {
     companies,
     rev: 0,
     events: [],
-    plans: [{ name: 'Enterprise', price: 45000, users: 500, fleet: 500, modules: Object.keys(modules) }],
+    plans: [
+      { name: 'Starter', price: 9500, users: 5, fleet: 25, modules: ['Fleet', 'Fuel', 'Maintenance'] },
+      {
+        name: 'Professional',
+        price: 18000,
+        users: 25,
+        fleet: 100,
+        modules: ['Fleet', 'Fuel', 'Maintenance', 'Inventory', 'People'],
+      },
+      { name: 'Business', price: 30000, users: 100, fleet: 250, modules: Object.keys(modules) },
+      { name: 'Enterprise', price: 45000, users: 500, fleet: 500, modules: Object.keys(modules) },
+    ],
   }
 }
 export function memberships(d: Platform, login: string) {
@@ -139,4 +150,11 @@ export function signIn(d: Platform, username: string, id?: string): Session {
   const c = id ? list.find((x) => x.id === id) : list.length === 1 ? list[0] : undefined
   check(c, 'Choose an active company membership.')
   return { login, id: c.id, epoch: c.members.find((m) => m.login === login)!.epoch, started: Date.now() }
+}
+export function effective(c: Company, date = today()) {
+  if (!['Active', 'Trial', 'Grace'].includes(c.status) || c.renew >= date) return c.status
+  return (Date.parse(date) - Date.parse(c.renew)) / 86400000 <= c.days ? 'Grace' : 'Read only'
+}
+export function capacity(c: Company, p: Plan) {
+  check(c.size <= p.fleet && c.members.length <= p.users, 'Plan below current fleet or account usage')
 }

@@ -56,3 +56,12 @@ test('P10 project, action, amount and expiry restrictions', () => {
   assert.throws(() => authorize(c, m, 'p1', 5, 'post'))
   assert.throws(() => authorize(c, { ...m, until: '2000-01-01' }, 'p0', 1, 'view'))
 })
+import { capacity, effective } from '../src/features/saas/model.ts'
+test('P11 package limits and dated grace windows', () => {
+  const d = initial(),
+    c = d.companies[0]
+  assert.throws(() => capacity(c, d.plans[0]))
+  c.renew = '2026-01-01'
+  assert.equal(effective(c, '2026-01-07'), 'Grace')
+  assert.equal(effective(c, '2026-01-09'), 'Read only')
+})
