@@ -1,5 +1,17 @@
+import {
+  type Member,
+  type Company,
+  type Role,
+  check,
+  modules,
+  effective,
+  type Platform,
+  uid,
+  today,
+  type Fields,
+} from './model.ts'
 import { permissions, resources } from '../../enterprise/access.ts'
-import { type Member, type Company, type Role, check } from './model.ts'
+
 export const configurable = resources.filter((k) => !['portal', 'field', 'scan'].includes(k))
 export const defaults = [
   'Executive',
@@ -47,7 +59,7 @@ export function authorize(c: Company, m: Member, project: string, amount: number
   check(action === 'view' || policy(c, m).actions.includes(action), 'Action denied')
   check(!m.limit || amount <= m.limit, 'Above member limit')
 }
-import { modules, effective, type Platform } from './model.ts'
+
 export function enabled(d: Platform, c: Company) {
   const plan = d.plans.find((x) => x.name === c.plan)
   return plan?.modules.filter((k) => !c.disabled.includes(k)) || []
@@ -62,7 +74,7 @@ export function grants(d: Platform, c: Company, m: Member) {
     actions: effective(c) === 'Read only' ? ['export'].filter((k) => r.actions.includes(k)) : r.actions,
   }
 }
-import { uid, today, type Fields } from './model.ts'
+
 export function request(c: Company, m: Member, v: Fields) {
   const rule = c.rules.find((x) => x.type === v.type)
   check(rule && +v.amount > 0, 'Configure a workflow and enter a positive amount')

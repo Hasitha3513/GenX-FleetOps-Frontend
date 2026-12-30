@@ -1,9 +1,10 @@
+import { snapshot, readDirectory, saveDirectory, remember } from '../../services/storage/tenants.ts'
+import { type Company, check, type Platform, type Session, validSession, effective } from './model.ts'
 import { demo, empty } from '../../seed.ts'
 import { examples } from '../../enterprise/samples.ts'
 import { prepare, register } from '../../enterprise/plants.ts'
 import { preparePeople } from '../../enterprise/people.ts'
-import { snapshot } from '../../services/storage/tenants.ts'
-import { type Company, check } from './model.ts'
+
 export function seed(c: Company) {
   const sample = c.id.startsWith('fo-')
   const d = sample ? demo() : prepare(empty())
@@ -61,11 +62,11 @@ export async function loadTenant(c: Company) {
   return ((await snapshot(c.id)) ??
     (await snapshot(c.id, (previous) => previous ?? { revision: 1, db: seed(c) })))!
 }
-import { type Platform, type Session, validSession, effective } from './model.ts'
+
 import { grants } from './policy.ts'
 import type { Db } from '../../domain.ts'
 import type { Actor } from '../../enterprise/access.ts'
-import { readDirectory, saveDirectory, remember } from '../../services/storage/tenants.ts'
+
 export function bind(data: Platform, s: Session, db: Db) {
   const c = data.companies.find((t) => t.id === s.id)
   check(c && validSession(c, s), 'Choose an active company.')

@@ -124,3 +124,13 @@ test('P21 user is bound to company, assigned role and active employee', () => {
   c.status = 'Suspended'
   assert.throws(() => bind(d, s, db))
 })
+import { totals } from '../src/features/saas/metrics.ts'
+test('P22 revenue scope excludes other companies and suspended subscriptions', () => {
+  const d = initial(),
+    a = d.companies[0]
+  a.items.push({ kind: 'Invoice', status: 'Open', total: '3400', due: '2000-01-01' })
+  assert.equal(totals(d, [a]).late, 3400)
+  assert.equal(totals(d, [d.companies[1]]).open, 0)
+  a.status = 'Suspended'
+  assert.equal(totals(d, [a]).arr, 0)
+})
