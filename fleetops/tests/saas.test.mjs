@@ -65,3 +65,12 @@ test('P11 package limits and dated grace windows', () => {
   assert.equal(effective(c, '2026-01-07'), 'Grace')
   assert.equal(effective(c, '2026-01-09'), 'Read only')
 })
+import { grants } from '../src/features/saas/policy.ts'
+test('P12 package intersects role, overrides and subscription state', () => {
+  const d = initial(),
+    c = d.companies[0]
+  c.disabled = ['Fuel']
+  assert.ok(!grants(d, c, c.members[0]).pages.includes('fuel'))
+  c.status = 'Read only'
+  assert.ok(!grants(d, c, c.members[0]).actions.includes('post'))
+})
