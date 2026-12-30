@@ -27,3 +27,12 @@ test('P07 explicit choice for a director, suspension removes only one membership
   d.companies[0].status = 'Suspended'
   assert.equal(signIn(d, 'director').id, d.companies[1].id)
 })
+import { seed } from '../src/features/saas/tenant.ts'
+test('P08 five working registers and active employee references', () => {
+  for (const c of initial().companies) {
+    const d = seed(c)
+    assert.equal(d.vehicles.length, c.size)
+    assert.equal(new Set(d.vehicles.map((x) => x.plantNo)).size, c.size)
+    assert.ok(c.members.every((m) => !m.employee || d.hr.people.some((e) => e.id === m.employee)))
+  }
+})
