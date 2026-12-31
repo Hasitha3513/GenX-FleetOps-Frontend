@@ -1,3 +1,4 @@
+import { checkWheel, escalation } from './workshopOps.ts'
 import { day, get, round, uid, shift, finishJob, type Db, type Vehicle } from '../domain.ts'
 import { records, entry, ensure, type Entry } from './access.ts'
 import { sheet, total, feature, unique } from './workflow.ts'
@@ -62,10 +63,18 @@ function priceCard(d: Db, e: Entry) {
       'invoice',
     ),
   )
-  e.service = String(round(+e.labourHours * +e.hourlyRate + +e.external + +e.other))
+  const time = records(d, 'labour').filter((x) => x.job === e.job)
+  e.labour = String(time.length ? round(total(time, 'labour')) : round(+e.labourHours * +e.hourlyRate))
+  e.actualHours = String(total(time, 'hours'))
+  e.service = String(round(+e.labour + +e.external + +e.other))
   e.cost = String(round(+e.service + +e.parts))
   e.variance = String(round(+e.cost - +e.estimate))
-  e.overrun = +e.variance > 0 ? 'Extra approval required' : 'Within estimate'
+  e.senior = escalation(d, e)
+  e.overrun = e.senior
+    ? 'Requires ' + (d.office?.accounts.find((x) => x.id === e.senior)?.name || 'Super Admin')
+    : +e.variance > 0
+      ? 'Within tolerance'
+      : 'Within estimate'
 }
 export function liveCard(d: Db, e: Entry) {
   const fresh = { ...e }
@@ -203,7 +212,7 @@ export const workshopFeatures = [
     'plan',
     'Service intervals',
     'The first threshold reached triggers a service recommendation. Secondary meter totals use work cards.',
-    'vehicle:vehicle title due:date distance:positive:KM_interval hours:positive:HR_interval',
+    'vehicle:vehicle title due:date distance:positive:KM_interval hours:positive:HR_interval intervalDays?:int:Repeat_days',
     (d, e) => {
       e.base = String(get(d.vehicles, e.vehicle).meter)
     },
@@ -224,17 +233,19 @@ export const workshopFeatures = [
       sheet(
         'Remaining to service',
         'Vehicle|Plan|Days|KM|HR|Action',
-        records(d, 'plan').map((x) => {
-          const v = serviceDue(d, x)
-          return [
-            plate(d, x),
-            x.title,
-            v.days,
-            v.km,
-            v.hr,
-            x.job ? 'Scheduled' : Math.min(...Object.values(v)) <= 0 ? 'Service due' : 'Monitor',
-          ]
-        }),
+        records(d, 'plan')
+          .filter((x) => !x.successor)
+          .map((x) => {
+            const v = serviceDue(d, x)
+            return [
+              plate(d, x),
+              x.title,
+              v.days,
+              v.km,
+              v.hr,
+              x.job ? 'Scheduled' : Math.min(...Object.values(v)) <= 0 ? 'Service due' : 'Monitor',
+            ]
+          }),
       ),
     ],
   ),
@@ -287,9 +298,15 @@ export const workshopFeatures = [
       priceCard(d, e)
     },
     'Quoted>Approved>Completed',
-    (d, e) => {
+    (d, e, a) => {
       const updated = liveCard(d, e)
-      if (e.parts !== updated.parts || e.external !== updated.external) {
+      if (
+        e.parts !== updated.parts ||
+        e.external !== updated.external ||
+        e.labour !== updated.labour ||
+        e.actualHours !== updated.actualHours ||
+        e.senior !== updated.senior
+      ) {
         e.lastTotal = e.cost
         Object.assign(e, updated)
         e.state = 'Quoted'
@@ -298,6 +315,12 @@ export const workshopFeatures = [
         delete (e as Record<string, string>).decision
         return
       }
+      if (e.state === 'Approved') {
+        ensure(!e.senior || a.id === e.senior, 'Named senior approval required')
+        e.approvedBy = a.id
+      }
+      if (e.state === 'Completed')
+        ensure(!e.senior || e.approvedBy === e.senior, 'Named senior approval missing')
       e.revision = ''
       if (e.state === 'Completed') finishJob(d, e.job, +e.service)
     },
@@ -329,6 +352,7 @@ export const workshopFeatures = [
           : e.vehicle === last.vehicle && e.operation !== 'Fit' && +e.meter >= +last.meter,
         'Check fitment, sequence and distance',
       )
+      checkWheel(d, e)
       const km =
         (last ? +last.distance : 0) + (last && last.operation !== 'Remove' ? +e.meter - +last.meter : 0)
       e.distance = String(km)
@@ -353,9 +377,25 @@ export const workshopFeatures = [
     'component',
     'Component history',
     'Reuse a serial to retain history when a battery, engine or gearbox changes vehicle.',
-    'vehicle:vehicle serial type:Battery|Engine|Gearbox|Hydraulics operation:Install|Test|Remove date:date warranty:date result',
+    'vehicle:vehicle serial type:Battery|Engine|Gearbox|Hydraulics operation:Install|Test|Remove date:date warranty:date result grn?:@receiptNote',
     (d, e) => {
       const last = records(d, e.kind).find((x) => x.id !== e.id && x.serial === e.serial)
+      if (last?.grn) ensure(!e.grn || e.grn === last.grn, 'Serial belongs to another receipt')
+      e.grn = e.grn || last?.grn || ''
+      const receipt = entry(d, e.grn)
+      ensure(last || receipt, 'Choose the purchase receipt for the serial')
+      if (receipt) {
+        const assigned = new Set(
+          records(d, 'component')
+            .filter((x) => x.grn === receipt.id)
+            .map((x) => x.serial),
+        )
+        ensure(
+          assigned.size <= +receipt.accepted && e.date >= receipt.date,
+          'Outside receipt quantity or date',
+        )
+        e.receiptRef = receipt.ref
+      }
       ensure(
         !last || last.operation === 'Remove'
           ? e.operation === 'Install'

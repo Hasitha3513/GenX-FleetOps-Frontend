@@ -32,12 +32,14 @@ export const cash = (v: number) => 'Rs. ' + num(v)
 export const pct = (v: number | null) => (v === null ? '—' : num(v) + '%')
 export const hit = (q: string, ...str: string[]) =>
   str.join(' ').toLocaleLowerCase().includes(q.trim().toLocaleLowerCase())
+import { tr } from './enterprise/lang'
+import { safeCell } from './enterprise/reporting'
 export function csv(file: string, rows: (string | number | undefined)[][]) {
   const data = rows
     .map((row) =>
       row
         .map((x) => {
-          let v = String(x ?? '')
+          let v = safeCell(x)
           if (typeof x === 'string' && /^\s*[=+@-]/.test(v)) v = "'" + v
           return '"' + v.replaceAll('"', '""') + '"'
         })
@@ -297,14 +299,14 @@ export function Modal({ title, children }: { title: string; children: ReactNode 
       <section>
         <div className="cardhead">
           <h2>{title}</h2>
-          <button className="icon" aria-label="Close" onClick={close}>
+          <button className="icon" aria-label={tr('Close')} onClick={close}>
             <X />
           </button>
         </div>
         {children}
         {error && (
           <div className="error" role="alert">
-            {error}
+            {tr(error)}
           </div>
         )}
       </section>
@@ -340,7 +342,7 @@ export function Form({
         <div className="fields">{children}</div>
         <div className="footer">
           <button type="button" className="outline" onClick={close}>
-            Cancel
+            {tr('Cancel')}
           </button>
           <button className="primary">{button}</button>
         </div>

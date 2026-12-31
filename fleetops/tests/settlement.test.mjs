@@ -86,7 +86,11 @@ test('G14 disputed amounts remain held, partial payments and final settlement ca
   assert.equal(availableSettlement(d, s), 0)
   review(dispute)
   assert.equal(availableSettlement(d, s), 300)
-  pay('R', 'Settlement', '300', s.id)
+  const remitted = pay('R', 'Settlement', '300', s.id)
+  const advice = JSON.parse(remitted.advice)
+  assert.equal(advice.balance, 0)
+  assert.equal(advice.statement, s.ref)
+  assert.equal(advice.rows[0][2], 1000)
   assert.throws(() => pay('X', 'Partial', '1', s.id), /exceeds/)
 })
 test('G15 close guards site, stock, service, payment and adjustment ledgers until independent reopening', () => {
@@ -94,6 +98,18 @@ test('G15 close guards site, stock, service, payment and adjustment ledgers unti
   setAdvanceLimit(d, a, owner, '500')
   const adjustment = record(d, a, 'special', { month, project, owner, amount: '150' }, 'Pending')
   const close = () => add('period', { month, project, signature: 'signed' }, a)
+  add(
+    'dailySheet',
+    {
+      project,
+      date,
+      count: '1',
+      km: v.unit === 'KM' ? '10' : '0',
+      hr: v.unit === 'HR' ? '10' : '0',
+      note: 'Reviewed',
+    },
+    a,
+  )
   const period = close()
   assert.throws(
     () =>

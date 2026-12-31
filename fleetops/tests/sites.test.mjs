@@ -18,7 +18,7 @@ test('Tank transfer conserves inventory and records loss', () => {
       )
   const x = add('A'),
     y = add('B'),
-    t = post(d, f('tankMove'), { tank: x.id, target: y.id, sent: '50', received: '48' }, a)
+    t = post(d, f('tankMove'), { tank: x.id, target: y.id, sent: '50' }, a)
   assert.equal(+x.level, 150)
   advance(
     d,
@@ -26,6 +26,7 @@ test('Tank transfer conserves inventory and records loss', () => {
     t.id,
     actors(d).find((a) => a.role === 'Storekeeper'),
     'dip',
+    { received: '48' },
   )
   assert.equal(+y.level, 248)
   assert.equal(+t.loss, 2)

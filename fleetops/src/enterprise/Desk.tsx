@@ -1,3 +1,5 @@
+import { PacketImport } from './PacketImport'
+import { reportView } from './reporting'
 import { changedStatement, ownerAccount } from './payments'
 import { liveCard } from './workshop'
 import { roleName } from './admin'
@@ -38,6 +40,9 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
   const { db, actor, save, go } = useApp()
   const all = features.filter((f) => f.area === area),
     f = all.find((x) => x.key === arg) || all[0]
+  const params = new URLSearchParams(location.search)
+  const [project, pick] = useState(params.get('project') || '')
+  const [period, periodSet] = useState(params.get('date') || params.get('month') || '')
   const [adding, add] = useState(false),
     [q, search] = useState(''),
     [detail, set] = useState('')
@@ -50,7 +55,13 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
   const selected = rows.find((x) => x.id === detail)
   const priced =
     selected?.kind === 'card' && selected.state !== 'Completed' ? liveCard(db, selected) : null
-  const changed = priced && (priced.parts !== selected?.parts || priced.external !== selected?.external)
+  const changed =
+    priced &&
+    (priced.parts !== selected?.parts ||
+      priced.external !== selected?.external ||
+      priced.labour !== selected?.labour ||
+      priced.senior !== selected?.senior ||
+      priced.actualHours !== selected?.actualHours)
   const stale =
     selected?.kind === 'statement' && selected.state === 'Submitted' && changedStatement(db, selected)
   const list = rows.filter((x) =>
@@ -93,6 +104,10 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
               )}
             </div>
             <p className="muted">{f.help}</p>
+            {canAct(actor, db, 'post') &&
+              ['telemetry', 'measurement', 'ack', 'attempt'].includes(f.key) && (
+                <PacketImport key={f.key} f={f} />
+              )}
             {adding && canAct(actor, db, 'post') && (
               <form
                 onSubmit={(e) => {
@@ -101,6 +116,8 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
                     string,
                     string
                   >
+                  if (f.key === 'invoice')
+                    data.additional = new FormData(e.currentTarget).getAll('additional').join(',')
                   if (
                     save((d) => {
                       const row = post(d, f, data, actor)
@@ -114,6 +131,21 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
               >
                 <div className="checks">
                   {fields.map(({ key, kind, label, required }) => {
+                    if (kind === 'certificates')
+                      return (
+                        <Field key={key} full label="Additional certificates (optional)">
+                          <div className="checks">
+                            {records(db, 'cert')
+                              .filter((x) => x.state === 'Certified' && x.billing === 'External')
+                              .map((x) => (
+                                <label key={x.id}>
+                                  <input name={key} type="checkbox" value={x.id} />
+                                  {x.client} · {x.run.slice(0, 8)} · {num(+x.amount)}
+                                </label>
+                              ))}
+                          </div>
+                        </Field>
+                      )
                     const opts = choices(db, kind)
                     if (opts)
                       return (
@@ -207,7 +239,18 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
                       const reason = new FormData(e.currentTarget).get('reason') as string
                       if (
                         save(
-                          (d) => advance(d, f, selected.id, actor, reason),
+                          (d) =>
+                            advance(
+                              d,
+                              f,
+                              selected.id,
+                              actor,
+                              reason,
+                              Object.fromEntries(new FormData(e.currentTarget)) as Record<
+                                string,
+                                string
+                              >,
+                            ),
                           f.title +
                             (stale
                               ? ' · Statement refreshed. Review again.'
@@ -220,6 +263,15 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
                         set('')
                     }}
                   >
+                    {['shipment', 'tankMove'].includes(f.key) && (
+                      <Input
+                        name="received"
+                        type="number"
+                        min="0"
+                        step="any"
+                        label="Actual received quantity"
+                      />
+                    )}
                     <Input name="reason" label="Reason or evidence" />
                     <button className="primary">
                       {changed ? 'Refresh quote' : stale ? 'Refresh statement' : next}
@@ -233,7 +285,49 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
               </>
             )}
           </section>
-          {f.analysis && <Sheets sheets={f.analysis(db)} />}
+          {area === 'reports' && f.analysis && (
+            <div className="checks card block">
+              <Field label="Report project">
+                <Select label="Report project" value={project} onChange={(e) => pick(e.target.value)}>
+                  <option value="">All visible projects</option>
+                  {project && !db.projects.some((p) => p.id === project) && (
+                    <option value={project}>Project unavailable</option>
+                  )}
+                  {db.projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Input
+                type="month"
+                label="Report month"
+                required={false}
+                value={period.slice(0, 7)}
+                onChange={(e) => periodSet(e.target.value)}
+              />
+              <Input
+                type="date"
+                label="Exact day"
+                required={false}
+                value={period.length === 10 ? period : ''}
+                onChange={(e) => periodSet(e.target.value)}
+              />
+              <button
+                className="outline"
+                onClick={() => {
+                  pick('')
+                  periodSet('')
+                }}
+              >
+                Clear filters
+              </button>
+            </div>
+          )}
+          {f.analysis && (
+            <Sheets sheets={f.analysis(area === 'reports' ? reportView(db, project, period) : db)} />
+          )}
           {(!!fields.length || !!rows.length) && (
             <section className="card">
               <div className="cardhead">

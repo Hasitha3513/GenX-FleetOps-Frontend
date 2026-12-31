@@ -7,6 +7,7 @@ import { examples } from './enterprise/samples'
 import { Boards } from './enterprise/Boards'
 import { Backup } from './enterprise/Backup'
 import { checkFree } from './enterprise/supply'
+import { tr } from './enterprise/lang'
 import { Desk } from './enterprise/Desk'
 import { areas } from './enterprise/registry'
 import { Driver } from './enterprise/Driver'
@@ -266,7 +267,7 @@ function App({ initial }: { initial: Db }) {
         track(raw, d, actor, message, intent)
       }
       write(d)
-      notify(message)
+      notify(actor.role === 'Driver' || current === 'field' ? tr(message) : message)
       return true
     } catch (e) {
       setError((e as Error).message)
@@ -457,7 +458,7 @@ function App({ initial }: { initial: Db }) {
             )}
             {!modal && error && (
               <div className="error" role="alert">
-                {error}
+                {actor.role === 'Driver' || current === 'field' ? tr(error) : error}
                 <button onClick={() => setError('')}>
                   <X />
                 </button>

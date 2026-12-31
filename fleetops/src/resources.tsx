@@ -1,4 +1,7 @@
 import { canAct } from './enterprise/access'
+import { post } from './enterprise/workflow'
+import { features } from './enterprise/registry'
+import { records } from './enterprise/access'
 import { Photo } from './enterprise/attachment'
 import { requireReceipt } from './enterprise/sites'
 import { useState } from 'react'
@@ -191,6 +194,7 @@ export function FuelForm({ refill, id }: { refill: boolean; id?: string }) {
   const { db, save } = useApp(),
     [project, set] = useState(id || db.projects[0]?.id || ''),
     [vehicle, pick] = useState(''),
+    [run, selectRun] = useState(''),
     [qty, setQty] = useState(''),
     [rate, setRate] = useState(''),
     [source, choose] = useState<Fuel['source']>(refill ? 'Refill' : 'Tank')
@@ -209,7 +213,7 @@ export function FuelForm({ refill, id }: { refill: boolean; id?: string }) {
                 'Above capacity. Correct the litres or submit a run voucher in Fuel control for review.',
               )
           }
-          fuelEntry(d, project, vehicle, source, +qty, +rate)
+          fuelEntry(d, project, vehicle, source, +qty, +rate, day(), refill ? '' : run)
           if (!refill) {
             d.fuel[0].capacity = +s.capacity
             d.fuel[0].receipt = s.receipt
@@ -225,6 +229,7 @@ export function FuelForm({ refill, id }: { refill: boolean; id?: string }) {
           onChange={(e) => {
             set(e.target.value)
             pick('')
+            selectRun('')
             if (!refill) choose('Tank')
           }}
         >
@@ -240,6 +245,7 @@ export function FuelForm({ refill, id }: { refill: boolean; id?: string }) {
               value={vehicle}
               onChange={(e) => {
                 pick(e.target.value)
+                selectRun('')
                 choose('Tank')
               }}
             >
@@ -259,6 +265,31 @@ export function FuelForm({ refill, id }: { refill: boolean; id?: string }) {
             </Select>
           </Field>
         </>
+      )}
+      {!refill && v?.owner && (
+        <Field label="Hire terms" full>
+          <Select label="Hire terms" value={run} onChange={(e) => selectRun(e.target.value)}>
+            <option value="">
+              Issue date ·{' '}
+              {records(db, 'contract').find(
+                (x) => x.vehicle === vehicle && x.start <= day() && x.end >= day(),
+              )?.fuelPolicy || 'Deduct'}
+            </option>
+            {db.runs
+              .filter(
+                (r) =>
+                  r.vehicle === vehicle &&
+                  r.project === project &&
+                  r.owner === v.owner &&
+                  r.state !== 'Cancelled',
+              )
+              .map((r) => (
+                <option key={r.id} value={r.id}>
+                  {day(r.start)} · {r.id.slice(0, 8)} · {r.included ? 'Included' : 'Deduct'}
+                </option>
+              ))}
+          </Select>
+        </Field>
       )}
       {!refill && <Input name="capacity" type="number" min=".01" label="Vehicle capacity (L)" />}
       {!refill && source !== 'Tank' && (
@@ -287,10 +318,11 @@ export function FuelForm({ refill, id }: { refill: boolean; id?: string }) {
             ? 'Free space • ' + num(round(p.cap - p.level)) + ' L'
             : v?.owner &&
                 source !== 'Owner' &&
-                db.office?.entries.find(
-                  (x) =>
-                    x.kind === 'contract' && x.vehicle === v.id && x.start <= day() && x.end >= day(),
-                )?.fuelPolicy !== 'Included'
+                !(run
+                  ? get(db.runs, run)?.included
+                  : records(db, 'contract').find(
+                      (x) => x.vehicle === vehicle && x.start <= day() && x.end >= day(),
+                    )?.fuelPolicy === 'Included')
               ? 'This amount will be deducted from the owner’s hire statement.'
               : 'No hire deduction.'}
         </div>
@@ -681,7 +713,7 @@ export function StoreForm({ id, part }: { id?: string; part: boolean }) {
   )
 }
 export function MoveForm({ id, sub }: { id?: string; sub?: string }) {
-  const { db, save } = useApp(),
+  const { db, save, actor } = useApp(),
     [action, set] = useState<Movement['action']>('Receive'),
     [part, pick] = useState(id || db.parts[0]?.id || ''),
     [store, choose] = useState(sub || db.stores[0]?.id || '')
@@ -690,7 +722,19 @@ export function MoveForm({ id, sub }: { id?: string; sub?: string }) {
       title="Stock movement"
       button="Save movement"
       submit={(s) =>
-        save((d) => move(d, part, store, action, +s.qty, s.target, s.vehicle), 'Stock updated')
+        save(
+          (d) => {
+            if (action === 'Transfer')
+              post(
+                d,
+                features.find((x) => x.key === 'shipment')!,
+                { part, store, qty: s.qty, target: s.target, lot: s.lot, ref: uid() },
+                actor,
+              )
+            else move(d, part, store, action, +s.qty, s.target, s.vehicle, day(), s.lot || '')
+          },
+          action === 'Transfer' ? 'Dispatched · confirm in Transfers in transit' : 'Stock updated',
+        )
       }
     >
       <Field label="Movement">
@@ -715,6 +759,20 @@ export function MoveForm({ id, sub }: { id?: string; sub?: string }) {
         </Select>
       </Field>
       <Input label="Quantity" type="number" name="qty" min="1" step="1" />
+      {action !== 'Receive' && (
+        <Field label="Lot and bin" full>
+          <Select label="Lot and bin" name="lot">
+            <option value="">Unbatched stock</option>
+            {records(db, 'batch')
+              .filter((x) => x.part === part)
+              .map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.ref} · {x.bin} · {x.expiry}
+                </option>
+              ))}
+          </Select>
+        </Field>
+      )}
       {action === 'Transfer' && (
         <Field label="Destination store" full>
           <Select label="Destination store" name="target" required>

@@ -144,14 +144,42 @@ export const allowed = (
   (!a.project || a.project === x.project) &&
   (a.role !== 'Owner' || (!!a.person && x.owner === a.person)) &&
   (a.role !== 'Driver' || (!!a.person && x.driver === a.person))
+export function mayReview(a: Actor, d: Db, r: { project: string; maker?: string }, date = day()) {
+  if (
+    !can(a, d, 'approvals') ||
+    !canAct(a, d, 'approve') ||
+    a.id === r.maker ||
+    (a.project && a.project !== r.project)
+  )
+    return false
+  if (a.role === 'Administrator') return true
+  const all = records(d, 'cover').filter(
+    (x) => setup(d).accounts.some((z) => z.id === x.deputy) || x.named === 'Yes',
+  )
+  const active = all.find((x) => x.project === r.project && x.start <= date && date <= x.end)
+  if (active) return active.deputy === a.id
+  return (
+    !all.some((x) => x.deputy === a.id) ||
+    all.some((x) => x.supervisor === a.id && x.project === r.project)
+  )
+}
 export function scoped(d: Db, a: Actor): Db {
   const o = setup(d)
   if (a.role === 'Administrator' && a.company === 'FleetOps') return d
   const privacy = (x: Entry) => {
-    const k = x.kind === 'position' ? 'Location' : x.kind === 'document' ? 'Document' : ''
+    const kind = x.kind === 'event' ? x.sourceType : x.kind
+    const k = ['position', 'telemetry', 'pair', 'fence'].includes(kind)
+      ? 'Location'
+      : kind === 'document'
+        ? 'Document'
+        : ''
     if (!k) return true
     const rule = o.entries.find((r) => r.kind === 'privacy' && r.resource === k)
-    return !rule || (rule.audience === a.role && x.date >= shift(day(), -Number(rule.retention)))
+    return (
+      !rule ||
+      (rule.audience === a.role &&
+        (x.timestamp || x.date).slice(0, 10) >= shift(day(), -Number(rule.retention)))
+    )
   }
   const owns = a.role === 'Owner',
     drives = a.role === 'Driver'
@@ -177,6 +205,24 @@ export function scoped(d: Db, a: Actor): Db {
         ? { ...m, vehicle: '', job: '', project: a.project }
         : m
     })
+  const incoming = new Set(stockLedger.map((m) => m.lot).filter(Boolean))
+  const lotLabels = o.entries
+    .filter((x) => x.kind === 'batch' && incoming.has(x.id) && !localStore(x.store))
+    .map(
+      (x) =>
+        ({
+          id: x.id,
+          kind: x.kind,
+          by: '',
+          date: x.date,
+          state: x.state,
+          project: a.project,
+          part: x.part,
+          ref: x.ref,
+          expiry: x.expiry,
+          bin: x.bin,
+        }) as Entry,
+    )
   return {
     ...d,
     stores,
@@ -196,18 +242,26 @@ export function scoped(d: Db, a: Actor): Db {
     fuel: d.fuel.filter(visible),
     office: {
       ...o,
-      accounts: [],
+      accounts:
+        owns || drives
+          ? []
+          : o.accounts.filter((x) => !a.project || !x.project || x.project === a.project),
       log: [],
-      entries: o.entries.filter(privacy).filter((x) => {
-        if (x.kind === 'privacy') return !drives && !owns
-        if (x.store && (!localStore(x.store) || (x.kind === 'shipment' && !localStore(x.target))))
-          return false
-        return visible({
-          project: x.project || (x.store && stores.find((s) => s.id === x.store)?.project),
-          owner: x.owner,
-          driver: x.driver,
+      entries: o.entries
+        .filter(privacy)
+        .filter((x) => {
+          if (x.kind === 'supplier') return !drives && !owns
+          if (x.kind === 'privacy') return !drives && !owns
+          if (x.kind === 'cover' && x.deputy === a.id) return true
+          if (x.store && (!localStore(x.store) || (x.kind === 'shipment' && !localStore(x.target))))
+            return false
+          return visible({
+            project: x.project || (x.store && stores.find((s) => s.id === x.store)?.project),
+            owner: x.owner,
+            driver: x.driver,
+          })
         })
-      }),
+        .concat(lotLabels),
     },
   }
 }
@@ -279,15 +333,20 @@ export function track(
           ensure(
             key === 'entries' ||
               key === 'vehicles' ||
+              (key === 'jobs' &&
+                !was &&
+                office.entries.some(
+                  (e) => e.kind === 'inspection' && e.job === x.id && e.driver === a.person,
+                )) ||
               (key === 'runs' && 'driver' in x && x.driver === a.person),
             'Only your own runs are allowed',
           )
         if (a.role === 'Owner')
           ensure(key === 'entries' && 'owner' in x && x.owner === a.person, 'Outside owner scope')
       }
-      if (key === 'runs' && 'state' in x && ['Approved', 'Returned'].includes(x.state)) {
+      if (key === 'runs' && 'state' in x && ['Approved', 'Returned', 'Cancelled'].includes(x.state)) {
         ensure(
-          canAct(a, old, 'approve') && can(a, old, 'approvals') && (!('maker' in x) || x.maker !== a.id),
+          mayReview(a, old, next.runs.find((r) => r.id === x.id)!),
           'An independent supervisor must review this run',
         )
       }

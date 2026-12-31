@@ -31,6 +31,17 @@ export function checkClearance(db: Db, v: Vehicle, driver: string, start: string
   const fail = (message: string) => {
     throw Error(message)
   }
+  if (
+    list.some(
+      (x) =>
+        x.kind === 'offHire' &&
+        x.state === 'Approved' &&
+        x.vehicle === v.id &&
+        x.start <= (end || start).slice(0, 10) &&
+        x.end >= date,
+    )
+  )
+    fail('Vehicle is off hire')
   const hours = list.find((x) => x.kind === 'hours' && x.driver === driver && x.date === date)
   if (hours?.state === 'Rest required')
     fail('Rest required. Record a new eligibility check before dispatch.')

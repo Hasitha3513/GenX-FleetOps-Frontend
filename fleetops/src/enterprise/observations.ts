@@ -1,3 +1,4 @@
+import { openSignals } from './reporting.ts'
 import { day, shift, get, round, stats, type Db, type Vehicle } from '../domain.ts'
 import { records, ensure, type Entry } from './access.ts'
 import { feature, sheet } from './workflow.ts'
@@ -35,17 +36,7 @@ export function risk(d: Db, v: Vehicle) {
   ]
 }
 export function alerts(d: Db) {
-  return [
-    ...records(d, 'position')
-      .filter((x) => x.flags)
-      .map((x) => [get(d.vehicles, x.vehicle)?.plate || '', x.timestamp, x.flags]),
-    ...records(d, 'voucher')
-      .filter((x) => x.flag !== 'Normal' && !['Reversed', 'Approved'].includes(x.state))
-      .map((x) => [x.ref, x.date, x.flag]),
-    ...records(d, 'document')
-      .filter((x) => x.state !== 'Renewed' && x.expires <= shift(day(), +x.reminder))
-      .map((x) => [x.ref, x.expires, x.type + ' renewal']),
-  ]
+  return openSignals(d).map((x) => [x.name, x.when, x.reason])
 }
 const doc = (type: string) =>
   feature(
@@ -134,9 +125,20 @@ export const observationFeatures = [
     'signals',
     'event',
     'Event reviews',
-    'Compare patterns to the work context and record the result. These alerts use thresholds.',
-    'vehicle:vehicle ref result:Confirmed|False_alarm|Inconclusive notes action',
-    undefined,
+    'Select a specific source event. Saving the decision closes only that alert and keeps its evidence.',
+    'source:signal result:Confirmed|False_alarm|Inconclusive notes action',
+    (d, e, a) => {
+      const item = openSignals(d).find((x) => x.id === e.source)
+      ensure(item, 'Already closed or unavailable')
+      Object.assign(e, {
+        project: item.project || a.project,
+        vehicle: item.vehicle || '',
+        ref: item.name,
+        sourceType: item.kind,
+        reviewedBy: a.name,
+        state: 'Closed',
+      })
+    },
     '',
     undefined,
     (d) => [
@@ -187,6 +189,41 @@ export const observationFeatures = [
       ),
       sheet('Follow-up', 'Record|When|Reason', alerts(d)),
     ],
+  ),
+  feature(
+    'reports',
+    'runReport',
+    'Running details',
+    'Runs by project and starting day.',
+    '',
+    undefined,
+    '',
+    undefined,
+    (d) => [
+      sheet(
+        'Run history',
+        'Run|Vehicle|Driver|Start|End|Status',
+        d.runs.map((r) => [
+          r.id,
+          get(d.vehicles, r.vehicle)?.plate || '—',
+          get(d.drivers, r.driver)?.name || '—',
+          r.start,
+          r.end || '—',
+          r.state,
+        ]),
+      ),
+    ],
+  ),
+  feature(
+    'reports',
+    'signalReport',
+    'Abnormal detections',
+    'Review each originating alert under Telematics.',
+    '',
+    undefined,
+    '',
+    undefined,
+    (d) => [sheet('Outstanding signals', 'Source|When|Reason', alerts(d))],
   ),
   doc('Fitness'),
   doc('Emission'),
@@ -253,11 +290,13 @@ export const observationFeatures = [
       sheet(
         'Current positions',
         'Vehicle|Project|Site|Latitude|Longitude',
-        d.vehicles.map((v) => {
-          const p = get(d.projects, v.project),
-            e = readings(d, v.id)[0]
-          return [v.plate, p?.name || 'Unassigned', p?.site || '—', e?.lat || '—', e?.lng || '—']
-        }),
+        d.vehicles
+          .filter((v) => !v.project || get(d.projects, v.project))
+          .map((v) => {
+            const p = get(d.projects, v.project),
+              e = readings(d, v.id)[0]
+            return [v.plate, p?.name || 'Unassigned', p?.site || '—', e?.lat || '—', e?.lng || '—']
+          }),
       ),
     ],
   ),
@@ -265,16 +304,34 @@ export const observationFeatures = [
     'reports',
     'delivery',
     'Report outbox',
-    'Preview scheduled reports and retry delivery failures locally. No messages leave this browser.',
-    'report:Fleet|Fuel|Hire|Approvals recipient frequency:Daily|Weekly|Monthly due:date channel:Email|In_app outcome:Success|Failure',
+    'Schedule an occurrence and record a local success or failure in Delivery attempts. The next occurrence is queued on success. No email leaves this browser.',
+    'report:Fleet|Fuel|Hire|Approvals recipient frequency:Daily|Weekly|Monthly due:date channel:Email|In_app',
     (d, e) => {
-      e.state = e.due > day() ? 'Scheduled' : e.outcome === 'Failure' ? 'Failed' : 'Pending'
+      ensure(
+        !records(d, e.kind).some(
+          (x) =>
+            x.id !== e.id &&
+            x.project === e.project &&
+            x.report === e.report &&
+            x.recipient.toLowerCase() === e.recipient.toLowerCase() &&
+            x.due === e.due &&
+            x.channel === e.channel,
+        ),
+        'Already scheduled',
+      )
+      e.state = e.due > day() ? 'Scheduled' : 'Pending'
     },
-    'Scheduled>Pending>Failed>Retried>Delivered',
-    (_, e) => {
-      if (e.state === 'Failed' && e.outcome === 'Success') e.state = 'Delivered'
-      ensure(e.due <= day(), 'Not due yet')
-    },
+    '',
+    undefined,
+    (d) => [
+      sheet(
+        'Due in this workspace',
+        'Report|Due|Recipient|Channel|Status',
+        records(d, 'delivery')
+          .filter((x) => x.due <= day() && x.state !== 'Delivered')
+          .map((x) => [x.report, x.due, x.recipient, x.channel, x.state]),
+      ),
+    ],
   ),
   feature(
     'reports',

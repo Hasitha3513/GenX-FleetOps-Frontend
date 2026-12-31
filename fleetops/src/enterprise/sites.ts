@@ -1,3 +1,4 @@
+import { contractDays, remittance } from './commercial.ts'
 import { checkClearance } from './clearance.ts'
 import {
   day,
@@ -22,7 +23,10 @@ function noOverlap(d: Db, e: Entry) {
   ensure(e.start < e.end, 'End must follow start')
   ensure(
     !records(d, e.kind).some(
-      (x) => overlap(e, x) && (x.driver === e.driver || (!!e.vehicle && e.vehicle === x.vehicle)),
+      (x) =>
+        !x.unused &&
+        overlap(e, x) &&
+        (x.driver === e.driver || (!!e.vehicle && e.vehicle === x.vehicle)),
     ),
     'Overlapping driver or vehicle assignment',
   )
@@ -106,10 +110,12 @@ function issueVoucher(d: Db, e: Entry) {
     +e.litres,
     +e.price,
     e.date,
+    r.id,
   )
   if (t) t.level = n(+t.level - +e.litres)
   d.fuel[0].voucher = e.id
-  d.fuel[0].included = r.included
+  e.terms = r.included ? 'Included' : 'Deduct'
+  e.deducted = n(e.payer !== 'Owner' && r.owner && !r.included ? +e.price * +e.litres : 0)
   e.issue = d.fuel[0].id
 }
 export function usage(d: Db, v: Vehicle) {
@@ -146,8 +152,19 @@ export const sitesFeatures = [
     'request',
     'Vehicle requests',
     'Authorize the work and duration before allocating a vehicle.',
-    'project:project type task start:datetime-local end:datetime-local',
-    (d, e) => ensure(e.start < e.end, 'Check dates'),
+    'project:project type task start:datetime-local end:datetime-local previous?:@request',
+    (d, e, a) => {
+      ensure(e.start < e.end, 'Check dates')
+      if (e.previous) {
+        const old = entry(d, e.previous)!
+        ensure(
+          old.id !== e.id && old.by === a.id && old.project === e.project && old.state === 'Returned',
+          'Select your returned request',
+        )
+        old.state = 'Superseded'
+        e.previousDecision = old.reason
+      }
+    },
     'Requested>Approved',
   ),
   feature(
@@ -180,7 +197,7 @@ export const sitesFeatures = [
     (d) => [
       sheet(
         'Scheduled assignments',
-        'From|To|Vehicle|Driver|Task',
+        'Planned start|Planned end|Vehicle|Driver|Task|Run ID|Actual start (UTC)|Actual end (UTC)|Outcome',
         records(d, 'booking')
           .sort((a, b) => a.start.localeCompare(b.start))
           .map((x) => [
@@ -189,6 +206,10 @@ export const sitesFeatures = [
             get(d.vehicles, x.vehicle)?.plate || '',
             get(d.drivers, x.driver)?.name || '',
             x.task,
+            x.run || '—',
+            get(d.runs, x.run)?.start || '—',
+            get(d.runs, x.run)?.end || '—',
+            x.unused || get(d.runs, x.run)?.state || 'Scheduled',
           ]),
       ),
     ],
@@ -278,16 +299,42 @@ export const sitesFeatures = [
     'contract',
     'Hire agreements',
     'Rates apply to new runs in the inclusive date range. Minimums and special charges are settled separately.',
-    'vehicle:vehicle ref start:date end:date rate:positive minimum:num overtime:num standby:num daily:num monthly:num fuelPolicy:Deduct|Included',
+    'vehicle:vehicle ref start:date end:date rate:positive minimum:num overtime:num standby:num daily:num monthly:num fuelPolicy:Deduct|Included previous?:@contract:Amends_agreement',
     (d, e) => {
       unique(records(d, e.kind), e)
       ensure(e.owner && e.end >= e.start, 'Choose a hired vehicle and valid term')
+      const prior = entry(d, e.previous)
+      if (prior) {
+        ensure(
+          prior.vehicle === e.vehicle &&
+            e.start > prior.start &&
+            e.start <= prior.end &&
+            !d.runs.some((r) => r.contract === prior.id && day(r.start) >= e.start),
+          'Amend only unused future dates of this agreement',
+        )
+        ensure(
+          !['special', 'offHire'].some((k) =>
+            records(d, k).some((x) => x.agreement === prior.id && (x.end || x.month + '-31') >= e.start),
+          ),
+          'Existing adjustment or pause conflicts',
+        )
+      }
       ensure(
         !records(d, e.kind).some(
-          (x) => x.id !== e.id && x.vehicle === e.vehicle && e.start <= x.end && x.start <= e.end,
+          (x) =>
+            x.id !== e.id &&
+            x.id !== prior?.id &&
+            x.vehicle === e.vehicle &&
+            e.start <= x.end &&
+            x.start <= e.end,
         ),
         'Contract dates overlap',
       )
+      if (prior) {
+        prior.originalEnd = prior.end
+        prior.end = shift(e.start, -1)
+        prior.successor = e.id
+      }
     },
   ),
   feature(
@@ -315,12 +362,16 @@ export const sitesFeatures = [
         (x) => x.contract === c.id && x.state === 'Approved' && day(x.start).startsWith(e.month),
       )
       const base = list.reduce((s, r) => s + amount(r) * r.hire, 0)
+      const { active, days } = contractDays(d, c, e.month)
+      ensure(e.basis !== 'Day' || +e.days <= active, 'Exceeds active hire days')
+      e.eligibleDays = String(active)
+      e.calendarDays = String(days)
       e.amount = n(
         (e.basis === 'Day'
           ? +e.days * +c.daily
           : e.basis === 'Month'
-            ? +c.monthly
-            : Math.max(base, +c.minimum * +c.rate)) -
+            ? (+c.monthly * active) / days
+            : Math.max(base, (+c.minimum * +c.rate * active) / days)) -
           base +
           +e.overtime * +c.overtime +
           +e.standby * +c.standby -
@@ -338,6 +389,7 @@ export const sitesFeatures = [
     (d, e) => {
       unique(records(d, e.kind), e)
       postPayment(d, e)
+      e.advice = JSON.stringify(remittance(d, e))
     },
     '',
     undefined,
@@ -448,17 +500,16 @@ export const sitesFeatures = [
     'tankMove',
     'Tank transfers',
     'Dispatch stock first. A second user confirms receipt and measured losses.',
-    'tank:@tank target:@tank sent:positive received:num',
+    'tank:@tank target:@tank sent:positive',
     (d, e) => {
       const t = tank(d, e.tank),
         to = tank(d, e.target)
       ensure(
-        t.id !== to.id && t.grade === to.grade && +e.sent <= +t.level && +e.received <= +e.sent,
+        t.id !== to.id && t.grade === to.grade && +e.sent <= +t.level,
         'Check grade, quantity and destination',
       )
       e.price = t.price
       t.level = n(+t.level - +e.sent)
-      e.loss = n(+e.sent - +e.received)
     },
     'Dispatched>Received',
     (d, e) => {
@@ -497,7 +548,9 @@ export const sitesFeatures = [
       e.vehicle = r.vehicle
       e.project = r.project
       e.owner = r.owner
+      ensure(r.state !== 'Cancelled', 'Cancelled run')
       e.contract = r.contract || ''
+      e.terms = r.included ? 'Included' : 'Deduct'
       const last = records(d, e.kind).find(
         (x) => x.id !== e.id && x.vehicle === e.vehicle && x.issue && x.state !== 'Reversed',
       )

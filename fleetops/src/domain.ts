@@ -1,3 +1,4 @@
+import { checkLot, lotFields } from './enterprise/lots.ts'
 import { checkClearance } from './enterprise/clearance.ts'
 export type Project = { id: string; name: string; site: string; cap: number; level: number }
 export type Person = { qr?: string; id: string; name: string; phone: string; details: string }
@@ -15,6 +16,7 @@ export type Vehicle = {
   hire: number
 }
 export type Run = {
+  booking?: string
   contract?: string
   included?: boolean
   maker?: string
@@ -33,12 +35,14 @@ export type Run = {
   charge: number
   hire: number
   note: string
-  state: 'Running' | 'Pending' | 'Approved' | 'Returned'
+  state: 'Running' | 'Pending' | 'Approved' | 'Returned' | 'Cancelled'
   review?: string
   reviewed?: string
   reason?: string
 }
 export type Fuel = {
+  run?: string
+  contract?: string
   receipt?: string
   capacity?: number
   voucher?: string
@@ -66,6 +70,10 @@ export type Job = {
 export type Store = { project?: string; id: string; name: string; site: string; keeper: string }
 export type Part = { id: string; sku: string; name: string; price: number; min: number }
 export type Movement = {
+  lot?: string
+  bin?: string
+  expiry?: string
+  lotRef?: string
   job?: string
   id: string
   day: string
@@ -191,6 +199,20 @@ export function startRun(
     'Start reading cannot be below the last reading.',
   )
   checkClearance(db, v, driver, new Date(+now + 330 * 60000).toISOString().slice(0, 16))
+  const slot = new Date(+now + 330 * 60000).toISOString().slice(0, 16)
+  const booking = db.office?.entries.find(
+    (x) =>
+      x.kind === 'booking' &&
+      !x.run &&
+      !x.unused &&
+      x.start <= slot &&
+      slot < x.end &&
+      (x.vehicle === id || x.driver === driver),
+  )
+  check(
+    !booking || (booking.vehicle === id && booking.driver === driver && booking.project === v.project),
+    'Vehicle or driver reserved for another booking',
+  )
   const { project, owner, charge, unit } = v
   const agreement = db.office?.entries.find(
     (x) => x.kind === 'contract' && x.vehicle === id && x.start <= day(now) && x.end >= day(now),
@@ -209,9 +231,14 @@ export function startRun(
     hire,
     note,
     state: 'Running',
+    booking: booking?.id,
     contract: agreement?.id,
     included: agreement?.fuelPolicy === 'Included',
   })
+  if (booking) {
+    booking.run = db.runs[0].id
+    booking.state = 'Used'
+  }
   v.meter = reading
 }
 export function endRun(
@@ -226,6 +253,8 @@ export function endRun(
   check(r && r.driver === driver, 'Scan the vehicle and select its current driver.')
   check(+now >= +new Date(r.start), 'The end time precedes the start time.')
   check(Number.isFinite(reading) && reading > r.from, 'End reading must exceed the start reading.')
+  for (const x of db.office?.entries ?? [])
+    if (x.kind === 'abort' && x.run === r.id && x.state === 'Requested') x.state = 'Withdrawn'
   r.to = reading
   r.end = now.toISOString()
   r.note = note
@@ -277,9 +306,23 @@ export function fuelEntry(
   qty: number,
   price: number,
   date = day(),
+  run = '',
 ) {
   const p = get(db.projects, project),
     v = get(db.vehicles, vehicle)
+  const linked = get(db.runs, run)
+  const current = db.office?.entries.find(
+    (x) => x.kind === 'contract' && x.vehicle === vehicle && x.start <= date && x.end >= date,
+  )
+  check(
+    !run ||
+      (linked &&
+        linked.state !== 'Cancelled' &&
+        linked.vehicle === vehicle &&
+        linked.project === project &&
+        linked.owner === v.owner),
+    'Select a matching active or completed run',
+  )
   check(p, 'Choose a project.')
   positive(qty)
   positive(price)
@@ -301,11 +344,9 @@ export function fuelEntry(
     vehicle: source === 'Refill' ? '' : vehicle,
     owner: source === 'Refill' ? '' : v.owner,
     source,
-    included:
-      source !== 'Refill' &&
-      db.office?.entries.find(
-        (x) => x.kind === 'contract' && x.vehicle === vehicle && x.start <= date && x.end >= date,
-      )?.fuelPolicy === 'Included',
+    run,
+    contract: linked ? linked.contract : current?.id,
+    included: source !== 'Refill' && (linked ? !!linked.included : current?.fuelPolicy === 'Included'),
     qty,
     price,
   })
@@ -319,6 +360,7 @@ export function move(
   target = '',
   vehicle = '',
   date = day(),
+  lot = '',
 ) {
   const item = get(db.parts, part),
     v = get(db.vehicles, vehicle)
@@ -330,7 +372,10 @@ export function move(
   if (action === 'Transfer')
     check(get(db.stores, target) && store !== target, 'Choose a different destination store.')
   if (action === 'Issue') check(v, 'Select a vehicle.')
+  const approval =
+    action !== 'Receive' && checkLot(db, part, store, lot, qty, action === 'Issue' ? vehicle : '', date)
   db.moves.unshift({
+    ...lotFields(db, lot),
     id: uid(),
     day: date,
     part,
@@ -342,6 +387,7 @@ export function move(
     vehicle: action === 'Issue' ? vehicle : '',
     project: action === 'Issue' ? v.project : get(db.stores, store).project || '',
   })
+  if (approval) approval.issue = db.moves[0].id
 }
 export function beginJob(db: Db, id: string) {
   const j = get(db.jobs, id),
@@ -362,6 +408,32 @@ export function finishJob(db: Db, id: string, cost: number) {
   j.status = 'Completed'
   j.done = day()
   j.cost = cost
+  const plan = db.office?.entries.find((x) => x.kind === 'plan' && x.job === id)
+  if (plan && !plan.successor) {
+    const next = uid(),
+      v = get(db.vehicles, j.vehicle)
+    const interval =
+      Number(plan.intervalDays) ||
+      Math.max(1, Math.ceil((Date.parse(plan.due) - Date.parse(plan.date)) / 86400000))
+    db.office!.entries.unshift({
+      id: next,
+      kind: 'plan',
+      date: day(),
+      by: plan.by,
+      project: v.project,
+      vehicle: v.id,
+      base: String(v.meter),
+      title: plan.title,
+      hours: plan.hours,
+      distance: plan.distance,
+      due: shift(day(), interval),
+      intervalDays: String(interval),
+      previous: plan.id,
+      state: 'Monitoring',
+    })
+    plan.successor = next
+    plan.state = 'Completed'
+  }
 }
 export type Scope = { from?: string; until?: string; vehicle?: string; project?: string; owner?: string }
 export function stats(db: Db, s: Scope = {}) {

@@ -1,3 +1,4 @@
+import { openSignals } from './reporting.ts'
 import { openForEntry } from './periods.ts'
 import { day, get, type Db } from '../domain.ts'
 import { can, canAct, scoped, ensure, entry, record, records, type Actor, type Entry } from './access.ts'
@@ -50,10 +51,21 @@ export const specs = (f: Feature) =>
     })
 export function choices(d: Db, kind: string): [string, string][] | null {
   if (kind.includes('|')) return kind.split('|').map((x) => [x, x.replaceAll('_', ' ')])
+  if (kind === '@exportLine')
+    return records(d, 'exportLine')
+      .filter((x) => x.state !== 'Accepted')
+      .map((x) => [x.id, [x.ref, x.unit, x.value, x.state, x.id.slice(0, 6)].join(' · ')])
+  if (kind === '@delivery')
+    return records(d, 'delivery')
+      .filter((x) => !['Delivered', 'Escalated'].includes(x.state))
+      .map((x) => [x.id, [x.report, x.recipient, x.due, x.state].join(' · ')])
   if (kind.startsWith('@'))
     return records(d, kind.slice(1))
       .filter((x) => x.state !== 'Superseded')
       .map((x) => [x.id, caption(d, x)])
+  if (kind === 'signal')
+    return openSignals(d).map((x) => [x.id, [x.name, x.when, x.reason, x.id.slice(0, 6)].join(' · ')])
+  if (kind === 'staff') return (d.office?.accounts ?? []).map((x) => [x.id, x.name + ' · ' + x.role])
   if (kind === 'run')
     return d.runs.map((x) => [
       x.id,
@@ -113,7 +125,10 @@ export const sheet = (title: string, columns: string, rows: Sheet['rows']): Shee
   rows,
 })
 function permit(d: Db, f: Feature, a: Actor, e: Entry) {
-  ensure(can(a, d, f.area), 'Permission denied')
+  ensure(
+    can(a, d, f.area) || (f.key === 'inspection' && a.role === 'Driver' && can(a, d, 'field')),
+    'Permission denied',
+  )
   if (a.project) {
     const project = e.project || (f.area === 'supply' && get(d.stores, e.store)?.project)
     ensure(project === a.project, 'Choose a record from your site')
@@ -128,9 +143,14 @@ function permit(d: Db, f: Feature, a: Actor, e: Entry) {
   if (a.role === 'Owner') ensure(e.owner === a.person, 'Outside owner account')
 }
 export function post(d: Db, f: Feature, values: Record<string, string>, a: Actor) {
-  ensure(can(a, d, f.area), 'Permission denied')
+  ensure(
+    can(a, d, f.area) || (f.key === 'inspection' && a.role === 'Driver' && can(a, d, 'field')),
+    'Permission denied',
+  )
   ensure(canAct(a, d, 'post'), 'Posting permission denied')
-  const view = a.project ? scoped(d, a) : d
+  const view = a.project || f.key === 'event' ? scoped(d, a) : d
+  if (['shipment', 'tankMove'].includes(f.key))
+    ensure(!values.received, 'Only the receiver enters measured quantity')
   const data: Record<string, string> = {}
   for (const { key, kind, required, label } of specs(f)) {
     const v = values[key]?.trim() || ''
@@ -167,7 +187,9 @@ export function post(d: Db, f: Feature, values: Record<string, string>, a: Actor
       ...data,
       project:
         data.project ||
-        prev?.project ||
+        entry(d, data.source)?.project ||
+        get(d.runs, data.run)?.project ||
+        (prev?.kind !== 'supplier' && prev?.project) ||
         v?.project ||
         get(d.jobs, data.job)?.project ||
         get(d.stores, data.store)?.project ||
@@ -189,7 +211,14 @@ export function post(d: Db, f: Feature, values: Record<string, string>, a: Actor
     throw err
   }
 }
-export function advance(d: Db, f: Feature, id: string, a: Actor, reason: string) {
+export function advance(
+  d: Db,
+  f: Feature,
+  id: string,
+  a: Actor,
+  reason: string,
+  input: Record<string, string> = {},
+) {
   ensure(canAct(a, d, 'approve'), 'Approval permission denied')
   const e = entry(d, id)
   ensure(e && e.kind === f.key, 'Missing record')
@@ -202,6 +231,14 @@ export function advance(d: Db, f: Feature, id: string, a: Actor, reason: string)
   ensure(reason.trim(), 'Enter a reason or evidence')
   openForEntry(d, e)
   const prior = { ...e }
+  if (f.key === 'shipment' || f.key === 'tankMove') {
+    const qty = input.received?.trim()
+    ensure(
+      qty && Number.isFinite(+qty) && +qty >= 0 && +qty <= Number(e.sent || e.qty),
+      'Enter the actual received quantity up to the sent amount',
+    )
+    e.received = qty
+  }
   if (!e.project && f.area === 'supply' && e.store) e.project = get(d.stores, e.store)?.project || ''
   e.state = next
   e.decision = reason.trim()
@@ -209,6 +246,24 @@ export function advance(d: Db, f: Feature, id: string, a: Actor, reason: string)
   e.changed = day()
   try {
     f.next?.(d, e, a)
+    if (['tankMove', 'shipment'].includes(f.key)) {
+      const gap = Number((+(e.sent || e.qty) - Number(e.received)).toFixed(3))
+      e.loss = e.short = String(gap)
+      if (gap > 0)
+        record(
+          d,
+          a,
+          'shortage',
+          {
+            project: e.project,
+            ref: e.ref || e.id,
+            source: e.id,
+            quantity: String(gap),
+            unit: e.sent ? 'Litres' : 'Units',
+          },
+          'Open',
+        )
+    }
   } catch (error) {
     for (const k of Object.keys(e)) if (!(k in prior)) delete e[k]
     Object.assign(e, prior)

@@ -1,3 +1,8 @@
+import { dispatchOps } from './dispatchOps.ts'
+import { procurement } from './procurement.ts'
+import { workshopOps } from './workshopOps.ts'
+import { commercial } from './commercial.ts'
+import { connections } from './connections.ts'
 import { observationFeatures } from './observations.ts'
 import { financeFeatures } from './finance.ts'
 import { workshopFeatures } from './workshop.ts'
@@ -12,6 +17,11 @@ export const features: Feature[] = [
   ...supplyFeatures,
   ...sitesFeatures,
   ...fieldFeatures,
+  ...connections,
+  ...commercial,
+  ...workshopOps,
+  ...procurement,
+  ...dispatchOps,
 ]
 export const areas: Record<string, string> = {
   reports: 'Reports',

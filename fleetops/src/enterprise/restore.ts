@@ -49,7 +49,9 @@ export function validate(d: Db) {
         get(d.projects, r.project) &&
         Number.isFinite(Date.parse(r.start)) &&
         Number.isFinite(r.from) &&
-        (!r.end || (Number.isFinite(Date.parse(r.end)) && Number(r.to) > r.from)),
+        (!r.end ||
+          (Number.isFinite(Date.parse(r.end)) &&
+            (r.state === 'Cancelled' ? r.to === r.from : Number(r.to) > r.from))),
       'Invalid running log',
     )
   for (const rights of Object.values(d.office?.actions ?? {}))

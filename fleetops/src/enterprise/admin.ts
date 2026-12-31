@@ -1,3 +1,4 @@
+import { changes } from './p1.ts'
 import { directory } from './directory.ts'
 import { areas, features } from './registry.ts'
 import { names } from './boards.ts'
@@ -44,6 +45,7 @@ export function searchAdmin(input: string) {
     ...dashboardRoutes.map((x) => ({ ...x, name: x.name + ' dashboard', group: 'Analytics' })),
     ...categories.flatMap((c) => c.items.map((x) => ({ name: x.title, path: x.key, group: c.title }))),
     ...features.map((f) => ({ name: f.title, path: f.area + '/' + f.key, group: areas[f.area] })),
+    ...changes,
     ...directory.map(([id, name, path]) => ({ name, path, group: id })),
   ].filter(({ group, name }) => (group + ' ' + name).toLowerCase().includes(q))
 }

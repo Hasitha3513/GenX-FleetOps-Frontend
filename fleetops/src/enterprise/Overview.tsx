@@ -21,6 +21,7 @@ import {
 import { useApp } from '../ui'
 import { dashboardRoutes, categories, searchAdmin } from './admin'
 import { directory } from './directory'
+import { changes } from './p1'
 import { features } from './registry'
 import './overview.css'
 const symbols = [
@@ -40,6 +41,8 @@ const symbols = [
 export function Overview() {
   const { db, go } = useApp(),
     [query, setQuery] = useState('')
+  const [phase, pick] = useState(1)
+  const phases = ['Dispatch', 'Stores', 'Workshop', 'Finance', 'Field and reports', 'Integrations']
   const matches = searchAdmin(query)
   const follow = (path: string) => {
     const [page, arg] = path.split('/')
@@ -66,7 +69,7 @@ export function Overview() {
         <Search size={19} />
         <input
           type="search"
-          placeholder="Search dashboards, modules or feature IDs (A001–A128)"
+          placeholder="Search a dashboard, module or ID such as G05 or A035"
           aria-label="Find any feature"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -93,6 +96,35 @@ export function Overview() {
         </>
       ) : (
         <>
+          <details className="card releasePanel">
+            <summary>
+              P1 changes <span>6 phases · {changes.length} report items</span>
+            </summary>
+            <div className="phaseFilters" aria-label="Implementation phases">
+              {phases.map((p, i) => (
+                <button key={p} aria-pressed={phase === i + 1} onClick={() => pick(i + 1)}>
+                  {i + 1} · {p}
+                </button>
+              ))}
+            </div>
+            {phase === 6 && (
+              <p className="info">
+                Local integration previews. No device, mailbox or payroll service is connected.
+              </p>
+            )}
+            <div className="phaseCards">
+              {changes
+                .filter((x) => x.phase === phase)
+                .map((x) => (
+                  <button key={x.group} onClick={() => follow(x.path)}>
+                    <b>
+                      {x.group} · {x.name}
+                    </b>
+                    <span>{x.help}</span>
+                  </button>
+                ))}
+            </div>
+          </details>
           <div className="adminTitle">
             <h2>Dashboards</h2>
             <span>{dashboardRoutes.length} views</span>
@@ -114,7 +146,7 @@ export function Overview() {
           <div className="adminTitle">
             <h2>All modules</h2>
             <span>
-              {features.length} workflows · {directory.length} features
+              {features.length} workflows · {directory.length} original requirements
             </span>
           </div>
           <div className="adminGroups">

@@ -1,3 +1,5 @@
+import { FieldTasks } from './FieldTasks'
+import { tr } from './lang'
 import { useState } from 'react'
 import { ScanLine } from 'lucide-react'
 import { useApp, Select } from '../ui'
@@ -13,7 +15,7 @@ export function Driver() {
         ? ['பயணத்தை தொடங்கவும் அல்லது முடிக்கவும்', 'குறியீட்டை ஸ்கேன் செய்யவும்', 'மீண்டும் முயற்சி']
         : ['Start or finish your run', 'Scan QR', 'Retry queue']
   return (
-    <section className="card block">
+    <section lang={lang === 'සිංහල' ? 'si' : lang === 'தமிழ்' ? 'ta' : 'en'} className="card block">
       <div className="workspaceTitle">
         <h2>{msg[0]}</h2>
         <Select
@@ -30,7 +32,7 @@ export function Driver() {
         </Select>
       </div>
       <p className="muted">
-        {actor.name} · {navigator.onLine ? 'Online' : 'Offline'} · Browser only
+        {actor.name} · {tr(navigator.onLine ? 'Online' : 'Offline')} · {tr('Browser only')}
       </p>
       {canAct(actor, db, 'post') && can(actor, db, 'scan') && (
         <div className="actions">
@@ -51,11 +53,12 @@ export function Driver() {
           </button>
           {actor.person && (
             <button className="outline" onClick={() => open('code', actor.person, 'driver')}>
-              My QR
+              {tr('My QR')}
             </button>
           )}
         </div>
       )}
+      {actor.role === 'Driver' && canAct(actor, db, 'post') && <FieldTasks />}
       <p>
         {db.runs
           .filter((r) => r.state === 'Running')

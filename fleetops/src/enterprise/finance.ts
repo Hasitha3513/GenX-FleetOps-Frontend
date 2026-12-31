@@ -1,5 +1,5 @@
 import { day, get, round, amount, stats, active, type Db, type Vehicle } from '../domain.ts'
-import { records, entry, ensure, type Entry } from './access.ts'
+import { record, records, entry, ensure, type Entry } from './access.ts'
 import { feature, unique, total, sheet } from './workflow.ts'
 const num = (n: number) => String(round(n))
 export function asset(d: Db, v: Vehicle) {
@@ -31,6 +31,10 @@ export function asset(d: Db, v: Vehicle) {
   const book = round(capital - depreciation)
   const net = round(s.revenue - tco + (disposed ? +disposed.sale - book : 0))
   return {
+    extra,
+    shared,
+    recovery,
+    saleNet: disposed ? round(+disposed.sale - book) : 0,
     capital,
     months,
     depreciation,
@@ -58,11 +62,14 @@ export function due(d: Db, invoice: Entry) {
 }
 const money = (d: Db, e: Entry) => {
   unique(records(d, e.kind), e)
-  ensure(due(d, entry(d, e.invoice)!) >= 0, 'Amount exceeds remaining invoice')
+  const inv = entry(d, e.invoice)!
+  ensure(due(d, inv) >= Number(inv.held || 0), 'Amount exceeds remaining invoice or retention')
 }
 export function budget(d: Db, id: string) {
   const allocated = +(records(d, 'budget').find((x) => x.project === id)?.budget || 0)
-  const orders = records(d, 'order').filter((x) => x.project === id && x.state === 'Approved')
+  const orders = records(d, 'order').filter(
+    (x) => x.project === id && x.state === 'Approved' && !x.cancelled,
+  )
   const spent =
     stats(d, { project: id }).cost +
     total(
@@ -324,33 +331,93 @@ export const financeFeatures = [
     'invoice',
     'Client invoices',
     'Certified external work can be invoiced only once. The statement updates for credits and receipts.',
-    'certificate:@cert ref date:date due:date',
+    'certificate:@cert additional?:certificates:Other_certified_lines ref date:date due:date retention?:num:Retention_percent stage?:text',
     (d, e) => {
       unique(records(d, e.kind), e)
-      unique(records(d, e.kind), e, 'certificate')
       const c = entry(d, e.certificate)!
+      const ids = [e.certificate, ...(e.additional || '').split(',').filter(Boolean)]
       ensure(
-        c.state === 'Certified' && c.billing === 'External' && e.due >= e.date,
-        'Choose certified external work and valid dates',
+        ids.length === new Set(ids).size && e.due >= e.date && Number(e.retention || 0) <= 100,
+        'Duplicate line or invalid retention or dates',
       )
-      e.amount = c.amount
+      const past = new Set(
+        records(d, 'invoice')
+          .filter((x) => x.id !== e.id)
+          .flatMap((x) => [x.certificate, ...(x.additional || '').split(',')]),
+      )
+      const lines = ids.map((id) => {
+        const x = entry(d, id)
+        ensure(
+          x?.kind === 'cert' &&
+            x.state === 'Certified' &&
+            x.billing === 'External' &&
+            x.project === c.project &&
+            x.client === c.client &&
+            !past.has(x.id),
+          'Use unbilled certified work from one project and client',
+        )
+        return {
+          certificate: id,
+          run: x.run,
+          engineer: x.engineer,
+          decision: x.decision,
+          amount: x.amount,
+          tariff: x.tariff,
+        }
+      })
+      e.lines = JSON.stringify(lines)
+      e.amount = num(lines.reduce((n, x) => n + +x.amount, 0))
+      e.held = num((+e.amount * Number(e.retention || 0)) / 100)
       e.client = c.client
     },
     '',
     undefined,
     (d) => [
       sheet(
+        'Billing evidence',
+        'Invoice|Certificate|Run|Engineer|Approval|Amount',
+        records(d, 'invoice').flatMap((x) =>
+          (x.lines ? JSON.parse(x.lines) : [entry(d, x.certificate)])
+            .filter(Boolean)
+            .map((l: Entry) => [
+              x.ref,
+              l.certificate || x.certificate,
+              l.run,
+              l.engineer,
+              l.decision || '—',
+              l.amount,
+            ]),
+        ),
+      ),
+      sheet(
         'Receivables',
-        'Invoice|Client|Amount|Outstanding|Overdue days',
+        'Invoice|Client|Stage|Amount|Retention|Collectible|Outstanding|Overdue days',
         records(d, 'invoice').map((x) => [
           x.ref,
           x.client,
+          x.stage || '—',
           +x.amount,
+          Number(x.held || 0),
+          Math.max(0, round(due(d, x) - Number(x.held || 0))),
           due(d, x),
           due(d, x) > 0 ? Math.max(0, (Date.parse(day()) - Date.parse(x.due)) / 86400000) : 0,
         ]),
       ),
     ],
+  ),
+  feature(
+    'finance',
+    'releaseRetention',
+    'Release retention',
+    'Release the held amount once the client confirms the named milestone.',
+    'invoice:@invoice milestone ref',
+    (d, e) => {
+      const inv = entry(d, e.invoice)!
+      ensure(+inv.held > 0, 'No outstanding retention')
+      e.amount = inv.held
+      inv.held = '0'
+      inv.release = e.ref
+    },
   ),
   feature(
     'finance',
@@ -385,20 +452,38 @@ export const financeFeatures = [
     'Accounting & payroll',
     'Freeze a monthly batch once per project. Export the snapshot below as CSV for downstream review.',
     'project:project month:month',
-    (d, e) => {
+    (d, e, a) => {
       ensure(
         !records(d, e.kind).some((x) => x.id !== e.id && x.project === e.project && x.month === e.month),
         'Already exported',
       )
       const s = stats(d, { project: e.project, from: e.month + '-01', until: e.month + '-31' })
       e.cost = num(s.cost)
-      e.hours = num(
-        d.runs
-          .filter(
-            (x) => x.project === e.project && x.state === 'Approved' && day(x.start).startsWith(e.month),
-          )
-          .reduce((n, r) => n + (Date.parse(r.end!) - Date.parse(r.start)) / 36e5, 0),
+      const runs = d.runs.filter(
+        (x) => x.project === e.project && x.state === 'Approved' && day(x.start).startsWith(e.month),
       )
+      const staff = new Map<string, number>()
+      for (const r of runs)
+        staff.set(
+          r.driver,
+          (staff.get(r.driver) || 0) + (Date.parse(r.end!) - Date.parse(r.start)) / 36e5,
+        )
+      const actor = a
+      const line = (ref: string, value: string, unit: string) =>
+        record(
+          d,
+          actor,
+          'exportLine',
+          { batch: e.id, project: e.project, month: e.month, ref, value, unit },
+          'Pending',
+        )
+      line('Operating cost · ' + e.month, e.cost, 'LKR')
+      let hours = 0
+      for (const [driver, value] of staff) {
+        line(driver + ' · ' + e.month, num(value), 'Hours')
+        hours += round(value)
+      }
+      e.hours = num(hours)
     },
     '',
     undefined,
