@@ -127,6 +127,7 @@ export type Movement = {
 export type Db = {
   controlState?: {
     holds: string[]
+    serviceBlocks?: string[]
     reserved: { part: string; store: string; qty: number }[]
     meters: { plant: string; serial: string; old: number; reading: number; ref: string }[]
   }
@@ -464,7 +465,11 @@ export function beginJob(db: Db, id: string) {
     'Return the asset before service.',
   )
   check(
-    j.status === 'Scheduled' && !['Running', 'Maintenance'].includes(status(db, v)),
+    // A dispatch hold must still allow the jobs needed for handback.
+    j.status === 'Scheduled' &&
+      !active(db, v.id) &&
+      !(db.controlState?.serviceBlocks ?? db.controlState?.holds)?.includes(v.id) &&
+      !db.jobs.some((other) => other.vehicle === v.id && other.status === 'In progress'),
     'End the open run or existing service first.',
   )
   j.status = 'In progress'

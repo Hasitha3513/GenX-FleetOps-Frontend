@@ -36,9 +36,12 @@ with sync_playwright() as pw:
     assert total==93
     area('Payroll')
     workflow('M16.04')
-    for key,value in dict(ref='TEST01',tableReference='Demo',start='2026-01-01',end='2026-12-31',paymentDate='2026-07-01',taxable='100',reviewedTax='1',authorityEvidence='Fixture').items():
+    for key,value in dict(ref='TEST01',paymentDate='2026-07-01',taxable='100',reviewedTax='1',authorityEvidence='Fixture').items():
         p.fill('[name='+key+']',value)
-    p.select_option('[name=category]','Regular')
+    p.select_option('[name=tableReference]','DEMO-2026-REGULAR-V1')
+    expect(p.locator('[name=category]')).to_have_value('Regular')
+    expect(p.locator('[name=start]')).to_have_value('2026-01-01')
+    expect(p.locator('[name=end]')).to_be_disabled()
     click('Submit for independent review')
     expect(p.get_by_role('status')).to_contain_text('submitted')
     click('Sign out')

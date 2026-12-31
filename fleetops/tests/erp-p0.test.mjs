@@ -162,9 +162,7 @@ test('Payroll locks fund amounts, restricts released advice and prevents duplica
   })
   post('16.04', {
     ref: 'tax',
-    tableReference: 'fixture',
-    start: today(),
-    end: future(30),
+    ...tables.find((t) => t.category === 'Regular' && t.start <= today() && t.end >= today()),
     paymentDate: today(),
     category: 'Regular',
     taxable: '100',
@@ -389,4 +387,158 @@ test('Payment release must respect assigned and revoked account duties', () => {
   grant(r.login, 'Releaser', 'B')
   review(w, id, true, 'Check', r)
   assert.equal(c.items.find((x) => x.id === id).status, 'Approved')
+})
+
+import { tables, sourceFields } from '../src/features/saas/controls/sources.ts'
+import { beginJob, finishJob, allocate } from '../src/domain.ts'
+test('M02.04 shares account identity across assignments and approval', () => {
+  const { s, r, c, post } = sample()
+  const v = { account: ' bank ', member: 'checker', duty: 'Releaser', ref: 'R' }
+  submit(def('02.04'), v, s)
+  const id = c.items[0].id
+  post('02.04', { ...v, ref: 'M', duty: 'Maker', account: 'BANK' })
+  assert.throws(() => review(def('02.04'), id, true, 'check', r), /Conflicting/)
+  assert.throws(() => submit(def('02.04'), { ...v, account: 'BaNk', ref: 'Z' }, s), /Conflicting/)
+})
+test('M08 write-offs reduce collectible debt across allocations and recovery stays separate', () => {
+  const { post, run } = sample('Accountant')
+  const a = { customer: 'X', invoice: 'I', gross: '100', received: '10', receipt: 'r1' }
+  post('08.03', { ...a, ref: 'A' })
+  const w = { allocation: 'A', event: 'WriteOff', reason: 'fixture', amount: '60' }
+  post('08.10', { ...w, ref: 'W' })
+  post('08.03', { ...a, ref: 'B', receipt: 'r2', invoice: 'i' })
+  const reminder = { allocation: 'B', due: today(), promised: '20' }
+  assert.match(run('08.09', reminder), /20.00/)
+  post('08.10', { ...w, ref: 'X', amount: '20' })
+  post('08.10', { ...w, ref: 'Y', event: 'Recovery', amount: '10' })
+  assert.throws(() => run('08.09', reminder), /collectible/)
+  assert.throws(() => run('08.03', { ...a, receipt: 'r3' }), /open amount/)
+  assert.throws(() => run('08.10', { ...w, event: 'Recovery', amount: '71' }), /remaining/)
+})
+test('M10.05 freezes both sides independently and preserves legitimate split matches', () => {
+  const { post, run } = sample('Accountant')
+  const v = {
+    statement: 'S',
+    bookLine: 'B',
+    opening: '0',
+    incoming: '100',
+    outgoing: '0',
+    closing: '100',
+    bookAmount: '100',
+    matched: '80',
+  }
+  post('10.05', { ...v, ref: 'A' })
+  assert.throws(
+    () => run('10.05', { ...v, statement: 's', bookLine: 'C', incoming: '200', closing: '200' }),
+    /Source/,
+  )
+  assert.throws(() => run('10.05', { ...v, statement: 'T', bookLine: 'b', bookAmount: '200' }), /Source/)
+  post('10.05', { ...v, matched: '20', bookAmount: '100.00', ref: 'B' })
+  assert.throws(() => run('10.05', { ...v, matched: '1' }), /Split/)
+})
+test('M16.04 restricts category, dates and table ID to versioned demo sources', () => {
+  const { run } = sample('HR Manager')
+  for (const t of tables) {
+    const v = { ...t, taxable: '100', reviewedTax: '1', authorityEvidence: 'demo', paymentDate: t.end }
+    assert.match(run('16.04', v), /Reviewed/)
+    for (const patch of [
+      { tableReference: 'NO-SUCH-TABLE' },
+      { end: '2099-12-31' },
+      { paymentDate: '2020-01-01' },
+      { category: t.category === 'Regular' ? 'Final' : 'Regular' },
+    ])
+      assert.throws(() => run('16.04', { ...v, ...patch }), /table/)
+  }
+})
+test('M22.04 requires actual dispatch, cumulative receipts and fresh approval', () => {
+  const { s, r, c, post, run } = sample('Storekeeper')
+  const t = {
+    id: 't',
+    ref: 'TR1',
+    kind: 'Stock',
+    state: 'In transit',
+    from: 's',
+    to: 'b',
+    part: 'p',
+    qty: 12,
+    received: 11,
+  }
+  const db =
+    (s.db =
+    r.db =
+      { parts: [{ id: 'p' }], stores: [{ id: 's' }, { id: 'b' }], transfers: [t], moves: [] })
+  const v = sourceFields('transfer', 't', db)
+  assert.throws(() => run('22.04', { ...v, transfer: 'absent' }), /dispatched/)
+  assert.throws(() => run('22.04', v), /movements/)
+  db.moves.push(
+    { store: 's', part: 'p', qty: -12, transfer: 't' },
+    { store: 'b', part: 'p', qty: 11, transfer: 't' },
+  )
+  assert.throws(() => run('22.04', { ...v, received: '12' }), /changed/)
+  assert.match(run('22.04', v), /^1 in transit/)
+  submit(def('22.04'), { ...v, ref: 'A' }, s)
+  const id = c.items[0].id
+  t.received = 12
+  t.state = 'Received'
+  db.moves.push({ store: 'b', part: 'p', qty: 1, transfer: 't' })
+  assert.throws(() => review(def('22.04'), id, true, 'check', r), /changed/)
+  const final = sourceFields('transfer', 't', db)
+  post('22.04', { ...final, ref: 'B' })
+  assert.throws(() => run('22.04', final), /cumulative/)
+  assert.equal(db.moves.length, 3)
+})
+test('M25.05 held plant can be serviced but needs matching handback and all window jobs complete', () => {
+  const { s, r, post, run } = sample('Technician')
+  const p = { id: 'v', typeId: 't', plantNo: 'DT 001', project: 'site' }
+  const db =
+    (s.db =
+    r.db =
+      {
+        vehicles: [p],
+        runs: [],
+        plantTypes: [{ id: 't' }],
+        jobs: ['1', '2'].map((id) => ({ id, vehicle: 'v', due: future(1), status: 'Scheduled' })),
+      })
+  const block = {
+    plant: 'v',
+    action: 'Block',
+    inspection: 'Failed',
+    shutdown: 'A',
+    windowEnd: future(2),
+    remainingJobs: '2',
+    evidence: 'test',
+  }
+  post('25.05', { ...block, ref: 'H' })
+  attach(s, db)
+  const clear = { ...block, action: 'Release', inspection: 'Passed', remainingJobs: '0', release: 'H' }
+  beginJob(db, '1')
+  assert.throws(() => beginJob(db, '2'), /service/)
+  finishJob(db, '1', 0)
+  assert.throws(() => run('25.05', { ...clear, windowEnd: today() }), /remain/)
+  beginJob(db, '2')
+  finishJob(db, '2', 0)
+  assert.throws(() => run('25.05', { ...clear, shutdown: 'B' }), /shutdown/)
+  assert.throws(() => allocate(db, 'v', 'elsewhere'), /hold/)
+  post('25.05', { ...clear, ref: 'OK' })
+  attach(s, db)
+  assert.equal(status(db, p), 'Available')
+})
+
+import { demo } from '../src/seed.ts'
+import { createRequest, processRequest, who } from './transfer-fixture.mjs'
+import { act } from '../src/enterprise/exchange.ts'
+test('M22.04 follows actual Stores dispatch and partial then final receipt without double posting', () => {
+  const { s, r, post, run } = sample('Storekeeper')
+  const db = demo()
+  s.db = r.db = db
+  const t = createRequest(db)
+  processRequest(db, t, 1)
+  const record = () => sourceFields('transfer', t.id, db)
+  assert.match(run('22.04', record()), /^3 in transit/)
+  post('22.04', { ...record(), ref: 'PARTIAL' })
+  act(db, who(db, 'Technician'), t.id, 'Receive', 'balance', 3)
+  const before = structuredClone(db.moves)
+  assert.match(run('22.04', record()), /^0 in transit/)
+  post('22.04', { ...record(), ref: 'FINAL' })
+  assert.deepEqual(db.moves, before)
 })

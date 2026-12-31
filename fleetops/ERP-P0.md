@@ -8,7 +8,7 @@ This branch starts at the restored FleetOps tree fc51725. The P0 set is the 93 r
 2. From the company ERP open **Company console → ERP controls**. Select an area and a workflow. A platform operator only sees platform controls. Company-wide users see workflows based on their membership, role and plan. A project-limited user cannot manage company-wide controls.
 3. Enter an original record reference. References are scoped by company and workflow. Select approved references from dropdowns. A blocked preview explains which input needs attention.
 4. Submit, sign out and sign in as a different eligible reviewer. The reviewer opens the relevant queue, expands the pending record, enters a reason and approves or returns it. A returned record can be revised by its maker without erasing history. Approval revalidates current data.
-5. For example, use the ABC company owner to submit an M16.04 review with a fictional table reference, effective dates, payment class, reviewed amount and evidence reference. Use the ABC HR manager to review it. An actual tax table or legally applicable rate is never assumed.
+5. For example, use the ABC company owner to submit an M16.04 review by selecting the demo table for the payment year and class, then entering a payment date, taxable amount, reviewed amount and evidence reference. Use the ABC HR manager to review it. An actual tax table or legally applicable rate is never assumed.
 
 ## Delivered frontend scope
 
@@ -34,6 +34,16 @@ This branch starts at the restored FleetOps tree fc51725. The P0 set is the 93 r
 - **M04.03 and M04.05** also affect pending requests in the existing Approvals panel. A deputy must be active, authorized for the project, independent of the maker and remaining approval steps, and within the principal's and deputy's current ceilings. Emergency substitutes are tied to the current request step. Extra reviewers cannot turn a timeout into an approval.
 - **M02.04** payment duties use the approved beneficiary record reference from M10.01 as the account key. If duties exist for that reference, the maker and releaser must each have their respective active duty. An approved M02.07 revocation prevents further use of that assignment. M10.03 rechecks the current beneficiary and both members' ceilings before approval.
 - Cross-company changes require a new authenticated context. The company lookup and member checks are local demonstrations. Recovery and access must still be independently verified on a backend.
+
+## P0 recheck corrections
+
+- **M02.04** compares trimmed uppercase beneficiary keys at assignment and payment. If old data has incompatible active assignments, revoke the conflicting assignment before payment.
+- **M08.09** uses the same outstanding amount as M08.03 and M08.10. Approved receipts and write-offs reduce the amount collectible across all allocations for the invoice. Recovery consumes written-off debt without reopening the invoice.
+- **M10.05** fixes statement opening, movements and closing amounts and the book-line amount on first approved match. Later splits share the remaining amounts, including when the reference case changes. Correct source changes through a separately reviewed revision outside this preview.
+- **M16.04** uses synthetic annual V1 tables for 2025–2027 with separate regular, lump-sum and final categories. Selected dates and category are read-only. Missing versions, mismatched categories and payments outside the period fail validation. The amount is still a human-reviewed input.
+- **M22.04** selects a stock transfer from the current company in transit or received. The register reads stores, part and quantities from that transfer and reconciles the signed posted movements. Additional evidence requires a higher cumulative receipt. Use Stores to dispatch or receive. This review creates no stock movement.
+- **M25.05** links the release to the approved block, plant and exact shutdown. Set Window end on the block to cover scheduled work. The local Job model has no shutdown key, so the check conservatively includes all active jobs on the plant and all unfinished jobs due by the later of today or the original window end. A shutdown alone permits servicing while dispatch stays on hold. Other safety restrictions still prevent service.
+- Both operational controls reload the company snapshot before submission and approval. If a source changes, return the stale record and resubmit with current details. Earlier approvals remain in history. Separate browser stores do not provide an atomic cross-tab transaction.
 
 ## Preview limits
 

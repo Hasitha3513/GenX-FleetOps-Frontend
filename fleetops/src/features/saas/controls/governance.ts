@@ -1,4 +1,4 @@
-import { spec, check, active, today, money, noCycle } from './core.ts'
+import { identity, spec, check, active, today, money, noCycle } from './core.ts'
 import { modules } from '../model.ts'
 export const governance = {
   'M01.01': spec('stage:Registration|Owner|Storage|Ready evidence', (v, s) => {
@@ -94,10 +94,14 @@ export const governance = {
     (v, s) => s.c.members.filter((x) => x.role === v.role).forEach((x) => x.epoch++),
   ),
   'M02.04': spec('account member:member duty:Maker|Releaser', (v, s) => {
+    v.account = identity(v.account)
     check(
       !s
         .rows('M02.04')
-        .some((x) => x.account === v.account && x.member === v.member && x.duty !== v.duty),
+        .some(
+          (x) =>
+            identity(x.account) === identity(v.account) && x.member === v.member && x.duty !== v.duty,
+        ),
       'Conflicting duties for this account.',
     )
     return v.duty + ' · ' + v.account

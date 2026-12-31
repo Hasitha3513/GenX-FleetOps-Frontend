@@ -1,4 +1,4 @@
-import { spec, active, check, today, money, fmt, noCycle, type F, type State } from './core.ts'
+import { spec, identity, active, check, today, money, fmt, noCycle, type F, type State } from './core.ts'
 const sum = (rows: F[], k: string) => rows.reduce((v, x) => v + money(x[k]), 0)
 function once(s: State, id: string, key: string, value: string) {
   check(!s.rows(id).some((x) => x[key] === value), 'Reference already processed.')
@@ -46,28 +46,49 @@ export function trial(s: State) {
     return [a.ref, a.account, fmt(debit), fmt(credit), fmt(debit - credit)]
   })
 }
+function debt(s: State, a: F) {
+  const allocations = s.rows('M08.03').filter((x) => identity(x.invoice) === identity(a.invoice))
+  const refs = new Set(allocations.map((x) => x.ref))
+  const events = s.rows('M08.10').filter((x) => refs.has(x.allocation))
+  const written = sum(
+    events.filter((x) => x.event === 'WriteOff'),
+    'amount',
+  )
+  const recovered = sum(
+    events.filter((x) => x.event === 'Recovery'),
+    'amount',
+  )
+  return {
+    allocations,
+    open: Math.max(0, money(a.gross) - sum(allocations, 'received') - written),
+    recoverable: written - recovered,
+  }
+}
 function ar(v: F, s: State) {
-  const prev = s.rows('M08.03').filter((x) => x.invoice === v.invoice)
+  const { allocations: prev, open } = debt(s, v)
   check(
     !prev.some((x) => money(x.gross) !== money(v.gross) || x.customer !== v.customer),
     'Invoice terms changed.',
   )
   once(s, 'M08.03', 'receipt', v.receipt)
-  const open = money(v.gross) - sum(prev, 'received')
+
   check(open > 0 && money(v.received) > 0, 'No open amount or empty receipt.')
   const delta = open - money(v.received)
   return 'Due ' + fmt(Math.max(delta, 0)) + ' · unapplied ' + fmt(Math.max(-delta, 0))
 }
 function duty(v: F, s: State, role: string) {
-  const assignments = s.rows('M02.04').filter((x) => x.account.toUpperCase() === v.beneficiary)
+  const assignments = s.rows('M02.04').filter((x) => identity(x.account) === identity(v.beneficiary))
   const revoked = s.rows('M02.07').filter((x) => x.outcome === 'Revoke')
-  if (assignments.length)
+  if (assignments.length) {
+    const current = assignments.filter(
+      (x) => x.member === s.login && !revoked.some((y) => y.assignment === x.ref),
+    )
+    check(!current.some((x) => x.duty !== role), 'Resolve conflicting account duties.')
     check(
-      assignments.some(
-        (x) => x.duty === role && x.member === s.login && !revoked.some((y) => y.assignment === x.ref),
-      ),
+      current.some((x) => x.duty === role),
       'Missing active ' + role + ' duty for this beneficiary.',
     )
+  }
   const limit = active(s.c, s.login).limit
   check(+v.amount > 0 && (!limit || +v.amount <= limit), 'Above payment limit or empty amount.')
 }
@@ -187,36 +208,13 @@ export const finance = {
     return v.month + ' · ' + v.action + ' v' + (old.length + 1)
   }),
   'M08.09': spec('allocation:M08.03 promised:amount due:date', (v, s) => {
-    const a = s.one('M08.03', v.allocation),
-      open =
-        money(a.gross) -
-        sum(
-          s.rows('M08.03').filter((x) => x.invoice === a.invoice),
-          'received',
-        )
+    const { open } = debt(s, s.one('M08.03', v.allocation))
     check(+v.promised > 0 && money(v.promised) <= open, 'Check current collectible balance.')
     return 'Collectible ' + fmt(open)
   }),
   'M08.10': spec('allocation:M08.03 event:Estimate|WriteOff|Recovery amount:amount reason', (v, s) => {
-    const a = s.one('M08.03', v.allocation),
-      rows = s.rows('M08.10').filter((x) => s.one('M08.03', x.allocation).invoice === a.invoice)
-    const written = sum(
-        rows.filter((x) => x.event === 'WriteOff'),
-        'amount',
-      ),
-      recovered = sum(
-        rows.filter((x) => x.event === 'Recovery'),
-        'amount',
-      )
-    const limit =
-      v.event === 'Recovery'
-        ? written - recovered
-        : money(a.gross) -
-          sum(
-            s.rows('M08.03').filter((x) => x.invoice === a.invoice),
-            'received',
-          ) -
-          written
+    const { open, recoverable } = debt(s, s.one('M08.03', v.allocation))
+    const limit = v.event === 'Recovery' ? recoverable : open
     check(+v.amount > 0 && money(v.amount) <= limit, 'Exceeds remaining debt or recovery.')
     return v.event + ' · ' + fmt(money(v.amount))
   }),
@@ -374,7 +372,14 @@ export const finance = {
         ['statement', money(v.incoming) + money(v.outgoing)],
         ['bookLine', money(v.bookAmount)],
       ] as const) {
-        const prior = p.filter((x) => x[key] === v[key])
+        const prior = p.filter((x) => identity(x[key]) === identity(v[key]))
+        const terms =
+          key === 'statement' ? ['opening', 'incoming', 'outgoing', 'closing'] : ['bookAmount']
+        check(
+          prior.every((x) => terms.every((k) => money(x[k]) === money(v[k]))),
+          'Source amounts differ from the approved reconciliation.',
+        )
+        check(money(v.matched) > 0, 'Choose a positive match.')
         check(sum(prior, 'matched') + money(v.matched) <= max, 'Split exceeds unmatched amount.')
       }
       return 'Matched ' + v.matched

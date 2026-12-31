@@ -1,3 +1,5 @@
+import { loadTenant } from '../tenant'
+import { tables, postedTransfers, sourceFields } from './sources'
 import { Advice } from './Advice'
 import { trial } from './finance'
 import { useState } from 'react'
@@ -18,6 +20,7 @@ function Desk({
   login,
   platform,
   save,
+  fail,
   workflow,
   show,
 }: Context & { workflow: string; show: (id: string) => void }) {
@@ -37,6 +40,15 @@ function Desk({
   const current =
     allowed.find((x) => x.id === code) || allowed.find((x) => x.group === group) || allowed[0]
   const s = state(c, data, login, db)
+  async function commitControl(message: string, action: (ctx: typeof s) => void, refresh = true) {
+    try {
+      const snapshot =
+        refresh && ['M22.04', 'M25.05'].includes(current.id) ? (await loadTenant(c)).db : db
+      save(message, (t, d) => action(state(t, d, login, snapshot)))
+    } catch (err) {
+      fail((err as Error).message)
+    }
+  }
   const all = ledger(c).filter((x) => allowed.some((d) => d.id === x.code))
   const rows = all.filter(
     (x) =>
@@ -50,6 +62,9 @@ function Desk({
     search('')
   }
   const choices = (type: string, key: string): string[][] | undefined => {
+    if (type === 'taxTable') return tables.map((t) => [t.tableReference, t.tableReference])
+    if (type === 'stockTransfer')
+      return postedTransfers(db).map((t) => [t.id, t.ref + ' · ' + t.title + ' · ' + t.state])
     if (type.includes('|')) return type.split('|').map((x) => [x, x])
     if (key === 'sourceRef')
       return all
@@ -133,7 +148,23 @@ function Desk({
           <p>Supply comma-separated methods such as GET,POST. Never paste credentials.</p>
         )}
         {current.id === 'M16.04' && (
-          <p>Enter a reviewed calculation. This preview does not determine legal rates.</p>
+          <p>
+            Choose a demo table for the payment year and category. Enter a reviewed calculation. This
+            preview does not determine legal rates.
+          </p>
+        )}
+        {current.id === 'M22.04' && (
+          <p>
+            Select a dispatched Project transfer. Quantities come from posted movements. This review does
+            not move stock.
+          </p>
+        )}
+        {current.id === 'M25.05' && (
+          <p>
+            On block, set Window end to include scheduled jobs through that date. Release requires the
+            same shutdown, passed inspection and completion of active jobs and jobs due through the
+            window or today, whichever is later.
+          </p>
         )}
         {current.id === 'M01.05' && !platform && (
           <p>
@@ -146,8 +177,8 @@ function Desk({
             className="saEdit"
             onSubmit={(e) => {
               e.preventDefault()
-              save(current.id + ' submitted · ' + values.ref, (t, d) =>
-                submit(current, values, state(t, d, login, db)),
+              void commitControl(current.id + ' submitted · ' + values.ref, (ctx) =>
+                submit(current, values, ctx),
               )
             }}
           >
@@ -180,10 +211,19 @@ function Desk({
                 const options = choices(type, key)
                 const attrs = {
                   name: key,
+                  disabled:
+                    (current.id === 'M16.04' && ['category', 'start', 'end'].includes(key)) ||
+                    (current.id === 'M22.04' &&
+                      ['part', 'store', 'destination', 'sent', 'received'].includes(key)),
                   required: !optional,
                   value: values[key] || '',
                   onChange: (e: { target: { value: string } }) =>
-                    set({ ...values, [key]: e.target.value }),
+                    set({
+                      ...values,
+                      ...(type === 'stockTransfer' || type === 'taxTable'
+                        ? sourceFields(key, e.target.value, db)
+                        : { [key]: e.target.value }),
+                    }),
                 }
                 return (
                   <label key={key}>
@@ -297,8 +337,10 @@ function Desk({
                     const reason = String(new FormData(e.currentTarget).get('reason'))
                     const approve =
                       (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'yes'
-                    save(current.id + ' ' + x.ref + (approve ? ' approved' : ' returned'), (t, d) =>
-                      review(current, x.id, approve, reason, state(t, d, login, db)),
+                    void commitControl(
+                      current.id + ' ' + x.ref + (approve ? ' approved' : ' returned'),
+                      (ctx) => review(current, x.id, approve, reason, ctx),
+                      approve,
                     )
                   }}
                 >

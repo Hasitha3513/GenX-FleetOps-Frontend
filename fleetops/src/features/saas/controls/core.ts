@@ -26,6 +26,7 @@ export const spec = (schema: string, run: Spec['run'], apply?: Spec['apply']): S
   run,
   apply,
 })
+export const identity = (value: string) => value.trim().toUpperCase()
 export const fmt = (n: number) =>
   (n / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 export function money(x: string) {

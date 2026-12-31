@@ -27,6 +27,12 @@ const variants = {
   '09.05': { snapshot: 'test' },
   10.01: { lastFour: '4321' },
   10.04: { destination: 'B' },
+  16.04: {
+    tableReference: 'DEMO-2026-REGULAR-V1',
+    start: '2026-01-01',
+    end: '2026-12-31',
+    paymentDate: '2026-05-01',
+  },
   16.03: { revised: '2' },
   16.05: { epfTotal: '2' },
   16.06: { other: '0' },
@@ -63,7 +69,27 @@ for (const def of catalog)
     const db = {
       parts: [{ id: 'test' }, { id: 'another' }],
       stores: [{ id: 'test' }, { id: 'second' }],
-      moves: [{ store: 'test', part: 'test', action: 'Receive', qty: 10 }],
+      transfers: [
+        {
+          id: 'test',
+          kind: 'Stock',
+          from: 'test',
+          to: 'second',
+          part: 'test',
+          qty: 1,
+          received: 1,
+          state: 'Received',
+        },
+      ],
+      moves: [
+        ...(id === '22.04'
+          ? [
+              { store: 'test', part: 'test', qty: -1, transfer: 'test' },
+              { store: 'second', part: 'test', qty: 1, transfer: 'test' },
+            ]
+          : []),
+        { store: 'test', part: 'test', action: 'Receive', qty: 10 },
+      ],
       vehicles: [{ id: 'test', meter: 1, project: 'x' }],
       drivers: [{ id: 'test' }],
       jobs: [],

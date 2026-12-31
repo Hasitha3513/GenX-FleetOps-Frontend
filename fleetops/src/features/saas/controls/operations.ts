@@ -1,3 +1,4 @@
+import { postedTransfers, sourceFields } from './sources.ts'
 import { spec, check, money, fmt, today, noCycle, type F, type State } from './core.ts'
 import { checkClearance } from '../../../enterprise/clearance.ts'
 import { free } from '../../../enterprise/supply.ts'
@@ -8,9 +9,10 @@ const same = (x: F, v: F) => x.part === v.part && x.store === v.store
 function quantity(rows: F[], key: string) {
   return rows.reduce((n, x) => n + Number(x[key]), 0)
 }
-function holds(s: State) {
+function holds(s: State, includeShutdown = true) {
   const ids = new Set<string>()
   for (const code of ['M24.09', 'M25.03', 'M25.05', 'M31.03']) {
+    if (!includeShutdown && code === 'M25.05') continue
     const rows = s.rows(code)
     for (const r of rows)
       if (r.action === 'Block' && !rows.some((x) => x.release === r.ref && x.action === 'Release'))
@@ -25,6 +27,7 @@ function reserved(s: State) {
 export function attach(s: State, db: Db) {
   db.controlState = {
     holds: holds(s),
+    serviceBlocks: holds(s, false),
     reserved: reserved(s).map((x) => ({ part: x.part, store: x.store, qty: +x.qty })),
     meters: s.rows('M25.01').map((x) => ({
       plant: x.plant,
@@ -60,7 +63,20 @@ export function safety(code: string, extra: string) {
             !s.rows(code).some((x) => x.release === old.ref),
           'Open restriction and passed inspection required.',
         )
-        if (code === 'M25.05') check(v.remainingJobs === '0', 'Other shutdown jobs remain.')
+        if (code === 'M25.05') {
+          check(old.shutdown === v.shutdown, 'Use the shutdown named in the original block.')
+          const until = old.windowEnd && old.windowEnd > today() ? old.windowEnd : today()
+          const open = s.db!.jobs.filter(
+            (j) =>
+              j.vehicle === old.plant &&
+              j.status !== 'Completed' &&
+              (j.status === 'In progress' || !j.due || j.due <= until),
+          )
+          check(
+            !open.length && v.remainingJobs === '0',
+            'Other shutdown jobs remain. ' + open.map((j) => j.title || j.id).join(', '),
+          )
+        }
       } else check(!v.release, 'Do not specify a release when blocking.')
       if (code === 'M25.03') {
         check(+v.toHour > +v.fromHour && +v.toHour <= 24, 'Use an outage interval within 0–24.')
@@ -128,19 +144,48 @@ export const operations = {
     else check(!v.release && +v.qty > 0 && available(v, s) >= +v.qty, 'Insufficient free stock.')
     return v.action + ' · ' + v.qty + ' units'
   }),
-  'M22.04': spec(item + 'destination:store sent:int received:int transfer reciprocal?', (v, s) => {
-    check(v.store !== v.destination && +v.sent > 0 && +v.received <= +v.sent, 'Invalid transfer.')
-    const old = s.rows('M22.04').find((x) => x.transfer === v.transfer)
-    check(
-      !old ||
-        (same(v, old) &&
-          old.destination === v.destination &&
-          +old.sent === +v.sent &&
-          +v.received > +old.received),
-      'Use cumulative receipts for the same transfer.',
-    )
-    return +v.sent - +v.received + ' in transit · reconcile with Store transfers'
-  }),
+  'M22.04': spec(
+    'transfer:stockTransfer ' + item + 'destination:store sent:amount received:amount reciprocal?',
+    (v, s) => {
+      const t = postedTransfers(s.db).find((t) => t.id === v.transfer)
+      check(
+        t &&
+          t.from !== t.to &&
+          t.qty > 0 &&
+          t.received >= 0 &&
+          t.received <= t.qty &&
+          (t.state === 'Received') === (t.received === t.qty),
+        'Choose a dispatched stock transfer.',
+      )
+      check(
+        Object.entries(sourceFields('transfer', v.transfer, s.db)).every(([k, value]) => v[k] === value),
+        'Transfer changed. Select it again.',
+      )
+      const moves = s.db!.moves.filter((m) => m.transfer === t.id)
+      const dispatched = moves.filter((m) => m.store === t.from && m.qty < 0)
+      const receipts = moves.filter((m) => m.store === t.to && m.qty > 0)
+      check(
+        moves.every((m) => m.part === t.part) &&
+          dispatched.length === 1 &&
+          dispatched[0].qty === -t.qty &&
+          moves.length === 1 + receipts.length &&
+          Math.abs(receipts.reduce((n, m) => n + m.qty, 0) - t.received) < 0.000001,
+        'Transfer does not match posted stock movements.',
+      )
+      const old = s.rows('M22.04').find((x) => x.transfer === v.transfer || x.transfer === t.ref)
+      check(
+        !old ||
+          (same(v, old) &&
+            old.destination === v.destination &&
+            +old.sent === +v.sent &&
+            +v.received > +old.received),
+        'Use cumulative receipts for the same transfer.',
+      )
+      return (
+        Math.round((+v.sent - +v.received) * 100) / 100 + ' in transit · reconcile with Store transfers'
+      )
+    },
+  ),
   'M22.05': spec(item + 'layer units:int consumed:int landedCost:amount basis', (v, s) => {
     check(
       +v.units > 0 &&
@@ -342,5 +387,5 @@ export const operations = {
       return 'Return ' + (+v.issued - +v.used) + ' · warranty ' + v.warranty
     },
   ),
-  'M25.05': safety('M25.05', 'shutdown remainingJobs:int'),
+  'M25.05': safety('M25.05', 'shutdown remainingJobs:int windowEnd?:date'),
 }

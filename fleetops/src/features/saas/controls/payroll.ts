@@ -1,3 +1,4 @@
+import { tables } from './sources.ts'
 import { spec, check, money, fmt, today, active, type State, type F } from './core.ts'
 function totals(v: F) {
   const gross = money(v.cash) + money(v.variable)
@@ -81,10 +82,19 @@ export const payroll = {
     return 'Difference only ' + fmt(money(v.revised) - money(v.previous))
   }),
   'M16.04': spec(
-    'tableReference start:date end:date paymentDate:date category:Regular|Lump_sum|Final taxable:amount reviewedTax:amount authorityEvidence',
+    'tableReference:taxTable start:date end:date paymentDate:date category:Regular|Lump_sum|Final taxable:amount reviewedTax:amount authorityEvidence',
     (v) => {
       check(
-        v.paymentDate >= v.start && v.paymentDate <= v.end && +v.reviewedTax <= +v.taxable,
+        tables.some(
+          (t) =>
+            t.tableReference === v.tableReference &&
+            t.start === v.start &&
+            t.end === v.end &&
+            t.category === v.category,
+        ) &&
+          v.paymentDate >= v.start &&
+          v.paymentDate <= v.end &&
+          +v.reviewedTax <= +v.taxable,
         'Missing applicable APIT table or invalid amount.',
       )
       return 'Reviewed input · ' + v.category + ' · ' + v.reviewedTax
