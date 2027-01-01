@@ -48,3 +48,26 @@
 .fleetLive [role='alert'] {
   color: #992222;
 }
+.fleetDirectory fieldset {
+  min-width: 0;
+  margin: 0 0 1rem;
+  border: 1px solid #c9d4e4;
+  border-radius: 0.6rem;
+}
+.fleetDirectory summary {
+  cursor: pointer;
+  color: #184ec4;
+  margin: 0.75rem 0;
+}
+.fleetDirectory select {
+  display: block;
+  width: 100%;
+  padding: 0.65rem;
+  margin: 0.35rem 0 1rem;
+  border: 1px solid #8396ae;
+  border-radius: 0.5rem;
+  font: inherit;
+}
+.fleetDirectory h2 {
+  font-size: 1.1rem;
+}

@@ -43,6 +43,7 @@ export function apiClient({
     response: z.ZodType<R>,
     signal?: AbortSignal,
     body?: string,
+    method = body === undefined ? 'GET' : 'POST',
   ): Promise<R> {
     if (!/^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(path)) throw new ApiError('config')
     const headers = new Headers({ Accept: 'application/json' })
@@ -52,7 +53,7 @@ export function apiClient({
     let res: Response
     try {
       res = await transport(new URL(path, root), {
-        method: body === undefined ? 'GET' : 'POST',
+        method,
         signal,
         headers,
         body,
@@ -81,6 +82,9 @@ export function apiClient({
   }
   return {
     get: requestGet,
+    remove(path: string) {
+      return request(path, z.void(), undefined, undefined, 'DELETE')
+    },
     post<B, R>(
       path: string,
       schema: z.ZodType<B>,

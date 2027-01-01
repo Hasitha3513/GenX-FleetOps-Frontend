@@ -60,3 +60,85 @@ test('expired live session returns to login', async () => {
   await screen.findByRole('alert')
   expect(screen.getByText('Sign in')).toBeTruthy()
 })
+
+test('company admin creates a named account and removes just the selected direct grant', async () => {
+  const profile = { ...business, companyAdmin: true }
+  const id = '00000000-0000-4000-8000-000000000003'
+  const user = {
+    user_id: id,
+    company_id: business.companyId,
+    username: 'staff',
+    email: 'staff@example.invalid',
+    is_active: true,
+    is_locked: false,
+    is_super_admin: false,
+    is_company_admin: false,
+  }
+  const permission = {
+    permission_id: '00000000-0000-4000-8000-000000000004',
+    permission_code: 'FLEET.VIEW',
+    is_active: true,
+  }
+  const item = {
+    user_permission_id: '00000000-0000-4000-8000-000000000005',
+    user_id: id,
+    permission_id: permission.permission_id,
+    permission_code: permission.permission_code,
+    grant_type: 'GRANT',
+  }
+  let users: (typeof user)[] = []
+  let grants: (typeof item)[] = []
+  const request = vi.fn(async (url: URL, options: RequestInit) => {
+    if (url.pathname.endsWith('/auth/login')) return Response.json(session)
+    expect(new Headers(options.headers).get('X-Session-Token')).toBe(session.sessionToken)
+    if (url.pathname.endsWith('/fleetops/me')) return Response.json(profile)
+    if (url.pathname.endsWith('/app-users')) {
+      if (options.method === 'POST') {
+        expect(JSON.parse(String(options.body))).toMatchObject({
+          username: 'staff',
+          company_id: business.companyId,
+          is_company_admin: false,
+          is_super_admin: false,
+        })
+        users = [user]
+        return Response.json(user, { status: 201 })
+      }
+      return Response.json(users)
+    }
+    if (url.pathname.endsWith('/permissions')) return Response.json([permission])
+    if (options.method === 'POST') {
+      expect(JSON.parse(String(options.body))).toEqual({
+        user_id: id,
+        permission_id: permission.permission_id,
+        grant_type: 'GRANT',
+      })
+      grants = [item]
+      return Response.json(item, { status: 201 })
+    }
+    if (options.method === 'DELETE') {
+      expect(url.pathname).toBe('/api/v1/access/user-permissions/' + item.user_permission_id)
+      grants = []
+      return new Response(null, { status: 204 })
+    }
+    return Response.json(grants)
+  })
+  vi.stubGlobal('fetch', request)
+  vi.stubGlobal('confirm', () => true)
+  enter()
+  fireEvent.click(await screen.findByText('Open user directory'))
+  fireEvent.click(await screen.findByText('Add a named user'))
+  for (const [label, value] of [
+    ['Username', 'staff'],
+    ['Email', 'staff@example.invalid'],
+    ['Initial password', 'fixture-only'],
+  ]) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } })
+  }
+  fireEvent.click(screen.getByText('Create active member'))
+  await screen.findByText('Apply to staff')
+  fireEvent.change(screen.getByLabelText('Permission'), { target: { value: permission.permission_id } })
+  fireEvent.click(screen.getByText('Apply to staff'))
+  fireEvent.click(await screen.findByText('Remove grant'))
+  await screen.findByText('No direct permissions.')
+  expect(grants).toEqual([])
+})

@@ -1,3 +1,4 @@
+import { Directory } from './Directory'
 import { useState, type FormEvent } from 'react'
 import { membershipApi, denied, type Identity, type Membership } from './membership'
 import './live.css'
@@ -85,6 +86,18 @@ export function Live({ base }: { base: string }) {
                 {member.username} · {member.companyCode} ·{' '}
                 {member.companyAdmin ? 'Company administrator' : 'Member'}
               </p>
+            )}
+            {member?.companyAdmin && (
+              <Directory
+                base={base}
+                identity={identity}
+                member={member}
+                onDenied={() => {
+                  setMember(undefined)
+                  setIdentity(undefined)
+                  setError('Directory access denied. Sign in again.')
+                }}
+              />
             )}
             <button disabled={busy} onClick={() => refresh(identity)}>
               {busy ? 'Connecting…' : 'Refresh membership'}
