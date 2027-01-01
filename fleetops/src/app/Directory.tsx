@@ -11,12 +11,15 @@ export function Directory({ base, identity, member, onDenied }: Props) {
   const [selected, setSelected] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [issued, setIssued] = useState<{ login: string; temporaryPassword: string }>()
+  const pending = data?.invitations.find((item) => item.userId === selected)
   const user = data?.users.find((u) => u.user_id === selected)
   const grants = data?.assignments.filter((a) => a.user_id === selected) ?? []
   const choices =
     data?.permissions.filter((p) => !grants.some((g) => g.permission_id === p.permission_id)) ?? []
 
   async function load(write?: () => Promise<string>) {
+    setIssued(undefined)
     setBusy(true)
     setMessage('')
     let saved = false
@@ -44,6 +47,17 @@ export function Directory({ base, identity, member, onDenied }: Props) {
     } finally {
       setBusy(false)
     }
+  }
+
+  function invite(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const fields = new FormData(event.currentTarget)
+    event.currentTarget.reset()
+    void load(async () => {
+      const invitation = await api.invite(String(fields.get('employee')), String(fields.get('username')))
+      setIssued(invitation)
+      return invitation.userId
+    })
   }
 
   function create(event: FormEvent<HTMLFormElement>) {
@@ -82,11 +96,48 @@ export function Directory({ base, identity, member, onDenied }: Props) {
         {busy ? 'Loading…' : data ? 'Refresh directory' : 'Open user directory'}
       </button>
       {message && <p role="status">{message}</p>}
+      {issued && (
+        <div role="status">
+          <p>
+            Share these details privately with the employee. The temporary password expires in seven days
+            and is shown once.
+          </p>
+          <p>{issued.login}</p>
+          <code>{issued.temporaryPassword}</code>
+          <button onClick={() => setIssued(undefined)}>Hide credentials</button>
+        </div>
+      )}
       {data && (
         <fieldset disabled={busy}>
           <legend>Company users ({data.users.length})</legend>
           <details>
+            <summary>Invite an HR employee</summary>
+            {data.employees.length === 0 ? (
+              <p>No unlinked active employees with work email.</p>
+            ) : (
+              <form onSubmit={invite}>
+                <label>
+                  HR employee
+                  <select name="employee" required defaultValue="">
+                    <option value="">Select employee</option>
+                    {data.employees.map((person) => (
+                      <option key={person.employeeId} value={person.employeeId}>
+                        {person.code} · {person.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Sign-in name
+                  <input name="username" required maxLength={50} pattern="[^@ ]+" autoComplete="off" />
+                </label>
+                <button>Issue invitation</button>
+              </form>
+            )}
+          </details>
+          <details>
             <summary>Add a named user</summary>
+            <p>Direct setup creates an active account without an HR invitation.</p>
             <form onSubmit={create}>
               <label>
                 Username
@@ -114,6 +165,7 @@ export function Directory({ base, identity, member, onDenied }: Props) {
             <select
               value={selected}
               onChange={(event) => {
+                setIssued(undefined)
                 setSelected(event.target.value)
                 setMessage('')
               }}
@@ -126,7 +178,40 @@ export function Directory({ base, identity, member, onDenied }: Props) {
               ))}
             </select>
           </label>
-          {user && (
+          {pending && <p>Invitation · {pending.state}</p>}
+          {pending && pending.state !== 'ACCEPTED' && (
+            <button
+              onClick={() => {
+                if (
+                  window.confirm(
+                    'Invalidate the old password and issue a new invitation for ' + user?.username + '?',
+                  )
+                ) {
+                  setIssued(undefined)
+                  void load(async () => {
+                    const next = await api.reissue(selected)
+                    setIssued(next)
+                    return selected
+                  })
+                }
+              }}
+            >
+              Reissue invitation
+            </button>
+          )}
+          {pending?.state === 'ACCEPTED' && (
+            <button
+              onClick={() =>
+                load(async () => {
+                  await api.activate(selected)
+                  return selected
+                })
+              }
+            >
+              Activate {user?.username}
+            </button>
+          )}
+          {user && !pending && (
             <>
               <p>
                 {user.is_locked ? 'Locked' : user.is_active ? 'Active' : 'Inactive'} ·{' '}

@@ -29,11 +29,43 @@ const assignment = z.object({
 export function directoryApi(base: string, identity: Identity, member: Membership) {
   const api = apiClient({ base, tokenHeader: 'X-Session-Token', token: () => identity.sessionToken })
   return {
+    invite(employeeId: string, username: string) {
+      return api.post(
+        'fleetops/invitations',
+        z.object({ employeeId: id, username: z.string().trim().min(1) }),
+        { employeeId, username },
+        z.object({ userId: id, login: z.string(), temporaryPassword: z.string() }),
+      )
+    },
+    reissue(userId: string) {
+      return api.post(
+        'fleetops/invitations/' + id.parse(userId) + '/reissue',
+        z.object({}),
+        {},
+        z.object({ userId: id, login: z.string(), temporaryPassword: z.string() }),
+      )
+    },
+    activate(userId: string) {
+      return api.post(
+        'fleetops/invitations/' + id.parse(userId) + '/activate',
+        z.object({}),
+        {},
+        z.void(),
+      )
+    },
     async load() {
-      const [users, permissions, assignments] = await Promise.all([
+      const [users, permissions, assignments, employees, invitations] = await Promise.all([
         api.get('access/app-users', z.array(user)),
         api.get('access/permissions', z.array(permission)),
         api.get('access/user-permissions', z.array(assignment)),
+        api.get(
+          'fleetops/invitations/employees',
+          z.array(z.object({ employeeId: id, code: z.string(), name: z.string() })),
+        ),
+        api.get(
+          'fleetops/invitations',
+          z.array(z.object({ userId: id, state: z.enum(['INVITED', 'ACCEPTED', 'EXPIRED']) })),
+        ),
       ])
       return {
         users: users
@@ -43,6 +75,8 @@ export function directoryApi(base: string, identity: Identity, member: Membershi
           .filter((p) => p.is_active)
           .sort((a, b) => a.permission_code.localeCompare(b.permission_code)),
         assignments,
+        employees,
+        invitations,
       }
     },
     create(username: string, email: string, password: string) {

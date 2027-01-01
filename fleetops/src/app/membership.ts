@@ -24,6 +24,14 @@ export function membershipApi(base: string) {
   }
 
   return {
+    accept(username: string, temporaryPassword: string, newPassword: string) {
+      return client().post(
+        'auth/accept-invitation',
+        z.object({ username: z.string(), temporaryPassword: z.string(), newPassword: z.string() }),
+        { username, temporaryPassword, newPassword },
+        z.void(),
+      )
+    },
     signIn(username: string, password: string) {
       return client().post('auth/login', credentials, { username, password }, session)
     },

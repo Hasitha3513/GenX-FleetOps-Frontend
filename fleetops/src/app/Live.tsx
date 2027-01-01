@@ -4,6 +4,8 @@ import { membershipApi, denied, type Identity, type Membership } from './members
 import './live.css'
 
 export function Live({ base }: { base: string }) {
+  const [invited, setInvited] = useState(false)
+  const [notice, setNotice] = useState('')
   const [identity, setIdentity] = useState<Identity>()
   const [member, setMember] = useState<Membership>()
   const [error, setError] = useState('')
@@ -32,6 +34,7 @@ export function Live({ base }: { base: string }) {
     const values = new FormData(form)
     const username = String(values.get('username')).trim()
     const password = String(values.get('password'))
+    setNotice('')
     const separator = username.lastIndexOf('.')
     if (separator < 1 || separator === username.length - 1 || username.includes('@')) {
       setError('Enter your username followed by a dot and your company code.')
@@ -40,6 +43,22 @@ export function Live({ base }: { base: string }) {
     setBusy(true)
     setError('')
     try {
+      if (invited) {
+        const replacement = String(values.get('replacement'))
+        if (
+          replacement === password ||
+          replacement !== values.get('confirm') ||
+          new TextEncoder().encode(replacement).length > 72
+        ) {
+          setError('Choose a different password of up to 72 UTF-8 bytes and confirm it.')
+          return
+        }
+        await api.accept(username, password, replacement)
+        form.reset()
+        setInvited(false)
+        setNotice('Password changed. Wait for company administrator activation before signing in.')
+        return
+      }
       const current = await api.signIn(username, password)
       form.reset()
       setIdentity(current)
@@ -50,6 +69,12 @@ export function Live({ base }: { base: string }) {
       }
       await refresh(current)
     } catch (failure) {
+      if (invited) {
+        setError(
+          'Could not confirm acceptance. Check your invitation details or ask the administrator to check its status.',
+        )
+        return
+      }
       setError(
         denied(failure)
           ? 'Check your sign-in details and company code.'
@@ -108,18 +133,57 @@ export function Live({ base }: { base: string }) {
           </>
         ) : (
           <form onSubmit={login}>
-            <h1>Sign in to your business</h1>
+            <h1>{invited ? 'First sign-in' : 'Sign in to your business'}</h1>
             <label>
               Username.CompanyCode
               <input name="username" autoComplete="username" required />
             </label>
             <label>
-              Password
+              {invited ? 'Temporary password' : 'Password'}
               <input name="password" type="password" autoComplete="current-password" required />
             </label>
-            <button disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+            {invited && (
+              <>
+                <label>
+                  New password
+                  <input
+                    name="replacement"
+                    type="password"
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                  />
+                </label>
+                <label>
+                  Confirm new password
+                  <input
+                    name="confirm"
+                    type="password"
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                  />
+                </label>
+              </>
+            )}
+            <button disabled={busy}>
+              {busy ? 'Please wait…' : invited ? 'Accept invitation' : 'Sign in'}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={(event) => {
+                event.currentTarget.form?.reset()
+                setInvited(!invited)
+                setError('')
+                setNotice('')
+              }}
+            >
+              {invited ? 'Back to sign in' : 'First sign-in with invitation'}
+            </button>
           </form>
         )}
+        {notice && <p role="status">{notice}</p>}
         {error && <p role="alert">{error}</p>}
       </section>
     </main>

@@ -92,6 +92,7 @@ test('company admin creates a named account and removes just the selected direct
     if (url.pathname.endsWith('/auth/login')) return Response.json(session)
     expect(new Headers(options.headers).get('X-Session-Token')).toBe(session.sessionToken)
     if (url.pathname.endsWith('/fleetops/me')) return Response.json(profile)
+    if (url.pathname.includes('/fleetops/invitations')) return Response.json([])
     if (url.pathname.endsWith('/app-users')) {
       if (options.method === 'POST') {
         expect(JSON.parse(String(options.body))).toMatchObject({
@@ -141,4 +142,72 @@ test('company admin creates a named account and removes just the selected direct
   fireEvent.click(await screen.findByText('Remove grant'))
   await screen.findByText('No direct permissions.')
   expect(grants).toEqual([])
+})
+
+test('first sign-in changes the invitation password without opening a workspace', async () => {
+  const request = vi.fn(async (url: URL, options: RequestInit) => {
+    expect(url.pathname).toBe('/api/v1/auth/accept-invitation')
+    expect(JSON.parse(String(options.body))).toEqual({
+      username: 'staff.TEST',
+      temporaryPassword: 'temporary-fixture',
+      newPassword: 'fresh-fixture',
+    })
+    return new Response(null, { status: 204 })
+  })
+  vi.stubGlobal('fetch', request)
+  render(<Live base="https://example.invalid/api/v1" />)
+  fireEvent.click(screen.getByText('First sign-in with invitation'))
+  for (const [label, value] of [
+    ['Username.CompanyCode', 'staff.TEST'],
+    ['Temporary password', 'temporary-fixture'],
+    ['New password', 'fresh-fixture'],
+    ['Confirm new password', 'mistyped'],
+  ]) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } })
+  }
+  fireEvent.click(screen.getByText('Accept invitation'))
+  expect(request).not.toHaveBeenCalled()
+  fireEvent.change(screen.getByLabelText('Confirm new password'), { target: { value: 'fresh-fixture' } })
+  fireEvent.click(screen.getByText('Accept invitation'))
+  await screen.findByText(/Wait for company administrator activation/)
+  expect(request).toHaveBeenCalledTimes(1)
+  expect(screen.getByText('Sign in')).toBeTruthy()
+})
+
+test('company administrator activates only accepted invitations', async () => {
+  const user = {
+    user_id: userId,
+    username: 'trainee',
+    email: null,
+    company_id: business.companyId,
+    is_active: false,
+    is_super_admin: false,
+    is_company_admin: false,
+    is_locked: false,
+  }
+  let state = 'INVITED'
+  const request = vi.fn(async (url: URL, options: RequestInit) => {
+    if (url.pathname.endsWith('/auth/login')) return Response.json(session)
+    if (url.pathname.endsWith('/fleetops/me')) return Response.json({ ...business, companyAdmin: true })
+    if (url.pathname.endsWith('/app-users')) return Response.json([user])
+    if (url.pathname.endsWith('/invitations'))
+      return Response.json(user.is_active ? [] : [{ userId, state }])
+    if (url.pathname.endsWith('/activate')) {
+      expect(options.method).toBe('POST')
+      expect(url.pathname).toBe('/api/v1/fleetops/invitations/' + userId + '/activate')
+      user.is_active = true
+      return new Response(null, { status: 204 })
+    }
+    return Response.json([])
+  })
+  vi.stubGlobal('fetch', request)
+  enter()
+  fireEvent.click(await screen.findByText('Open user directory'))
+  fireEvent.change(await screen.findByLabelText('Company account'), { target: { value: userId } })
+  await screen.findByText(/INVITED/)
+  expect(screen.queryByText('Activate trainee')).toBeNull()
+  state = 'ACCEPTED'
+  fireEvent.click(screen.getByText('Refresh directory'))
+  fireEvent.click(await screen.findByText('Activate trainee'))
+  await screen.findByText(/Active · Member/)
 })
