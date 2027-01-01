@@ -1,3 +1,4 @@
+import { ProjectPicker } from './ProjectPicker'
 import { Directory } from './Directory'
 import { useState, type FormEvent } from 'react'
 import { membershipApi, denied, type Identity, type Membership } from './membership'
@@ -112,6 +113,7 @@ export function Live({ base }: { base: string }) {
                 {member.companyAdmin ? 'Company administrator' : 'Member'}
               </p>
             )}
+            {member && <ProjectPicker base={base} identity={identity} member={member} />}
             {member?.companyAdmin && (
               <Directory
                 base={base}

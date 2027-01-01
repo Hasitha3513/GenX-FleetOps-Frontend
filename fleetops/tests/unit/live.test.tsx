@@ -211,3 +211,68 @@ test('company administrator activates only accepted invitations', async () => {
   fireEvent.click(await screen.findByText('Activate trainee'))
   await screen.findByText(/Active · Member/)
 })
+
+const sharedId = '00000000-0000-4000-8000-000000000034'
+const shared = {
+  projectId: sharedId,
+  companyId: business.companyId,
+  projectCode: 'OPS',
+  projectName: 'Shared site',
+  siteAddress: 'Zone A',
+}
+function projectSession(record: typeof shared, visible = true) {
+  const request = vi.fn(async (url: URL, opts: RequestInit) => {
+    if (url.pathname.endsWith('/auth/login')) return Response.json(session)
+    expect(new Headers(opts.headers).get('X-Session-Token')).toBe(session.sessionToken)
+    if (url.pathname.endsWith('/fleetops/me')) return Response.json(business)
+    if (url.pathname.endsWith('/organizations/dropdowns/me'))
+      return Response.json({
+        companyId: business.companyId,
+        projects: visible ? [{ id: sharedId, code: 'OPS', name: 'Shared site' }] : [],
+      })
+    if (url.pathname.endsWith('/organizations/projects/' + sharedId)) return Response.json(record)
+    throw Error('Unexpected route')
+  })
+  vi.stubGlobal('fetch', request)
+  enter()
+  return request
+}
+
+test('live selection shares the server UUID and reloads renamed projects by ID', async () => {
+  const current = { ...shared }
+  projectSession(current)
+  fireEvent.click(await screen.findByText('Open company projects'))
+  fireEvent.change(await screen.findByLabelText('Project'), { target: { value: sharedId } })
+  try {
+    const link = await screen.findByText('Project link')
+    expect(link.getAttribute('href')).toBe('#project/' + sharedId)
+    expect(location.hash).toBe('#project/' + sharedId)
+    current.projectName = 'Renamed site'
+    fireEvent.click(screen.getByText('Refresh projects'))
+    await screen.findByText('OPS · Renamed site')
+    expect(screen.getByText('Project link').getAttribute('href')).toBe('#project/' + sharedId)
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
+    fireEvent.click(screen.getByText('Refresh projects'))
+    await screen.findByRole('alert')
+    expect(screen.queryByText('Project link')).toBeNull()
+    expect(screen.queryByLabelText('Project')).toBeNull()
+  } finally {
+    history.replaceState(null, '', location.pathname)
+  }
+})
+
+test('a shared URL cannot select a hidden project or display a foreign response', async () => {
+  history.replaceState(null, '', '#project/' + sharedId)
+  try {
+    const request = projectSession(shared, false)
+    await screen.findByText('This project is unavailable to your account.')
+    expect(request).toHaveBeenCalledTimes(3)
+    cleanup()
+    projectSession({ ...shared, companyId: userId })
+    await screen.findByRole('alert')
+    expect(screen.queryByText('Project link')).toBeNull()
+    expect(screen.queryByText('Site · Zone A')).toBeNull()
+  } finally {
+    history.replaceState(null, '', location.pathname)
+  }
+})
