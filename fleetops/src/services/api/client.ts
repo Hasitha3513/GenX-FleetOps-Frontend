@@ -58,6 +58,7 @@ export function apiClient({
         headers,
         body,
         credentials: 'omit',
+        cache: 'no-store',
         redirect: 'error',
       })
     } catch (error) {

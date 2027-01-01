@@ -8,6 +8,10 @@ const base = 'https://example.invalid/v1'
 const result = z.object({ id: z.string() })
 test('live never silently falls back to sample records', () => {
   expect(environment({}).mode).toBe('preview')
+  expect(environment({ VITE_FLEETOPS_MODE: 'preview' }).mode).toBe('preview')
+  for (const mode of [undefined, 'preview']) {
+    expect(() => environment({ VITE_FLEETOPS_MODE: mode, VITE_FLEETOPS_API_URL: base })).toThrow()
+  }
   for (const mode of ['live', 'unknown'])
     expect(() => environment({ VITE_FLEETOPS_MODE: mode })).toThrow()
   expect(() => apiClient({ base: 'http://insecure.invalid' })).toThrow()
@@ -24,6 +28,7 @@ test('cancelable, scoped, schema checked requests', async () => {
   await expect(api.get('projects/1', result, controller.signal)).resolves.toEqual({ id: 'ok' })
   const [url, options] = transport.mock.calls[0]
   expect(String(url)).toBe(base + '/projects/1')
+  expect(options?.cache).toBe('no-store')
   expect(options?.signal).toBe(controller.signal)
   expect(new Headers(options?.headers).get('authorization')).toBe('Bearer test-only')
   await api.post('projects', result, { id: 'p' }, result)
