@@ -5,7 +5,11 @@ import { environment } from './app/config/environment'
 const root = createRoot(document.getElementById('root')!)
 async function start() {
   const config = environment(import.meta.env)
-  if (config.mode !== 'preview') throw Error('Live authentication and API contracts pending')
+  if (config.mode === 'live') {
+    const { Live } = await import('./app/Live')
+    root.render(<Live base={config.base} />)
+    return
+  }
   if (new URLSearchParams(location.search).get('saas') === 'erp') {
     const { ERP } = await import('./app/saas/ERP')
     root.render(<ERP />)
@@ -22,8 +26,7 @@ async function start() {
 start().catch(() =>
   root.render(
     <main role="alert">
-      GeneX FleetOps could not start. Check the workspace configuration and browser storage. Live access
-      is not connected.
+      GeneX FleetOps could not start. Check the workspace configuration and service settings.
     </main>,
   ),
 )

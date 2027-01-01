@@ -8,7 +8,7 @@ V10 combined browser bootstrap, preview selection, routing, persistence, layout 
 
 | Source under src | Responsibility |
 |---|---|
-| main.tsx, app/config | Validate mode before importing the preview. A live or invalid configuration renders a stop screen. |
+| main.tsx, app/config | Validate mode before importing the preview. Live loads only the business membership screen. Invalid configuration stops startup. |
 | app/Preview.tsx, app/router | Start the hash router, select a preview profile, define sidebar groups and lazy page imports. |
 | app/App.tsx, app/applyChange.ts | Provide the scoped snapshot, guard routes and commands, check inventory, enforce periods, stage offline work and append audit events. |
 | features | administration, analytics, fuel, hr, maintenance, operations, overview, plant, projects, running, stores and suppliers. Each exposes index.ts. |
@@ -29,7 +29,7 @@ No endpoint contract, identity provider or backend was introduced. Transport tes
 
 ## Migration decisions
 
-Keep React 19, TypeScript strict mode, Vite, Lucide and Recharts. React Router owns hash location while the existing route names remain stable. React Hook Form and Zod start with project creation. Preserve working shared forms and CSS instead of running a second UI framework. Native table controls support explicit sorting and column selection on analytical sheets. Complete conversion of historic forms and configuration of live sessions remain open.
+Keep React 19, TypeScript strict mode, Vite, Lucide and Recharts. React Router owns hash location while the existing route names remain stable. React Hook Form and Zod start with project creation. Preserve working shared forms and CSS instead of running a second UI framework. Native table controls support explicit sorting and column selection on analytical sheets. Complete conversion of historic forms and live operational workflows remain open.
 
 ## Performance measurement
 

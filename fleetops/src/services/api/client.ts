@@ -9,11 +9,18 @@ export class ApiError extends Error {
 }
 type Config = {
   base: string
+  tokenHeader?: 'Authorization' | 'X-Session-Token'
   token?: () => string | undefined
   onExpired?: () => void
   transport?: typeof fetch
 }
-export function apiClient({ base, token, onExpired, transport = fetch }: Config) {
+export function apiClient({
+  base,
+  tokenHeader = 'Authorization',
+  token,
+  onExpired,
+  transport = fetch,
+}: Config) {
   let root: URL
   try {
     root = new URL(base.endsWith('/') ? base : base + '/')
@@ -40,7 +47,7 @@ export function apiClient({ base, token, onExpired, transport = fetch }: Config)
     if (!/^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(path)) throw new ApiError('config')
     const headers = new Headers({ Accept: 'application/json' })
     const bearer = token?.()
-    if (bearer) headers.set('Authorization', 'Bearer ' + bearer)
+    if (bearer) headers.set(tokenHeader, tokenHeader === 'Authorization' ? 'Bearer ' + bearer : bearer)
     if (body !== undefined) headers.set('Content-Type', 'application/json')
     let res: Response
     try {
@@ -62,7 +69,8 @@ export function apiClient({ base, token, onExpired, transport = fetch }: Config)
     }
     let raw: unknown
     try {
-      raw = res.status === 204 ? undefined : await res.json()
+      const text = await res.text()
+      raw = text ? JSON.parse(text) : undefined
     } catch (error) {
       if (signal?.aborted) throw error
       throw new ApiError('contract')

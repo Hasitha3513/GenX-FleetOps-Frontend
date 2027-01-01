@@ -10,7 +10,7 @@ npm run check:fleetops
 
 Open /fleetops/?preview=super-admin or /fleetops/?preview=hr-manager on the Vite origin. Use synthetic data. The sandbox and field copies use fleetops.lk.v1 and fleetops.lk.field.v1. Use the Settings backup controls before changing a workspace.
 
-VITE_FLEETOPS_MODE defaults to preview. Setting it to live requires VITE_FLEETOPS_API_URL with HTTPS or a local HTTP test host. Even a valid live URL stops startup because provider and endpoint wiring are pending. Vite variables are public build inputs. Keep tokens out of them.
+VITE_FLEETOPS_MODE defaults to preview. Setting it to live requires VITE_FLEETOPS_API_URL with HTTPS or a local HTTP test host. Point the URL at the API prefix, for example http://localhost:8080/api/v1. Sign in at /fleetops/ with Username.CompanyCode. Live access currently covers membership and business profile refresh. Sign out before changing company. A reload requires a fresh login. Vite variables are public build inputs. Keep tokens out of them.
 
 ## Add a change
 

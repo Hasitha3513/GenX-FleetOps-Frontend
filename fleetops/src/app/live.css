@@ -1,0 +1,50 @@
+.fleetLive {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  background: #eff4fa;
+  color: #172d48;
+  font:
+    1rem/1.5 system-ui,
+    sans-serif;
+}
+.fleetLive section {
+  width: min(88vw, 26rem);
+  box-sizing: border-box;
+  background: white;
+  padding: clamp(1rem, 5vw, 2rem);
+  border-radius: 1rem;
+  box-shadow: 0 10px 36px #18395712;
+  overflow-wrap: anywhere;
+}
+.fleetLive strong {
+  color: #235dea;
+}
+.fleetLive h1 {
+  font-size: 1.5rem;
+}
+.fleetLive input,
+.fleetLive button {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0.35rem 0 1rem;
+  border-radius: 0.5rem;
+  border: 1px solid #8396ae;
+  padding: 0.75rem;
+  font: inherit;
+}
+.fleetLive button {
+  background: #235dea;
+  color: white;
+  cursor: pointer;
+}
+.fleetLive button + button {
+  background: white;
+  color: #172d48;
+}
+.fleetLive button:disabled {
+  opacity: 0.65;
+}
+.fleetLive [role='alert'] {
+  color: #992222;
+}
