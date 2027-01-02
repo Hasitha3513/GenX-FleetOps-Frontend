@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import type { Identity, Membership } from './membership'
 import { projectApi, type Project, type ProjectOption } from './projects'
 
+import { ProjectReturns } from './ProjectReturns'
+
 const prefix = '#project/'
 function linkedId() {
   return window.location.hash.startsWith(prefix) ? window.location.hash.slice(prefix.length) : ''
@@ -100,6 +102,15 @@ export function ProjectPicker({
           <p>
             <a href={prefix + project.projectId}>Project link</a> · {project.projectId}
           </p>
+          {member.companyAdmin && (
+            <ProjectReturns
+              key={project.projectId}
+              projectId={project.projectId}
+              base={base}
+              identity={identity}
+              member={member}
+            />
+          )}
         </article>
       )}
       <button disabled={busy} onClick={() => setRevision((n) => n + 1)}>

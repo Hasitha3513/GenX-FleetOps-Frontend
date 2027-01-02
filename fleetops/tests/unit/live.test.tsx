@@ -1,3 +1,4 @@
+import { ProjectPicker } from '../../src/app/ProjectPicker'
 import { afterEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Live } from '../../src/app/Live'
@@ -275,4 +276,51 @@ test('a shared URL cannot select a hidden project or display a foreign response'
   } finally {
     history.replaceState(null, '', location.pathname)
   }
+})
+
+test('live vehicle returns are opt-in, project scoped and cleared when the date changes', async () => {
+  const request = vi.fn(async (url: URL, options: RequestInit) => {
+    expect(new Headers(options.headers).get('X-Session-Token')).toBe(session.sessionToken)
+    if (url.pathname.endsWith('/dropdowns/me'))
+      return Response.json({
+        companyId: business.companyId,
+        projects: [{ id: sharedId, code: 'OPS', name: 'Shared site' }],
+      })
+    if (url.pathname.endsWith('/projects/' + sharedId)) return Response.json(shared)
+    if (url.pathname.endsWith('/vehicles/project-ledger/' + sharedId + '/vehicles/through/2026-04-30'))
+      return Response.json([
+        {
+          vehicle: sharedId,
+          registration: 'Test asset',
+          cost: 25,
+          sales: 100,
+          external_profit: 75,
+          internal_recovery: 0,
+          disposal_gain: 0,
+          net_return: 75,
+          return_percent: null,
+        },
+      ])
+    throw Error('Unexpected request')
+  })
+  vi.stubGlobal('fetch', request)
+  render(
+    <ProjectPicker
+      base="https://example.invalid/api/v1"
+      identity={session}
+      member={{ ...business, companyAdmin: true }}
+    />,
+  )
+  fireEvent.click(screen.getByText('Open company projects'))
+  fireEvent.change(await screen.findByLabelText('Project'), { target: { value: sharedId } })
+  const through = await screen.findByLabelText('Through date')
+  fireEvent.change(through, { target: { value: '2026-04-30' } })
+  expect(request.mock.calls.some(([url]) => url.pathname.includes('/project-ledger/'))).toBe(false)
+  fireEvent.click(screen.getByText('Load vehicle returns'))
+  expect(await screen.findByText('Test asset')).toBeTruthy()
+  expect(screen.getByText('—')).toBeTruthy()
+  fireEvent.change(through, { target: { value: '2026-04-29' } })
+  expect(screen.queryByText('Test asset')).toBeNull()
+  fireEvent.click(screen.getByText('Load vehicle returns'))
+  expect((await screen.findByRole('alert')).textContent).toContain('Could not load vehicle returns')
 })

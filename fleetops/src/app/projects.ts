@@ -16,9 +16,32 @@ const project = z.object({
 export type Project = z.infer<typeof project>
 export type ProjectOption = z.infer<typeof option>
 
+const vehicleReturn = z.object({
+  vehicle: id,
+  registration: z.string().nullish(),
+  sales: z.number(),
+  cost: z.number(),
+  external_profit: z.number(),
+  internal_recovery: z.number(),
+  disposal_gain: z.number(),
+  net_return: z.number(),
+  return_percent: z.number().nullable(),
+})
+export type VehicleReturn = z.infer<typeof vehicleReturn>
+
 export function projectApi(base: string, identity: Identity, member: Membership) {
   const api = apiClient({ base, tokenHeader: 'X-Session-Token', token: () => identity.sessionToken })
   return {
+    returns(projectId: string, to: string, signal: AbortSignal) {
+      return api.get(
+        'vehicles/project-ledger/' +
+          id.parse(projectId) +
+          '/vehicles/through/' +
+          z.string().date().parse(to),
+        z.array(vehicleReturn),
+        signal,
+      )
+    },
     async list(signal: AbortSignal) {
       const result = await api.get(
         'organizations/dropdowns/me',
