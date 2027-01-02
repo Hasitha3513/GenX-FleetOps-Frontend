@@ -23,7 +23,7 @@ import {
 } from '@mui/material';
 import DirectionsCarRoundedIcon from '@mui/icons-material/DirectionsCarRounded';
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../app/AuthContext';
 import { companyVehicleService } from '../../../services/vehicle_management/company_vehicle/companyVehicleService';
@@ -34,9 +34,9 @@ import { vehicleLocationService } from '../../../services/vehicle_management/veh
 import { vehicleTransferService } from '../../../services/vehicle_management/vehicle_transfer/vehicleTransferService';
 import { vehicleRunningLogService } from '../../../services/vehicle_management/vehicle_running_log/vehicleRunningLogService';
 
-function TabPanel({ value, index, children }) {
+function TabPanel({ value, index, busy = false, children }) {
   if (value !== index) return null;
-  return <Box sx={{ pt: 2 }}>{children}</Box>;
+  return <Box inert={busy} aria-busy={busy} sx={{ pt: 2 }}>{children}</Box>;
 }
 
 const isOtherType = (value) => String(value || '').toUpperCase() === 'OTHER';
@@ -49,12 +49,25 @@ const datePart = (value) => {
   return `${y}-${m}-${day}`;
 };
 
-export default function CompanyVehicleQrDetailsPage() {
-  const { token, auth } = useAuth();
-  const [params] = useSearchParams();
-  const navigate = useNavigate();
-  const companyVehicleId = useMemo(() => String(params.get('companyVehicleId') || ''), [params]);
+function meterDelta(previous, current) {
+  if (previous == null || previous === '' || current === '') return null;
+  const delta = Number(current) - Number(previous);
+  return Number.isFinite(delta) ? delta : null;
+}
 
+const badMeter = (value) => value !== '' && (!Number.isFinite(Number(value)) || Number(value) < 0);
+
+export default function CompanyVehicleQrDetailsPage() {
+  const [params] = useSearchParams();
+  const companyVehicleId = params.get('companyVehicleId') || '';
+  return <VehicleWorkspace key={companyVehicleId} companyVehicleId={companyVehicleId} />;
+}
+
+function VehicleWorkspace({ companyVehicleId }) {
+  const { token, auth } = useAuth();
+  const navigate = useNavigate();
+  const writing = useRef(false);
+  const runningRequest = useRef(0);
   const [activeTab, setActiveTab] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -75,7 +88,8 @@ export default function CompanyVehicleQrDetailsPage() {
   const [transferError, setTransferError] = useState('');
   const [transferSuccess, setTransferSuccess] = useState('');
 
-  const [fuelLoading, setFuelLoading] = useState(false);
+  const [fuelLoading, setFuelLoading] = useState(true);
+  const [fuelReadFailed, setFuelReadFailed] = useState(false);
   const [fuelError, setFuelError] = useState('');
   const [fuelSaving, setFuelSaving] = useState(false);
   const [fuelSuccess, setFuelSuccess] = useState('');
@@ -122,7 +136,11 @@ export default function CompanyVehicleQrDetailsPage() {
       setError('');
       try {
         const data = await companyVehicleService.getById(token, companyVehicleId);
-        if (!ignore) setRow(data || null);
+        const returnedId = data?.companyVehicleId ?? data?.companyvehicleId ?? data?.companyvehicle_id;
+        if (!data || (returnedId != null && String(returnedId) !== companyVehicleId)) {
+          throw Error('Could not verify the vehicle for this QR link.');
+        }
+        if (!ignore) setRow(data);
       } catch (e) {
         if (!ignore) setError(e?.message || 'Failed to load vehicle details');
       } finally {
@@ -144,11 +162,13 @@ export default function CompanyVehicleQrDetailsPage() {
         ]);
         const listRows = Array.isArray(listPayload) ? listPayload : (Array.isArray(listPayload?.data) ? listPayload.data : []);
         const vehicleDropdown = Array.isArray(lookupPayload?.vehicleDropdown) ? lookupPayload.vehicleDropdown : [];
-        const vehicleOption = vehicleDropdown.find((x) => String(x?.companyVehicleId || '') === companyVehicleId) || vehicleDropdown[0] || null;
+        const vehicleOption = vehicleDropdown.find((x) =>
+          String(x.companyVehicleId ?? x.companyvehicleId ?? x.companyvehicle_id) === companyVehicleId
+        );
         const baseOptions = Array.isArray(lookupPayload?.baseLocationDropdown) ? lookupPayload.baseLocationDropdown : [];
         if (!ignore) {
           setLocationRows(listRows);
-          setVehicleId(String(vehicleOption?.vehicleId || ''));
+          setVehicleId(String(vehicleOption?.vehicleId ?? vehicleOption?.vehicle_id ?? ''));
           setBaseLocationOptions(baseOptions.map((x) => ({
             value: String(x?.code || ''),
             label: x?.label || x?.code || '',
@@ -195,20 +215,6 @@ export default function CompanyVehicleQrDetailsPage() {
       setTransferForm((prev) => ({ ...prev, requestedBaseLocationId: '' }));
     }
   }, [locationNameOptions, transferForm.requestedBaseLocationType, transferForm.requestedBaseLocationId]);
-
-  useEffect(() => {
-    setFuelForm({
-      fuelDate: '',
-      fuelQty: '',
-      currentKm: '',
-      currentHr: '',
-      fuelTypeId: '',
-      operatorId: '',
-      preparedBy: '',
-      refillLocation: '',
-      notes: '',
-    });
-  }, [companyVehicleId]);
 
   useEffect(() => {
     let ignore = false;
@@ -342,46 +348,34 @@ export default function CompanyVehicleQrDetailsPage() {
     return '-';
   }, [locationRows]);
 
-  const effectiveVehicleId = useMemo(
-    () => String(vehicleId || row?.vehicleId || row?.vehicle_id || ''),
-    [vehicleId, row?.vehicleId, row?.vehicle_id]
-  );
+  const effectiveVehicleId = String(row?.vehicleId || row?.vehicle_id || vehicleId || '');
 
   const refreshPreviousFuel = async () => {
-    if (!token || !companyVehicleId) {
-      setPreviousFuel(null);
-      return;
-    }
+    if (!token || !companyVehicleId) return;
+    setFuelLoading(true);
+    setFuelReadFailed(false);
     try {
       const latest = await vehicleFuelRecordService.latestByCompanyVehicle(token, companyVehicleId);
       setPreviousFuel(latest || null);
     } catch {
       setPreviousFuel(null);
+      setFuelReadFailed(true);
+    } finally {
+      setFuelLoading(false);
     }
   };
 
   useEffect(() => {
     refreshPreviousFuel();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, companyVehicleId]);
 
-  const liveKmDifference = useMemo(() => {
-    const prev = Number(previousFuel?.currentKm);
-    const curr = Number(fuelForm.currentKm);
-    if (!Number.isFinite(prev) || !Number.isFinite(curr)) return null;
-    return curr - prev;
-  }, [previousFuel?.currentKm, fuelForm.currentKm]);
-
-  const liveHrDifference = useMemo(() => {
-    const prev = Number(previousFuel?.currentHr);
-    const curr = Number(fuelForm.currentHr);
-    if (!Number.isFinite(prev) || !Number.isFinite(curr)) return null;
-    return curr - prev;
-  }, [previousFuel?.currentHr, fuelForm.currentHr]);
-  const invalidFuelKm = liveKmDifference != null && liveKmDifference < 0;
-  const invalidFuelHr = liveHrDifference != null && liveHrDifference < 0;
+  const liveKmDifference = meterDelta(previousFuel?.currentKm, fuelForm.currentKm);
+  const liveHrDifference = meterDelta(previousFuel?.currentHr, fuelForm.currentHr);
+  const invalidFuelKm = badMeter(fuelForm.currentKm) || liveKmDifference < 0;
+  const invalidFuelHr = badMeter(fuelForm.currentHr) || liveHrDifference < 0;
 
   const refreshRunningState = async () => {
+    const request = ++runningRequest.current;
     if (!token || !row?.companyId || !effectiveVehicleId) {
       setRunningState(null);
       return;
@@ -393,18 +387,20 @@ export default function CompanyVehicleQrDetailsPage() {
         companyId: row.companyId,
         vehicleId: effectiveVehicleId,
       });
-      setRunningState(payload || null);
+      if (request !== runningRequest.current) return;
+      if (!payload?.mode) throw Error('Running details are unavailable.');
+      setRunningState(payload);
     } catch (e) {
+      if (request !== runningRequest.current) return;
       setRunningError(e?.message || 'Failed to load running details state');
       setRunningState(null);
     } finally {
-      setRunningLoading(false);
+      if (request === runningRequest.current) setRunningLoading(false);
     }
   };
 
   useEffect(() => {
     refreshRunningState();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, row?.companyId, effectiveVehicleId]);
 
   useEffect(() => {
@@ -419,6 +415,7 @@ export default function CompanyVehicleQrDetailsPage() {
   }, [runningState?.suggestedProjectId]);
 
   const onTransferFormChange = (key, value) => {
+    if (key === 'requestedBaseLocationType') setLocationNameOptions([]);
     setTransferForm((prev) => {
       if (key === 'requestedBaseLocationType') {
         return {
@@ -450,6 +447,12 @@ export default function CompanyVehicleQrDetailsPage() {
     }
 
     const selectedLocation = locationNameOptions.find((x) => x.value === transferForm.requestedBaseLocationId);
+    if (!isOtherType(transferForm.requestedBaseLocationType) && !selectedLocation) {
+      setTransferError('Select a location from the current list.');
+      return;
+    }
+    if (writing.current) return;
+    writing.current = true;
     setTransferSaving(true);
     setTransferError('');
     setTransferSuccess('');
@@ -476,29 +479,33 @@ export default function CompanyVehicleQrDetailsPage() {
     } catch (e) {
       setTransferError(e?.message || 'Failed to submit transfer request');
     } finally {
+      writing.current = false;
       setTransferSaving(false);
     }
   };
 
   const submitFuelRecord = async () => {
     if (!token || !companyVehicleId) return;
+    if (fuelLoading || fuelReadFailed) return;
     if (!fuelForm.fuelDate) {
       setFuelError('Fuel date is required');
       return;
     }
-    if (!fuelForm.fuelQty || Number(fuelForm.fuelQty) <= 0) {
+    if (!Number.isFinite(Number(fuelForm.fuelQty)) || Number(fuelForm.fuelQty) <= 0) {
       setFuelError('Fuel quantity must be greater than zero');
       return;
     }
     if (invalidFuelKm) {
-      setFuelError('Current KM cannot be less than previous KM');
+      setFuelError('KM must be non-negative and at least the previous reading');
       return;
     }
     if (invalidFuelHr) {
-      setFuelError('Current HR cannot be less than previous HR');
+      setFuelError('HR must be non-negative and at least the previous reading');
       return;
     }
 
+    if (writing.current) return;
+    writing.current = true;
     setFuelSaving(true);
     setFuelError('');
     setFuelSuccess('');
@@ -507,7 +514,7 @@ export default function CompanyVehicleQrDetailsPage() {
         companyId: row?.companyId || null,
         companyCode: row?.companyCode || null,
         companyVehicleId,
-        vehicleId: vehicleId || null,
+        vehicleId: effectiveVehicleId || null,
         fuelDate: fuelForm.fuelDate,
         fuelQty: Number(fuelForm.fuelQty),
         currentKm: fuelForm.currentKm === '' ? null : Number(fuelForm.currentKm),
@@ -536,12 +543,16 @@ export default function CompanyVehicleQrDetailsPage() {
     } catch (e) {
       setFuelError(e?.message || 'Failed to save fuel record');
     } finally {
+      writing.current = false;
       setFuelSaving(false);
     }
   };
 
   const submitRunningStart = async () => {
+    if (runningLoading || runningState?.mode !== 'START_REQUIRED' || invalidStart) return;
     if (!token || !row?.companyId || !effectiveVehicleId) return;
+    if (writing.current) return;
+    writing.current = true;
     setRunningSaving(true);
     setRunningError('');
     setRunningSuccess('');
@@ -560,12 +571,16 @@ export default function CompanyVehicleQrDetailsPage() {
     } catch (e) {
       setRunningError(e?.message || 'Failed to save day start');
     } finally {
+      writing.current = false;
       setRunningSaving(false);
     }
   };
 
   const submitRunningEnd = async () => {
+    if (runningLoading || runningState?.mode !== 'END_REQUIRED' || invalidEndOdometer || invalidEndHourmeter) return;
     if (!token || !row?.companyId || !effectiveVehicleId) return;
+    if (writing.current) return;
+    writing.current = true;
     setRunningSaving(true);
     setRunningError('');
     setRunningSuccess('');
@@ -585,23 +600,18 @@ export default function CompanyVehicleQrDetailsPage() {
     } catch (e) {
       setRunningError(e?.message || 'Failed to save day end');
     } finally {
+      writing.current = false;
       setRunningSaving(false);
     }
   };
 
-  const calculatedDayDistance = useMemo(() => {
-    const start = Number(runningState?.record?.startOdometer);
-    const end = Number(runningForm.endOdometer);
-    if (!Number.isFinite(start) || !Number.isFinite(end)) return '';
-    return Math.max(end - start, 0).toFixed(2);
-  }, [runningState?.record?.startOdometer, runningForm.endOdometer]);
-
-  const calculatedDayHours = useMemo(() => {
-    const start = Number(runningState?.record?.startHourmeter);
-    const end = Number(runningForm.endHourmeter);
-    if (!Number.isFinite(start) || !Number.isFinite(end)) return '';
-    return Math.max(end - start, 0).toFixed(2);
-  }, [runningState?.record?.startHourmeter, runningForm.endHourmeter]);
+  const distance = meterDelta(runningState?.record?.startOdometer, runningForm.endOdometer);
+  const hours = meterDelta(runningState?.record?.startHourmeter, runningForm.endHourmeter);
+  const invalidStart = badMeter(runningForm.startOdometer) || badMeter(runningForm.startHourmeter);
+  const invalidEndOdometer = badMeter(runningForm.endOdometer) || distance < 0;
+  const invalidEndHourmeter = badMeter(runningForm.endHourmeter) || hours < 0;
+  const calculatedDayDistance = invalidEndOdometer ? null : distance?.toFixed(2);
+  const calculatedDayHours = invalidEndHourmeter ? null : hours?.toFixed(2);
 
   const projectLabelById = useMemo(
     () => Object.fromEntries(projectOptions.map((x) => [String(x.value), x.label])),
@@ -626,20 +636,6 @@ export default function CompanyVehicleQrDetailsPage() {
     [runningState?.dayRecords, projectLabelById, supervisorLabelById]
   );
 
-  const invalidEndOdometer = useMemo(() => {
-    const start = Number(runningState?.record?.startOdometer);
-    const end = Number(runningForm.endOdometer);
-    if (!Number.isFinite(start) || !Number.isFinite(end)) return false;
-    return end < start;
-  }, [runningState?.record?.startOdometer, runningForm.endOdometer]);
-
-  const invalidEndHourmeter = useMemo(() => {
-    const start = Number(runningState?.record?.startHourmeter);
-    const end = Number(runningForm.endHourmeter);
-    if (!Number.isFinite(start) || !Number.isFinite(end)) return false;
-    return end < start;
-  }, [runningState?.record?.startHourmeter, runningForm.endHourmeter]);
-
   return (
     <Box sx={{ p: 2 }}>
       <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 2, maxWidth: 980, mx: 'auto' }}>
@@ -655,7 +651,7 @@ export default function CompanyVehicleQrDetailsPage() {
         ) : null}
         {row ? (
           <>
-            <Tabs value={activeTab} onChange={(_, v) => setActiveTab(v)} variant="scrollable" allowScrollButtonsMobile>
+            <Tabs value={activeTab} onChange={(_, v) => { if (!writing.current) setActiveTab(v); }} variant="scrollable" allowScrollButtonsMobile>
               <Tab label="Vehicle Details" />
               <Tab label="Vehicle Transfer" />
               <Tab label="Fuel" />
@@ -679,13 +675,13 @@ export default function CompanyVehicleQrDetailsPage() {
               </Stack>
             </TabPanel>
 
-            <TabPanel value={activeTab} index={1}>
+            <TabPanel value={activeTab} index={1} busy={transferSaving}>
               <Stack spacing={2} sx={{ maxWidth: 560 }}>
                 <Typography><b>Current Location Name:</b> {currentLocationName}</Typography>
 
                 <FormControl fullWidth size="small">
-                  <InputLabel>Base Location Type</InputLabel>
-                  <Select
+                  <InputLabel id="base-location-type-label">Base Location Type</InputLabel>
+                  <Select labelId="base-location-type-label"
                     label="Base Location Type"
                     value={transferForm.requestedBaseLocationType}
                     onChange={(e) => onTransferFormChange('requestedBaseLocationType', e.target.value)}
@@ -715,8 +711,8 @@ export default function CompanyVehicleQrDetailsPage() {
                   />
                 ) : (
                   <FormControl fullWidth size="small" disabled={!transferForm.requestedBaseLocationType}>
-                    <InputLabel>Location Name</InputLabel>
-                    <Select
+                    <InputLabel id="location-name-label">Location Name</InputLabel>
+                    <Select labelId="location-name-label"
                       label="Location Name"
                       value={transferForm.requestedBaseLocationId}
                       onChange={(e) => onTransferFormChange('requestedBaseLocationId', e.target.value)}
@@ -742,9 +738,14 @@ export default function CompanyVehicleQrDetailsPage() {
               </Stack>
             </TabPanel>
 
-            <TabPanel value={activeTab} index={2}>
+            <TabPanel value={activeTab} index={2} busy={fuelSaving}>
               {fuelError ? <Alert severity="error" sx={{ mb: 2 }}>{fuelError}</Alert> : null}
               {fuelSuccess ? <Alert severity="success" sx={{ mb: 2 }}>{fuelSuccess}</Alert> : null}
+              {fuelReadFailed && (
+                <Alert severity="warning" action={<Button onClick={refreshPreviousFuel}>Retry readings</Button>}>
+                  Previous fuel readings could not be loaded.
+                </Alert>
+              )}
               {fuelLoading ? (
                 <Stack direction="row" spacing={1} alignItems="center">
                   <CircularProgress size={18} />
@@ -776,7 +777,7 @@ export default function CompanyVehicleQrDetailsPage() {
                   type="number"
                   value={fuelForm.currentKm}
                   error={invalidFuelKm}
-                  helperText={invalidFuelKm ? 'Current KM cannot be less than previous KM' : ''}
+                  helperText={invalidFuelKm ? 'KM must be non-negative and at least the previous reading' : ''}
                   onChange={(e) => setFuelForm((prev) => ({ ...prev, currentKm: e.target.value }))}
                 />
                 <Typography variant="body2" color="text.secondary">
@@ -789,15 +790,15 @@ export default function CompanyVehicleQrDetailsPage() {
                   type="number"
                   value={fuelForm.currentHr}
                   error={invalidFuelHr}
-                  helperText={invalidFuelHr ? 'Current HR cannot be less than previous HR' : ''}
+                  helperText={invalidFuelHr ? 'HR must be non-negative and at least the previous reading' : ''}
                   onChange={(e) => setFuelForm((prev) => ({ ...prev, currentHr: e.target.value }))}
                 />
                 <Typography variant="body2" color="text.secondary">
                   Previous HR: {previousFuel?.currentHr ?? '-'} | Difference: {liveHrDifference == null ? '-' : liveHrDifference}
                 </Typography>
                 <FormControl fullWidth size="small">
-                  <InputLabel>Fuel Type</InputLabel>
-                  <Select
+                  <InputLabel id="fuel-type-label">Fuel Type</InputLabel>
+                  <Select labelId="fuel-type-label"
                     label="Fuel Type"
                     value={fuelForm.fuelTypeId}
                     onChange={(e) => setFuelForm((prev) => ({ ...prev, fuelTypeId: e.target.value }))}
@@ -809,8 +810,8 @@ export default function CompanyVehicleQrDetailsPage() {
                   </Select>
                 </FormControl>
                 <FormControl fullWidth size="small">
-                  <InputLabel>Operator (Employee)</InputLabel>
-                  <Select
+                  <InputLabel id="operator-employee-label">Operator (Employee)</InputLabel>
+                  <Select labelId="operator-employee-label"
                     label="Operator (Employee)"
                     value={fuelForm.operatorId}
                     onChange={(e) => setFuelForm((prev) => ({ ...prev, operatorId: e.target.value }))}
@@ -822,8 +823,8 @@ export default function CompanyVehicleQrDetailsPage() {
                   </Select>
                 </FormControl>
                 <FormControl fullWidth size="small">
-                  <InputLabel>Prepared By (Employee)</InputLabel>
-                  <Select
+                  <InputLabel id="prepared-by-employee-label">Prepared By (Employee)</InputLabel>
+                  <Select labelId="prepared-by-employee-label"
                     label="Prepared By (Employee)"
                     value={fuelForm.preparedBy}
                     onChange={(e) => setFuelForm((prev) => ({ ...prev, preparedBy: e.target.value }))}
@@ -835,8 +836,8 @@ export default function CompanyVehicleQrDetailsPage() {
                   </Select>
                 </FormControl>
                 <FormControl fullWidth size="small">
-                  <InputLabel>Refill Location</InputLabel>
-                  <Select
+                  <InputLabel id="refill-location-label">Refill Location</InputLabel>
+                  <Select labelId="refill-location-label"
                     label="Refill Location"
                     value={fuelForm.refillLocation}
                     onChange={(e) => setFuelForm((prev) => ({ ...prev, refillLocation: e.target.value }))}
@@ -860,14 +861,14 @@ export default function CompanyVehicleQrDetailsPage() {
                 <Button
                   variant="contained"
                   onClick={submitFuelRecord}
-                  disabled={fuelSaving || fuelLoading || invalidFuelKm || invalidFuelHr}
+                  disabled={fuelSaving || fuelLoading || fuelReadFailed || invalidFuelKm || invalidFuelHr}
                 >
                   {fuelSaving ? 'Saving...' : 'Save Fuel Record'}
                 </Button>
               </Stack>
             </TabPanel>
 
-            <TabPanel value={activeTab} index={3}>
+            <TabPanel value={activeTab} index={3} busy={runningSaving}>
               {runningError ? <Alert severity="error" sx={{ mb: 2 }}>{runningError}</Alert> : null}
               {runningSuccess ? <Alert severity="success" sx={{ mb: 2 }}>{runningSuccess}</Alert> : null}
               {runningLoading ? (
@@ -876,7 +877,11 @@ export default function CompanyVehicleQrDetailsPage() {
                   <Typography>Loading running details...</Typography>
                 </Stack>
               ) : null}
-              {!runningLoading ? (
+              {!effectiveVehicleId && <Alert severity="warning">No matching vehicle is linked to this QR record.</Alert>}
+              {!runningLoading && !runningState && effectiveVehicleId && (
+                <Button onClick={refreshRunningState}>Retry running details</Button>
+              )}
+              {!runningLoading && runningState ? (
                 <Grid container spacing={2}>
                   <Grid size={{ xs: 12, md: 6 }}>
                     <Stack spacing={2}>
@@ -916,7 +921,7 @@ export default function CompanyVehicleQrDetailsPage() {
                             type="number"
                             value={runningForm.endOdometer}
                             error={invalidEndOdometer}
-                            helperText={invalidEndOdometer ? 'End odometer cannot be less than start odometer' : ''}
+                            helperText={invalidEndOdometer ? 'End odometer must be non-negative and at least the start reading' : ''}
                             onChange={(e) => setRunningForm((prev) => ({ ...prev, endOdometer: e.target.value }))}
                           />
                           <TextField
@@ -926,12 +931,12 @@ export default function CompanyVehicleQrDetailsPage() {
                             type="number"
                             value={runningForm.endHourmeter}
                             error={invalidEndHourmeter}
-                            helperText={invalidEndHourmeter ? 'End hour meter cannot be less than start hour meter' : ''}
+                            helperText={invalidEndHourmeter ? 'End hour meter must be non-negative and at least the start reading' : ''}
                             onChange={(e) => setRunningForm((prev) => ({ ...prev, endHourmeter: e.target.value }))}
                           />
                           <FormControl fullWidth size="small">
-                            <InputLabel>Work Type</InputLabel>
-                            <Select
+                            <InputLabel id="work-type-label">Work Type</InputLabel>
+                            <Select labelId="work-type-label"
                               label="Work Type"
                               value={runningForm.workTypeId}
                               onChange={(e) => setRunningForm((prev) => ({ ...prev, workTypeId: e.target.value }))}
@@ -952,8 +957,8 @@ export default function CompanyVehicleQrDetailsPage() {
                             onChange={(e) => setRunningForm((prev) => ({ ...prev, workDescription: e.target.value }))}
                           />
                           <FormControl fullWidth size="small">
-                            <InputLabel>Supervisor Approval</InputLabel>
-                            <Select
+                            <InputLabel id="supervisor-approval-label">Supervisor Approval</InputLabel>
+                            <Select labelId="supervisor-approval-label"
                               label="Supervisor Approval"
                               value={runningForm.supervisorApproval}
                               onChange={(e) => setRunningForm((prev) => ({ ...prev, supervisorApproval: e.target.value }))}
@@ -982,8 +987,8 @@ export default function CompanyVehicleQrDetailsPage() {
                             Current Location: {runningState?.currentLocationName || '-'}
                           </Typography>
                           <FormControl fullWidth size="small">
-                            <InputLabel>Project</InputLabel>
-                            <Select
+                            <InputLabel id="project-label">Project</InputLabel>
+                            <Select labelId="project-label"
                               label="Project"
                               value={runningForm.projectId}
                               disabled
@@ -1011,7 +1016,8 @@ export default function CompanyVehicleQrDetailsPage() {
                             value={runningForm.startHourmeter}
                             onChange={(e) => setRunningForm((prev) => ({ ...prev, startHourmeter: e.target.value }))}
                           />
-                          <Button variant="contained" onClick={submitRunningStart} disabled={runningSaving}>
+                          {invalidStart && <Alert severity="error">Enter non-negative meter readings.</Alert>}
+                          <Button variant="contained" onClick={submitRunningStart} disabled={runningSaving || invalidStart}>
                             {runningSaving ? 'Saving...' : 'Save Day Start'}
                           </Button>
                         </>

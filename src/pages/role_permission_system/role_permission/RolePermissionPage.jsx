@@ -1,3 +1,5 @@
+import { recordId, useWriteLock } from '../../../components/useWriteLock';
+import { useAccessList } from '../useAccessList';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -36,10 +38,9 @@ const EMPTY_FORM = {
 
 export default function RolePermissionPage() {
   const { token } = useAuth();
-  const [rows, setRows] = useState([]);
+  const { saving, locked, begin, finish } = useWriteLock();
   const [roles, setRoles] = useState([]);
   const [permissions, setPermissions] = useState([]);
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -57,7 +58,7 @@ export default function RolePermissionPage() {
   const roleOptions = useMemo(
     () => roles
       .map((r) => ({
-        value: String(r.role_id || ''),
+        value: recordId(r.role_id),
         label: `${r.role_name || '-'} (${r.role_code || '-'}) - ${r.company_code || '-'}`,
       }))
       .filter((x) => x.value),
@@ -67,7 +68,7 @@ export default function RolePermissionPage() {
   const permissionOptions = useMemo(
     () => permissions
       .map((p) => ({
-        value: String(p.permission_id || ''),
+        value: recordId(p.permission_id),
         label: `${p.permission_code || '-'} (${p.module_name || '-'})`,
       }))
       .filter((x) => x.value),
@@ -83,27 +84,15 @@ export default function RolePermissionPage() {
     setPermissions(Array.isArray(permissionRows) ? permissionRows : []);
   };
 
-  const loadRows = async () => {
-    if (!token) return;
-    setLoading(true);
-    setError('');
-    try {
-      const data = await rolePermissionService.list(token, {
-        role_name_like: roleNameSearch || undefined,
-        permission_code_like: permissionCodeSearch || undefined,
-        module_name: moduleFilter || undefined,
-        grant_type: grantTypeFilter || undefined,
-        sortBy: sortBy || undefined,
-        sortDir: sortDir || undefined,
-      });
-      setRows(Array.isArray(data) ? data : []);
-    } catch (e) {
-      setRows([]);
-      setError(e?.message || 'Failed to load role permissions');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const listParams = useMemo(() => ({
+    role_name_like: roleNameSearch || undefined,
+    permission_code_like: permissionCodeSearch || undefined,
+    module_name: moduleFilter || undefined,
+    grant_type: grantTypeFilter || undefined,
+    sortBy: sortBy || undefined,
+    sortDir: sortDir || undefined,
+  }), [roleNameSearch, permissionCodeSearch, moduleFilter, grantTypeFilter, sortBy, sortDir]);
+  const { rows, loading, loadError, reload } = useAccessList(token, rolePermissionService, listParams);
 
   useEffect(() => {
     let ignore = false;
@@ -118,34 +107,43 @@ export default function RolePermissionPage() {
     return () => { ignore = true; };
   }, [token]);
 
-  useEffect(() => {
-    loadRows();
-  }, [token, roleNameSearch, permissionCodeSearch, moduleFilter, grantTypeFilter, sortBy, sortDir]);
-
   const openAddDialog = () => {
+    if (locked.current) return;
+    setError('');
+    setSuccess('');
     setEditingKey({ role_id: '', permission_id: '' });
     setForm(EMPTY_FORM);
     setDialogOpen(true);
   };
 
   const openEditDialog = (row) => {
-    setEditingKey({ role_id: String(row?.role_id || ''), permission_id: String(row?.permission_id || '') });
+    if (locked.current) return;
+    setSuccess('');
+    setError('');
+    if (!recordId(row?.role_id) || !recordId(row?.permission_id)) return setError('Missing or invalid record ID. Refresh the list.');
+    setEditingKey({ role_id: recordId(row?.role_id), permission_id: recordId(row?.permission_id) });
     setForm({
-      role_id: String(row?.role_id || ''),
-      permission_id: String(row?.permission_id || ''),
-      grant_type: String(row?.grant_type || 'GRANT'),
+      role_id: recordId(row?.role_id),
+      permission_id: recordId(row?.permission_id),
+      grant_type: String(row?.grant_type || ''),
     });
     setDialogOpen(true);
   };
 
   const closeDialog = () => {
+    if (!locked.current) resetDialog();
+  };
+
+  const resetDialog = () => {
+    setError('');
     setDialogOpen(false);
     setEditingKey({ role_id: '', permission_id: '' });
     setForm(EMPTY_FORM);
   };
 
   const onSave = async () => {
-    if (!form.role_id || !form.permission_id) {
+    if (!['GRANT', 'DENY'].includes(form.grant_type)) return setError('Choose a grant type.');
+    if (!String(form.role_id ?? '').trim() || !String(form.permission_id ?? '').trim()) {
       setError('Role and Permission are required');
       return;
     }
@@ -154,8 +152,9 @@ export default function RolePermissionPage() {
     const payload = {
       role_id: form.role_id,
       permission_id: form.permission_id,
-      grant_type: form.grant_type || 'GRANT',
+      grant_type: form.grant_type,
     };
+    if (!token || !begin()) return;
     try {
       if (editingKey.role_id && editingKey.permission_id) {
         await rolePermissionService.update(token, editingKey.role_id, editingKey.permission_id, payload);
@@ -164,24 +163,31 @@ export default function RolePermissionPage() {
         await rolePermissionService.create(token, payload);
         setSuccess('Role permission created');
       }
-      closeDialog();
-      await loadRows();
+      resetDialog();
+      reload();
     } catch (e) {
       setError(e?.message || 'Failed to save role permission');
+    } finally {
+      finish();
     }
   };
 
   const onDelete = async (row) => {
-    const roleId = row?.role_id;
-    const permissionId = row?.permission_id;
+    const roleId = recordId(row?.role_id);
+    const permissionId = recordId(row?.permission_id);
     if (!roleId || !permissionId) return;
-    if (!window.confirm('Delete this role permission?')) return;
+    if (locked.current || !window.confirm('Delete this role permission?')) return;
+    if (!token || !begin()) return;
+    setError('');
+    setSuccess('');
     try {
       await rolePermissionService.remove(token, roleId, permissionId);
       setSuccess('Role permission deleted');
-      await loadRows();
+      reload();
     } catch (e) {
       setError(e?.message || 'Failed to delete role permission');
+    } finally {
+      finish();
     }
   };
 
@@ -189,29 +195,28 @@ export default function RolePermissionPage() {
 
   return (
     <Stack spacing={2}>
-      <Stack direction="row" justifyContent="space-between" alignItems="center">
-        <Typography variant="h5" fontWeight={700}>Role Permissions</Typography>
-        <Button variant="contained" onClick={openAddDialog}>Add Role Permission</Button>
+      <Stack direction={{ xs: 'column', sm: 'row' }} gap={1} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }}>
+        <Typography component="h1" variant="h5" fontWeight={700}>Role Permissions</Typography>
+        <Button variant="contained" disabled={saving || loading || !!loadError} onClick={openAddDialog}>Add Role Permission</Button>
       </Stack>
 
-      {error ? <Alert severity="error">{error}</Alert> : null}
+      {loadError && <Alert severity="warning" action={<Button onClick={reload}>Retry loading</Button>}>{loadError}</Alert>}
+      {!dialogOpen && error ? <Alert severity="error">{error}</Alert> : null}
       {success ? <Alert severity="success">{success}</Alert> : null}
 
       <Paper sx={{ p: 2 }}>
-        <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
+        <Stack sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))' }}>
           <TextField
             size="small"
             label="Role Name Search"
             value={roleNameSearch}
             onChange={(e) => setRoleNameSearch(e.target.value)}
-            sx={{ minWidth: 220 }}
           />
           <TextField
             size="small"
             label="Permission Code Search"
             value={permissionCodeSearch}
             onChange={(e) => setPermissionCodeSearch(e.target.value)}
-            sx={{ minWidth: 240 }}
           />
           <TextField
             select
@@ -219,7 +224,6 @@ export default function RolePermissionPage() {
             label="Module"
             value={moduleFilter}
             onChange={(e) => setModuleFilter(e.target.value)}
-            sx={{ minWidth: 200 }}
           >
             <MenuItem value="">All Modules</MenuItem>
             {moduleOptions.map((name) => <MenuItem key={name} value={name}>{name}</MenuItem>)}
@@ -230,7 +234,6 @@ export default function RolePermissionPage() {
             label="Grant Type"
             value={grantTypeFilter}
             onChange={(e) => setGrantTypeFilter(e.target.value)}
-            sx={{ minWidth: 180 }}
           >
             <MenuItem value="">All</MenuItem>
             <MenuItem value="GRANT">GRANT</MenuItem>
@@ -242,7 +245,6 @@ export default function RolePermissionPage() {
             label="Sort By"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value)}
-            sx={{ minWidth: 180 }}
           >
             <MenuItem value="role_name">Role Name</MenuItem>
             <MenuItem value="permission_code">Permission Code</MenuItem>
@@ -255,7 +257,6 @@ export default function RolePermissionPage() {
             label="Sort Dir"
             value={sortDir}
             onChange={(e) => setSortDir(e.target.value)}
-            sx={{ minWidth: 120 }}
           >
             <MenuItem value="asc">ASC</MenuItem>
             <MenuItem value="desc">DESC</MenuItem>
@@ -263,8 +264,8 @@ export default function RolePermissionPage() {
         </Stack>
       </Paper>
 
-      <TableContainer component={Paper}>
-        <Table size="small">
+      <TableContainer tabIndex={0} role="region" aria-label="Role Permissions records" component={Paper}>
+        <Table size="small" aria-label="Role Permissions">
           <TableHead>
             <TableRow>
               <TableCell>Role</TableCell>
@@ -286,12 +287,12 @@ export default function RolePermissionPage() {
                 <TableCell>{fmt(row.permission_description)}</TableCell>
                 <TableCell>{fmt(row.grant_type)}</TableCell>
                 <TableCell align="right">
-                  <IconButton size="small" color="primary" onClick={() => openEditDialog(row)}><EditRoundedIcon fontSize="small" /></IconButton>
-                  <IconButton size="small" color="error" onClick={() => onDelete(row)}><DeleteRoundedIcon fontSize="small" /></IconButton>
+                  <IconButton aria-label="Edit" disabled={saving || !recordId(row?.role_id) || !recordId(row?.permission_id)} size="small" color="primary" onClick={() => openEditDialog(row)}><EditRoundedIcon fontSize="small" /></IconButton>
+                  <IconButton aria-label="Delete" disabled={saving || !recordId(row?.role_id) || !recordId(row?.permission_id)} size="small" color="error" onClick={() => onDelete(row)}><DeleteRoundedIcon fontSize="small" /></IconButton>
                 </TableCell>
               </TableRow>
             ))}
-            {!loading && rows.length === 0 ? (
+            {!loading && !loadError && rows.length === 0 ? (
               <TableRow><TableCell colSpan={7} align="center">No role permissions found</TableCell></TableRow>
             ) : null}
           </TableBody>
@@ -301,8 +302,9 @@ export default function RolePermissionPage() {
       <Dialog open={dialogOpen} onClose={closeDialog} maxWidth="sm" fullWidth>
         <DialogTitle>{editingKey.role_id && editingKey.permission_id ? 'Edit Role Permission' : 'Add Role Permission'}</DialogTitle>
         <DialogContent>
+          {error && <Alert severity="error">{error}</Alert>}
           <Stack spacing={2} sx={{ mt: 1 }}>
-            <Autocomplete
+            <Autocomplete disabled={saving}
               options={roleOptions}
               value={roleOptions.find((r) => String(r.value) === String(form.role_id)) || null}
               onChange={(_, next) => setForm((p) => ({ ...p, role_id: next?.value || '' }))}
@@ -310,7 +312,7 @@ export default function RolePermissionPage() {
               renderInput={(params) => <TextField {...params} size="small" label="Role" />}
               isOptionEqualToValue={(a, b) => String(a?.value || '') === String(b?.value || '')}
             />
-            <Autocomplete
+            <Autocomplete disabled={saving}
               options={permissionOptions}
               value={permissionOptions.find((p) => String(p.value) === String(form.permission_id)) || null}
               onChange={(_, next) => setForm((p) => ({ ...p, permission_id: next?.value || '' }))}
@@ -318,7 +320,7 @@ export default function RolePermissionPage() {
               renderInput={(params) => <TextField {...params} size="small" label="Permission" />}
               isOptionEqualToValue={(a, b) => String(a?.value || '') === String(b?.value || '')}
             />
-            <TextField
+            <TextField disabled={saving}
               select
               size="small"
               label="Grant Type"
@@ -331,8 +333,8 @@ export default function RolePermissionPage() {
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={closeDialog}>Cancel</Button>
-          <Button variant="contained" onClick={onSave}>{editingKey.role_id && editingKey.permission_id ? 'Update' : 'Save'}</Button>
+          <Button disabled={saving} onClick={closeDialog}>Cancel</Button>
+          <Button disabled={saving} variant="contained" onClick={onSave}>{editingKey.role_id && editingKey.permission_id ? 'Update' : 'Save'}</Button>
         </DialogActions>
       </Dialog>
     </Stack>

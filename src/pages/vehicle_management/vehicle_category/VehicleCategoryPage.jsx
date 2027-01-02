@@ -80,8 +80,8 @@ export default function VehicleCategoryPage() {
         { key: 'isActive', label: 'Active', type: 'boolean' },
         ]}
         formFields={[
-        { key: 'categoryCode', label: 'Category Code' },
-        { key: 'categoryName', label: 'Category Name' },
+        { key: 'categoryCode', label: 'Category Code', required: true },
+        { key: 'categoryName', label: 'Category Name', required: true },
         { key: 'categoryTypeId', label: 'Category Type', type: 'autocomplete', options: typeFormOpts },
         { key: 'iconUrl', label: 'Icon URL' },
         { key: 'isActive', label: 'Is Active', type: 'boolean' },

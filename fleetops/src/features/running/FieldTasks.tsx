@@ -54,12 +54,12 @@ export function FieldTasks() {
       <details>
         <summary>{tr('Shift inspection')}</summary>
         <form
-          onSubmit={(ev) => {
+          onSubmit={async (ev) => {
             ev.preventDefault()
             const form = ev.currentTarget
             const fields = Object.fromEntries(new FormData(form)) as Record<string, string>
             if (
-              save(
+              await save(
                 (d) =>
                   post(
                     d,

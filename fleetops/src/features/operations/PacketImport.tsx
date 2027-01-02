@@ -58,9 +58,9 @@ export function PacketImport({ f }: { f: Feature }) {
       {!!rows.length && (
         <button
           className="primary"
-          onClick={() => {
+          onClick={async () => {
             if (
-              save(
+              await save(
                 (d) =>
                   rows.forEach((row, i) => {
                     try {

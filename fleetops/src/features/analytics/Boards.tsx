@@ -122,7 +122,13 @@ export function Boards({ arg }: { arg: string }) {
     available = boardsFor(actor)
   const name = available.find((k) => k.replace(' ', '-') === arg) || available[0]
   const params = new URLSearchParams(location.search)
-  const [month, setM] = useState(() => session.getItem('board-month') || day().slice(0, 7)),
+  const [month, setM] = useState(() => {
+      const stored = session.getItem('board-month')
+      const current = day().slice(0, 7)
+      return stored && /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(stored) && stored <= current
+        ? stored
+        : current
+    }),
     [site, setSite] = useState(() => session.getItem('board-project') || ''),
     [chosen, select] = useState(params.get('vehicle') || '')
   const project = ['Hire'].includes(name) || !db.projects.some((p) => p.id === site) ? '' : site
@@ -286,7 +292,7 @@ export function Boards({ arg }: { arg: string }) {
                 {!data.length ? (
                   <p className="block">No records in this scope</p>
                 ) : (
-                  <ResponsiveContainer>
+                  <ResponsiveContainer width="100%" height={259}>
                     <ComposedChart data={data} margin={{ top: 20, right: 9, left: 5, bottom: 4 }}>
                       <defs>
                         {series.map((i, j) => (

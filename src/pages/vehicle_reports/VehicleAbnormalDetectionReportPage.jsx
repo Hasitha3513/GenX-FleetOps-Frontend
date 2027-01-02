@@ -1,3 +1,6 @@
+import { useReportCompany } from './reportScope';
+import { matchesScope } from './reportRows';
+import { rowsFrom } from '../employee_hr_management/shared/hrCrudCommon';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -75,7 +78,10 @@ const toVehicleOption = (row = {}, sourceType) => {
 };
 
 export default function VehicleAbnormalDetectionReportPage() {
-  const { token } = useAuth();
+  const { token, auth } = useAuth();
+  const { companyId, company, error: scopeError } = useReportCompany(token, auth, true);
+  const code = auth?.companyCode || company?.companyCode || company?.company_code;
+  const [refresh, setRefresh] = useState(0);
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -91,50 +97,40 @@ export default function VehicleAbnormalDetectionReportPage() {
   const [rebuildMsg, setRebuildMsg] = useState('');
   const [rebuildSeverity, setRebuildSeverity] = useState('info');
 
-  const loadRows = async () => {
-    if (!token) return;
-    setLoading(true);
-    setError('');
-    try {
-      const params = {};
-      if (metricType) params.metricType = metricType;
-      if (selectedVehicleOption?.sourceType === 'COMPANY' && selectedVehicleOption?.companyVehicleId) {
-        params.companyVehicleId = selectedVehicleOption.companyVehicleId;
-      }
-      if (selectedVehicleOption?.sourceType === 'HIRED' && selectedVehicleOption?.hiredVehicleId) {
-        params.hiredVehicleId = selectedVehicleOption.hiredVehicleId;
-      }
-      const payload = await vehicleReportService.abnormalDetections(
-        token,
-        Object.keys(params).length ? params : undefined
-      );
-      setRows(Array.isArray(payload) ? payload.map(normalizeRow) : []);
-    } catch (e) {
-      setError(e?.message || 'Failed to load abnormal detections');
-      setRows([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    loadRows();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, metricType, selectedVehicleOption]);
+    if (!token || companyId === null) return;
+    let active = true;
+    setLoading(true);
+    setRows([]);
+    setError('');
+    const params = { companyId: companyId || undefined, metricType: metricType || undefined };
+    if (selectedVehicleOption?.sourceType === 'COMPANY') params.companyVehicleId = selectedVehicleOption.companyVehicleId;
+    if (selectedVehicleOption?.sourceType === 'HIRED') params.hiredVehicleId = selectedVehicleOption.hiredVehicleId;
+    vehicleReportService.abnormalDetections(token, params)
+      .then((payload) => {
+        if (active) setRows(rowsFrom(payload).filter((row) => matchesScope(row, companyId, code)).map(normalizeRow));
+      })
+      .catch((e) => {
+        if (active) setError(e?.message || 'Failed to load abnormal detections');
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [token, companyId, code, metricType, selectedVehicleOption, refresh]);
 
   useEffect(() => {
     let ignore = false;
     (async () => {
-      if (!token) return;
+      if (!token || companyId === null) return;
+      const params = companyId ? { companyId } : {};
       try {
         const [vehicleOptionsPayload, companyPayload, hiredPayload] = await Promise.all([
-          vehicleReportService.abnormalDetectionVehicleOptions(token).catch(() => []),
-          companyVehicleService.list(token, {}).catch(() => []),
-          hiredVehicleService.list(token, {}).catch(() => []),
+          vehicleReportService.abnormalDetectionVehicleOptions(token, params).catch(() => []),
+          companyVehicleService.list(token, params).catch(() => []),
+          hiredVehicleService.list(token, params).catch(() => []),
         ]);
-        const endpointOptions = Array.isArray(vehicleOptionsPayload) ? vehicleOptionsPayload : [];
-        const companyRows = Array.isArray(companyPayload) ? companyPayload : [];
-        const hiredRows = Array.isArray(hiredPayload) ? hiredPayload : [];
+        const endpointOptions = rowsFrom(vehicleOptionsPayload).filter((row) => matchesScope(row, companyId, code));
+        const companyRows = rowsFrom(companyPayload).filter((row) => matchesScope(row, companyId, code));
+        const hiredRows = rowsFrom(hiredPayload).filter((row) => matchesScope(row, companyId, code));
         const fallbackOptions = [
           ...companyRows.map((r) => toVehicleOption(r, 'COMPANY')),
           ...hiredRows.map((r) => toVehicleOption(r, 'HIRED')),
@@ -154,7 +150,7 @@ export default function VehicleAbnormalDetectionReportPage() {
       }
     })();
     return () => { ignore = true; };
-  }, [token]);
+  }, [token, companyId, code]);
 
   const filteredRows = useMemo(() => {
     if (!search.trim()) return rows;
@@ -172,21 +168,26 @@ export default function VehicleAbnormalDetectionReportPage() {
     );
   }, [rows, search]);
 
-  const openDetail = async (notificationId) => {
-    if (!token || !notificationId) return;
+  const openDetail = (notificationId) => {
     setSelectedId(notificationId);
     setDetailOpen(true);
     setDetailLoading(true);
     setDetail(null);
-    try {
-      const payload = await vehicleReportService.abnormalDetectionById(token, notificationId);
-      setDetail(payload ? normalizeDetail(payload) : null);
-    } catch (e) {
-      setDetail({ error: e?.message || 'Failed to load detail' });
-    } finally {
-      setDetailLoading(false);
-    }
   };
+
+  useEffect(() => {
+    if (!detailOpen || !selectedId || companyId === null) return;
+    let active = true;
+    vehicleReportService.abnormalDetectionById(token, selectedId, { companyId: companyId || undefined })
+      .then((payload) => {
+        if (!active) return;
+        if (!matchesScope(payload, companyId, code)) throw Error('Detail unavailable for this company.');
+        setDetail(normalizeDetail(payload));
+      })
+      .catch((e) => { if (active) setDetail({ error: e?.message || 'Failed to load detail' }); })
+      .finally(() => { if (active) setDetailLoading(false); });
+    return () => { active = false; };
+  }, [token, companyId, code, detailOpen, selectedId]);
 
   const rebuildPrediction = async () => {
     if (!token) return;
@@ -215,7 +216,7 @@ export default function VehicleAbnormalDetectionReportPage() {
       }
       setRebuildSeverity(severity);
       setRebuildMsg(message);
-      await loadRows();
+      setRefresh((n) => n + 1);
     } catch (e) {
       setRebuildSeverity('error');
       setRebuildMsg(e?.message || 'Rebuild failed');
@@ -224,6 +225,8 @@ export default function VehicleAbnormalDetectionReportPage() {
     }
   };
 
+  if (scopeError) return <Alert severity="error">{scopeError}</Alert>;
+  if (companyId === null) return <Typography role="status">Checking company…</Typography>;
   return (
     <Box sx={{ p: { xs: 2, md: 3 } }}>
       <Paper elevation={0} sx={{ borderRadius: 3, border: (t) => `1px solid ${t.palette.divider}`, overflow: 'hidden' }}>
@@ -271,8 +274,8 @@ export default function VehicleAbnormalDetectionReportPage() {
               renderInput={(params) => <TextField {...params} label="Vehicle (Company / Hired)" />}
             />
             <FormControl size="small" sx={{ width: { xs: '100%', md: 220 } }}>
-              <InputLabel>Metric Type</InputLabel>
-              <Select value={metricType} label="Metric Type" onChange={(e) => setMetricType(e.target.value)}>
+              <InputLabel id="metric-type-label">Metric Type</InputLabel>
+              <Select labelId="metric-type-label" value={metricType} label="Metric Type" onChange={(e) => setMetricType(e.target.value)}>
                 <MenuItem value="">All</MenuItem>
                 <MenuItem value="KMPL">KMPL</MenuItem>
                 <MenuItem value="HPL">HPL</MenuItem>

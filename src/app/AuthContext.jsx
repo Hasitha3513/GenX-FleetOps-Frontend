@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { clearApiCache, onUnauthorized } from '../services/apiClient';
 import { authService } from '../services/authService';
 
 const AuthContext = createContext(null);
@@ -8,20 +9,86 @@ const PING_INTERVAL_MS = 60 * 1000;
 const ACTIVE_WINDOW_MS = 5 * 60 * 1000;
 const ACTIVITY_THROTTLE_MS = 5 * 1000;
 
-export function AuthProvider({ children }) {
-  const [auth, setAuth] = useState(() => {
+function normalizeSession(value) {
+  if (typeof value?.sessionToken !== 'string' || !value.sessionToken.trim()) return null;
+  const session = { ...value };
+  for (const key of ['superAdmin', 'companyAdmin']) {
+    if (key in session) session[key] = [true, 1, 'true', '1'].includes(session[key]);
+  }
+  for (const key of ['password', 'password_plain', 'password_hash', 'passwordHash']) delete session[key];
+  return session;
+}
+
+function removeSession() {
+  try { localStorage.removeItem(KEY); } catch { /* Still end the in-memory session. */ }
+}
+
+function readSession() {
+  try {
     const raw = localStorage.getItem(KEY);
-    return raw ? JSON.parse(raw) : null;
-  });
+    if (!raw) return null;
+    const session = normalizeSession(JSON.parse(raw));
+    if (session) return session;
+  } catch {
+    // Storage may be unavailable or the session malformed.
+  }
+  removeSession();
+  return null;
+}
+
+export function AuthProvider({ children }) {
+  const [auth, setAuth] = useState(readSession);
+  const [sessionError, setSessionError] = useState('');
+
+  const changeSession = (next) => {
+    clearApiCache();
+    setSessionError('');
+    setAuth(next);
+  };
+
+  useEffect(() => {
+    const sync = (event) => {
+      if (event.key !== KEY && event.key !== null) return;
+      if (event.storageArea !== localStorage) return;
+      const next = readSession();
+      if (next?.sessionToken !== auth?.sessionToken) changeSession(next);
+      else setAuth(next);
+    };
+    window.addEventListener('storage', sync);
+    const unsubscribe = onUnauthorized((token) => {
+      if (token !== auth?.sessionToken) return;
+      const current = readSession();
+      if (current && current.sessionToken !== token) {
+        changeSession(current);
+        return;
+      }
+      removeSession();
+      changeSession(null);
+      setSessionError('Your session has ended. Sign in again.');
+    });
+    return () => {
+      window.removeEventListener('storage', sync);
+      unsubscribe();
+    };
+  }, [auth?.sessionToken]);
 
   const login = (payload) => {
-    setAuth(payload);
-    localStorage.setItem(KEY, JSON.stringify(payload));
+    const next = normalizeSession(payload);
+    if (!next) throw new Error('No valid session was returned. Sign in again.');
+    try {
+      localStorage.setItem(KEY, JSON.stringify(next));
+    } catch {
+      throw new Error('Cannot save your session. Allow browser storage and try again.');
+    }
+    changeSession(next);
   };
 
   const logout = () => {
-    setAuth(null);
-    localStorage.removeItem(KEY);
+    const current = readSession();
+    if (current && current.sessionToken !== auth?.sessionToken) return false;
+    removeSession();
+    changeSession(null);
+    return true;
   };
 
   const lastActivityAtRef = useRef(Date.now());
@@ -31,6 +98,10 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     if (!auth?.sessionToken) return undefined;
 
+    lastActivityAtRef.current = Date.now();
+    lastRecordedActivityAtRef.current = 0;
+    lastPingAtRef.current = 0;
+    let pending = false;
     const onActivity = () => {
       const now = Date.now();
       if (now - lastRecordedActivityAtRef.current < ACTIVITY_THROTTLE_MS) return;
@@ -43,21 +114,22 @@ export function AuthProvider({ children }) {
     const intervalId = window.setInterval(async () => {
       const now = Date.now();
       const isRecentlyActive = now - lastActivityAtRef.current <= ACTIVE_WINDOW_MS;
-      if (!isRecentlyActive) return;
+      if (pending || !isRecentlyActive) return;
       if (now - lastPingAtRef.current < PING_INTERVAL_MS) return;
+      pending = true;
       lastPingAtRef.current = now;
       try {
         const session = await authService.ping(auth.sessionToken);
-        if (session?.expiresAt) {
-          setAuth((prev) => {
-            if (!prev) return prev;
-            const next = { ...prev, expiresAt: session.expiresAt };
-            localStorage.setItem(KEY, JSON.stringify(next));
-            return next;
-          });
+        // A heartbeat must never recreate a session that another tab ended.
+        if (session?.expiresAt && readSession()?.sessionToken === auth.sessionToken) {
+          setAuth((prev) => prev?.sessionToken === auth.sessionToken
+            ? { ...prev, expiresAt: session.expiresAt }
+            : prev);
         }
       } catch {
-        // Ignore ping failures; regular API calls will surface auth errors if session is invalid.
+        // A network failure does not end the session. The API client handles 401.
+      } finally {
+        pending = false;
       }
     }, PING_INTERVAL_MS);
 
@@ -67,8 +139,8 @@ export function AuthProvider({ children }) {
     };
   }, [auth?.sessionToken]);
 
-  const value = useMemo(() => ({ auth, token: auth?.sessionToken, login, logout }), [auth]);
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  const value = useMemo(() => ({ auth, token: auth?.sessionToken, login, logout, sessionError }), [auth, sessionError]);
+  return <AuthContext.Provider key={auth?.sessionToken} value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

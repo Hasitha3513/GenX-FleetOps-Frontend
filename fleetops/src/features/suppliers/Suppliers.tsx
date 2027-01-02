@@ -40,14 +40,14 @@ export function Suppliers({ id }: { id: string }) {
         </Heading>
         <form
           className="card cpBox cpGrid"
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault()
             const form = new FormData(e.currentTarget),
               data = Object.fromEntries([...form].map(([k, v]) => [k, String(v).trim()]))
             data.types = form.getAll('types').join('|')
             let key = ''
             if (
-              save((d) => {
+              await save((d) => {
                 key = saveSupplier(d, actor, s?.id || '', data).id
               }, 'Supplier saved')
             ) {

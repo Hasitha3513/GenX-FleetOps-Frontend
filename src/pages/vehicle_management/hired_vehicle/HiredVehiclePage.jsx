@@ -34,11 +34,29 @@ export default function HiredVehiclePage() {
   const [overview, setOverview] = useState({ totalVehicles: 0, activeVehicles: 0, inactiveVehicles: 0, totalTypes: 0, totalBrands: 0, vehicleTypeCounts: [] });
   const [overviewLoading, setOverviewLoading] = useState(false);
 
+  const needsSuppliers = tab !== 0;
   useEffect(() => {
+    if (!token || !needsSuppliers) return;
+    let ignore = false;
+    hiredVehicleService.supplierOptions(token).then((data) => {
+      if (ignore) return;
+      setSuppliers(rowsFrom(data).map((s) => ({
+        supplierId: s.supplierId ?? s.supplier_id ?? s.id,
+        supplierCode: s.supplierCode || s.supplier_code || '',
+        supplierName: s.supplierName || s.supplier_name || '',
+        isActive: s.isActive ?? s.is_active ?? true,
+      })).filter((s) => s.supplierId != null && String(s.supplierId).trim()));
+    }).catch(() => {
+      if (!ignore) setSuppliers([]);
+    });
+    return () => { ignore = true; };
+  }, [token, needsSuppliers]);
+
+  useEffect(() => {
+    if (!token || tab !== 1) return;
+    let ignore = false;
     (async () => {
-      if (!token) return;
       const settled = await Promise.allSettled([
-        hiredVehicleService.supplierOptions(token),
         vehicleCategoryService.list(token, { sortBy: 'categoryName', sortDir: 'asc' }),
         vehicleManufacturerService.list(token, { sortBy: 'manufacturerName', sortDir: 'asc' }),
         vehicleModelService.list(token, { sortBy: 'modelName', sortDir: 'asc' }),
@@ -49,33 +67,29 @@ export default function HiredVehiclePage() {
         organizationService.enumValues('operational_status', { locale: 'en-US', activeOnly: true }),
         organizationService.enumValues('consumption_method', { locale: 'en-US', activeOnly: true }),
       ]);
+      if (ignore) return;
       const value = (idx) => (settled[idx]?.status === 'fulfilled' ? settled[idx].value : null);
-      setSuppliers(rowsFrom(value(0)).map((s) => ({
-        supplierId: s.supplierId || s.supplier_id || s.id,
-        supplierCode: s.supplierCode || s.supplier_code || '',
-        supplierName: s.supplierName || s.supplier_name || '',
-        isActive: s.isActive ?? s.is_active ?? true,
-      })).filter((s) => s.supplierId));
-      setCategories(rowsFrom(value(1)));
-      setManufacturers(rowsFrom(value(2)));
-      setVehicleModels(rowsFrom(value(3)));
-      setVehicleTypes(rowsFrom(value(4)));
-      setDistributors(rowsFrom(value(5)));
-      setOwnershipTypes(rowsFrom(value(6)).map((x) => ({
+      setCategories(rowsFrom(value(0)));
+      setManufacturers(rowsFrom(value(1)));
+      setVehicleModels(rowsFrom(value(2)));
+      setVehicleTypes(rowsFrom(value(3)));
+      setDistributors(rowsFrom(value(4)));
+      setOwnershipTypes(rowsFrom(value(5)).map((x) => ({
         id: x.id ?? x.typeId ?? x.type_id,
         code: x.code ?? x.typeCode ?? x.type_code,
         name: x.name ?? x.typeName ?? x.type_name,
       })).filter((x) => x.id != null));
-      setRegistrationLookupRows(rowsFrom(value(7)));
-      setOperationalStatuses(rowsFrom(value(8)));
-      setConsumptionMethods(rowsFrom(value(9)));
+      setRegistrationLookupRows(rowsFrom(value(6)));
+      setOperationalStatuses(rowsFrom(value(7)));
+      setConsumptionMethods(rowsFrom(value(8)));
     })();
-  }, [token]);
+    return () => { ignore = true; };
+  }, [token, tab]);
 
   useEffect(() => {
     let ignore = false;
     (async () => {
-      if (!token) return;
+      if (!token || tab !== 0) return;
       setOverviewLoading(true);
       try {
         const res = await hiredVehicleService.overview(token, null);
@@ -96,7 +110,7 @@ export default function HiredVehiclePage() {
       }
     })();
     return () => { ignore = true; };
-  }, [token]);
+  }, [token, tab]);
 
   const supplierById = useMemo(() => Object.fromEntries(suppliers.map((s) => [String(s.supplierId), s])), [suppliers]);
   const ownershipCodeById = useMemo(
@@ -222,7 +236,7 @@ export default function HiredVehiclePage() {
 
   return (
     <Box>
-      <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2 }}>
+      <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile sx={{ mb: 2 }}>
         <Tab label="Overview" />
         <Tab label="Hired Vehicle Details" />
         <Tab label="Hired Vehicle Profile" />

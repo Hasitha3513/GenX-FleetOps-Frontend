@@ -1,6 +1,6 @@
-import VehicleReportPlaceholderPage from './VehicleReportPlaceholderPage';
+import VehicleRegisterReport from './VehicleRegisterReport';
 
 export default function VehicleEmissionReportPage() {
-  return <VehicleReportPlaceholderPage title="Vehicle Emission Details Report" />;
+  return <VehicleRegisterReport kind="emission" title="Vehicle Emission Details Report" />;
 }
 

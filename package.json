@@ -10,10 +10,11 @@
     "test": "node --experimental-strip-types --test fleetops/tests/*.test.mjs",
     "build": "npm run typecheck:fleetops && vite build",
     "preview": "vite preview",
+    "lint:vms": "eslint src",
     "lint:fleetops": "eslint fleetops/src && node fleetops/tests/architecture.mjs",
     "test:ui": "vitest run fleetops/tests/unit --environment jsdom",
     "format:fleetops": "prettier --check fleetops/src",
-    "check:fleetops": "npm run lint:fleetops && npm run format:fleetops && npm test && npm run test:ui && npm run build"
+    "check:fleetops": "npm run lint:vms && npm run lint:fleetops && npm run format:fleetops && npm test && npm run test:ui && npm run build"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",
@@ -41,6 +42,7 @@
     "@vitejs/plugin-react": "^4.4.1",
     "axe-core": "4.10.3",
     "eslint": "9.39.4",
+    "globals": "14.0.0",
     "jsdom": "26.1.0",
     "prettier": "3.6.2",
     "typescript": "5.9.3",

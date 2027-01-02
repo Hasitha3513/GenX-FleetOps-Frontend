@@ -4,7 +4,8 @@ import os
 root=Path(__file__).resolve().parents[2]
 base=os.getenv('FLEET_URL','http://127.0.0.1:5173/fleetops/')
 with sync_playwright() as pw:
-    browser=pw.chromium.launch(executable_path=os.getenv('CHROMIUM'))
+    engine=os.getenv('FLEET_BROWSER','chromium')
+    browser=getattr(pw,engine).launch(executable_path=os.getenv(engine.upper()))
     p=browser.new_page(reduced_motion='reduce')
     p.goto(base+'?preview=super-admin')
     p.locator('.adminHero').wait_for()

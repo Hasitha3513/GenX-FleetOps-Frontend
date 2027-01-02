@@ -24,6 +24,13 @@ test('Senura first and returning login render ERP dashboard', async () => {
       disconnect() {}
     },
   )
+  // jsdom has no layout engine. Supply dimensions only for the chart measurement.
+  const measure = HTMLElement.prototype.getBoundingClientRect
+  const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function () {
+    return this.classList.contains('recharts-responsive-container')
+      ? new DOMRect(0, 0, 640, 204)
+      : measure.call(this)
+  })
   window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
   window.scrollTo = () => {}
   const navigate = vi.fn()
@@ -52,8 +59,10 @@ test('Senura first and returning login render ERP dashboard', async () => {
       timeout: 5000,
     })
     expect(page.getByText('Backup & restore')).toBeTruthy()
+    await waitFor(() => expect(page.container.querySelector('.recharts-surface')).toBeTruthy())
     page.unmount()
   }
+  bounds.mockRestore()
 }, 20000)
 test('expired sample login leads to platform reset for the same Senura database', async () => {
   vi.stubGlobal('crypto', webcrypto)

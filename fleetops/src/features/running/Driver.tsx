@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { usePreferences } from '../../stores/preferences'
 import { FieldTasks } from './FieldTasks'
 import { tr } from '../../enterprise/lang'
@@ -9,6 +10,16 @@ import { flush } from '../../enterprise/running'
 export function Driver() {
   const { save, open, actor, db } = useApp(),
     { lang, setLang: set } = usePreferences()
+  const [online, setOnline] = useState(navigator.onLine)
+  useEffect(() => {
+    const refresh = () => setOnline(navigator.onLine)
+    window.addEventListener('online', refresh)
+    window.addEventListener('offline', refresh)
+    return () => {
+      window.removeEventListener('online', refresh)
+      window.removeEventListener('offline', refresh)
+    }
+  }, [])
   const msg =
     lang === 'සිංහල'
       ? ['ධාවනය ආරම්භ කරන්න හෝ අවසන් කරන්න', 'කේතය කියවන්න', 'නැවත උත්සාහ කරන්න']
@@ -31,8 +42,8 @@ export function Driver() {
           <option>தமிழ்</option>
         </Select>
       </div>
-      <p className="muted">
-        {actor.name} · {tr(navigator.onLine ? 'Online' : 'Offline')} · {tr('Browser only')}
+      <p className="muted" role="status">
+        {actor.name} · {tr(online ? 'Online' : 'Offline')} · {tr('Browser only')}
       </p>
       {canAct(actor, db, 'post') && can(actor, db, 'scan') && (
         <div className="actions">
@@ -42,6 +53,7 @@ export function Driver() {
           </button>
           <button
             className="outline"
+            disabled={!online}
             onClick={() =>
               save((d) => {
                 if (!navigator.onLine) throw Error('Reconnect to retry')

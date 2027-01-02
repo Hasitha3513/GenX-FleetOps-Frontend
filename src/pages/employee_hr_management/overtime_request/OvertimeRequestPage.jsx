@@ -89,7 +89,23 @@ export default function OvertimeRequestPage() {
       ]}
       defaultFilters={{ companyId: '', employeeId: '', otDate_from: '', otDate_to: '', otTypeId: '', approved: '', sortBy: 'otDate', sortDir: 'desc' }}
       emptyForm={{ companyId: '', companyCode: '', employeeId: '', projectId: '', otDate: '', hours: '', otTypeId: '', approved: 'false', approvedBy: '', approvedAt: '' }}
-      normalizePayload={(f) => ({ companyId: opt(f.companyId), companyCode: req(f.companyCode), employeeId: opt(f.employeeId), projectId: opt(f.projectId), otDate: opt(f.otDate), hours: toDecimal(f.hours), otTypeId: toInt(f.otTypeId), approved: toBool(f.approved), approvedBy: opt(f.approvedBy), approvedAt: opt(f.approvedAt) })}
+      normalizePayload={(f) => {
+        if (!opt(f.companyId) || !opt(f.employeeId)) throw Error('Select a company and employee.');
+        if (!f.otDate) throw Error('Enter the overtime date.');
+        if (!Number.isFinite(Number(f.hours)) || Number(f.hours) <= 0) throw Error('Enter positive overtime hours.');
+        return {
+          companyId: opt(f.companyId),
+          companyCode: req(f.companyCode),
+          employeeId: opt(f.employeeId),
+          projectId: opt(f.projectId),
+          otDate: opt(f.otDate),
+          hours: toDecimal(f.hours),
+          otTypeId: toInt(f.otTypeId),
+          approved: toBool(f.approved),
+          approvedBy: opt(f.approvedBy),
+          approvedAt: opt(f.approvedAt),
+        };
+      }}
       onFormFieldChange={(next, key, value) => {
         if (key === 'companyId') {
           const c = companyById[String(value)];

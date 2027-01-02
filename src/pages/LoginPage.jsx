@@ -21,25 +21,16 @@ import { alpha, useTheme } from '@mui/material/styles';
 import { authService } from '../services/authService';
 import { useAuth } from '../app/AuthContext';
 import { useThemeMode } from '../app/ThemeContext';
-const USER_PREFS_KEY = 'vms_user_preferences';
-
-function resolveStartPage() {
-  try {
-    const raw = localStorage.getItem(USER_PREFS_KEY);
-    const parsed = raw ? JSON.parse(raw) : null;
-    return parsed?.startPage || '/';
-  } catch {
-    return '/';
-  }
-}
+import { readPreferences } from '../app/userPreferences';
+import { useWriteLock } from '../components/useWriteLock';
 
 export default function LoginPage() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-  const { auth, login } = useAuth();
+  const { auth, login, sessionError } = useAuth();
+  const [error, setError] = useState(sessionError || '');
+  const { saving: loading, begin, finish } = useWriteLock();
   const { mode, toggleTheme } = useThemeMode();
   const theme = useTheme();
   const navigate = useNavigate();
@@ -49,9 +40,9 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (auth?.sessionToken) {
-      navigate(resolveStartPage(), { replace: true });
+      navigate(readPreferences(auth).startPage, { replace: true });
     }
-  }, [auth, login, navigate]);
+  }, [auth, navigate]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -61,12 +52,11 @@ export default function LoginPage() {
       setError('Invalid credentials. Please check username and password.');
       return;
     }
-    setLoading(true);
+    if (!begin()) return;
     setError('');
     try {
       const data = await authService.login({ username: principal, password, userAgent: navigator.userAgent });
       login(data);
-      navigate(resolveStartPage());
     } catch (err) {
       const message = err?.message || 'Login failed';
       if (message.includes('Failed to fetch')) {
@@ -79,7 +69,7 @@ export default function LoginPage() {
         setError(message);
       }
     } finally {
-      setLoading(false);
+      finish();
     }
   };
 
@@ -88,8 +78,9 @@ export default function LoginPage() {
     : `radial-gradient(ellipse at 20% 50%, ${alpha(primary, 0.12)} 0%, transparent 60%), radial-gradient(ellipse at 80% 50%, ${alpha(secondary, 0.1)} 0%, transparent 60%), #f1f5f9`;
 
   return (
-    <Box sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: bgGradient, p: 2, position: 'relative' }}>
+    <Box component="main" sx={{ minHeight: '100vh', gridTemplateColumns: 'minmax(0, 1fr)', display: 'grid', placeItems: 'center', background: bgGradient, p: 2, pt: 8, position: 'relative' }}>
       <IconButton
+        aria-label={isDark ? 'Light Mode' : 'Dark Mode'}
         onClick={toggleTheme}
         sx={{ position: 'absolute', top: 16, right: 16, color: isDark ? theme.palette.warning.main : 'text.secondary', bgcolor: isDark ? alpha('#ffffff', 0.06) : alpha('#000000', 0.05), '&:hover': { bgcolor: isDark ? alpha('#ffffff', 0.12) : alpha('#000000', 0.1) } }}
       >
@@ -97,13 +88,13 @@ export default function LoginPage() {
       </IconButton>
 
       <Card sx={{ width: '100%', maxWidth: 420, borderRadius: 3 }}>
-        <CardContent sx={{ p: 4 }}>
+        <CardContent sx={{ p: { xs: 2, sm: 4 } }}>
           <Stack alignItems="center" spacing={1.5} sx={{ mb: 3 }}>
             <Box sx={{ width: 52, height: 52, borderRadius: 3, background: `linear-gradient(135deg, ${primary}, ${secondary})`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <LocalShippingRoundedIcon sx={{ color: '#fff', fontSize: 28 }} />
             </Box>
             <Box sx={{ textAlign: 'center' }}>
-              <Typography variant="h5" sx={{ fontWeight: 700 }}>Vehicle Management</Typography>
+              <Typography component="h1" variant="h5" sx={{ fontWeight: 700 }}>Vehicle Management</Typography>
               <Typography variant="body2" color="text.secondary">Sign in to your account</Typography>
             </Box>
           </Stack>
@@ -129,7 +120,7 @@ export default function LoginPage() {
               required fullWidth autoComplete="current-password"
               InputProps={{ endAdornment: (
                 <InputAdornment position="end">
-                  <IconButton size="small" onClick={() => setShowPass(!showPass)} edge="end">
+                  <IconButton aria-label={showPass ? 'Hide password' : 'Show password'} size="small" onClick={() => setShowPass(!showPass)} edge="end">
                     {showPass ? <VisibilityOffIcon fontSize="small" /> : <VisibilityIcon fontSize="small" />}
                   </IconButton>
                 </InputAdornment>

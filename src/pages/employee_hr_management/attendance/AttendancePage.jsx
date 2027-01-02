@@ -110,12 +110,30 @@ export default function AttendancePage() {
       ]}
       defaultFilters={{ companyId: '', employeeId: '', projectId: '', attendanceDate_from: '', attendanceDate_to: '', statusId: '', sortBy: 'attendanceDate', sortDir: 'desc' }}
       emptyForm={{ companyId: '', companyCode: '', employeeId: '', projectId: '', attendanceDate: '', statusId: '', checkInTime: '', checkOutTime: '', scheduledHours: '', actualHours: '', overtimeHours: '', latitudeIn: '', longitudeIn: '', latitudeOut: '', longitudeOut: '' }}
-      normalizePayload={(f) => ({
-        companyId: opt(f.companyId), companyCode: req(f.companyCode), employeeId: opt(f.employeeId), projectId: opt(f.projectId), attendanceDate: opt(f.attendanceDate),
-        statusId: toInt(f.statusId), checkInTime: opt(f.checkInTime), checkOutTime: opt(f.checkOutTime),
-        scheduledHours: toDecimal(f.scheduledHours), actualHours: toDecimal(f.actualHours), overtimeHours: toDecimal(f.overtimeHours),
-        latitudeIn: toDecimal(f.latitudeIn), longitudeIn: toDecimal(f.longitudeIn), latitudeOut: toDecimal(f.latitudeOut), longitudeOut: toDecimal(f.longitudeOut),
-      })}
+      normalizePayload={(f) => {
+        if (!opt(f.companyId) || !opt(f.employeeId)) throw Error('Select a company and employee.');
+        if (!f.attendanceDate) throw Error('Enter the attendance date.');
+        if ([f.scheduledHours, f.actualHours, f.overtimeHours].some((v) => opt(v) && (!Number.isFinite(Number(v)) || Number(v) < 0))) {
+          throw Error('Hours must be non-negative numbers.');
+        }
+        return {
+          companyId: opt(f.companyId),
+          companyCode: req(f.companyCode),
+          employeeId: opt(f.employeeId),
+          projectId: opt(f.projectId),
+          attendanceDate: opt(f.attendanceDate),
+          statusId: toInt(f.statusId),
+          checkInTime: opt(f.checkInTime),
+          checkOutTime: opt(f.checkOutTime),
+          scheduledHours: toDecimal(f.scheduledHours),
+          actualHours: toDecimal(f.actualHours),
+          overtimeHours: toDecimal(f.overtimeHours),
+          latitudeIn: toDecimal(f.latitudeIn),
+          longitudeIn: toDecimal(f.longitudeIn),
+          latitudeOut: toDecimal(f.latitudeOut),
+          longitudeOut: toDecimal(f.longitudeOut),
+        };
+      }}
       onFormFieldChange={(next, key, value) => {
         if (key === 'companyId') {
           const c = companyById[String(value)];

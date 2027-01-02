@@ -1,5 +1,7 @@
 # VMS-Frontend (React + MUI)
 
+See the [FE-20 frontend release review](fleetops/FRONTEND_RELEASE_REVIEW.md) for local verification, hosting requirements and pending integration checks.
+
 ## FleetOps frontend demo
 
 Install with Node.js 24 and `npm ci` at the repository root. Run `npm run dev:fleetops` to open [FleetOps](http://localhost:5173/fleetops/) directly or use the **Open FleetOps demo** link on the VMS login screen. The existing VMS dashboard links to the same demo.

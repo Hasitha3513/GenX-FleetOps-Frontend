@@ -11,6 +11,7 @@ import {
   Alert,
   Autocomplete,
   Avatar,
+  Button,
   Divider,
   Box,
   Chip,
@@ -139,6 +140,7 @@ export default function EmployeeDetailsPage() {
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
 
   useEffect(() => {
+    let ignore = false;
     const load = async () => {
       if (!token) return;
       setLoadingError('');
@@ -151,6 +153,7 @@ export default function EmployeeDetailsPage() {
             name: c.companyName ?? c.company_name,
           }))
           .filter((c) => !!asUuidOrEmpty(c.id));
+        if (ignore) return;
         setCompanies(companyRows);
         if (!selectedCompanyId && companyRows.length === 1) {
           setSelectedCompanyId(asUuidOrEmpty(companyRows[0].id));
@@ -167,6 +170,7 @@ export default function EmployeeDetailsPage() {
           organizationService.listDepartments(token, { activeOnly: true }),
         ]);
 
+        if (ignore) return;
         if (hrResult.status === 'fulfilled') setLookups(hrResult.value || {});
         else setLookups({});
 
@@ -191,55 +195,44 @@ export default function EmployeeDetailsPage() {
           );
         } else setDepartments([]);
       } catch (e) {
+        if (ignore) return;
         setLoadingError(e?.message || 'Failed to load employee detail lookups');
         setCompanies([]);
       }
     };
     load();
+    return () => { ignore = true; };
   }, [token, auth?.companyCode]);
 
+  const [scopeError, setScopeError] = useState('');
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
-    const loadProjects = async () => {
-      if (!token) return;
-      try {
-        const companyId = asUuidOrEmpty(selectedCompanyId);
-        const rows = rowsFrom(await organizationService.listProjects(token, { companyId: companyId || undefined }));
-        setProjects(rows);
-      } catch {
-        setProjects([]);
-      }
-    };
-    loadProjects();
-  }, [token, selectedCompanyId]);
-
-  useEffect(() => {
-    const loadSkills = async () => {
-      if (!token) return;
-      try {
-        const companyId = asUuidOrEmpty(selectedCompanyId);
-        const rows = rowsFrom(await employeeSkillService.list(token, { companyId: companyId || undefined, limit: 200 }));
-        setSkills(rows);
-      } catch {
-        setSkills([]);
-      }
-    };
-    loadSkills();
-  }, [token, selectedCompanyId]);
-
-  useEffect(() => {
-    const loadEmployees = async () => {
-      if (!token) return;
-      try {
-        const rows = rowsFrom(await employeeService.listEmployees(token, { companyId: asUuidOrEmpty(selectedCompanyId) || null }))
-          .map(normalizeEmployeeRow)
-          .filter((e) => !!asUuidOrEmpty(e.employeeId));
-        setEmployees(rows);
-      } catch {
-        setEmployees([]);
-      }
-    };
-    loadEmployees();
-  }, [token, selectedCompanyId]);
+    const companyId = asUuidOrEmpty(selectedCompanyId);
+    let ignore = false;
+    setScopeError('');
+    setProjects([]);
+    setSkills([]);
+    setEmployees([]);
+    if (!token || !companyId) return;
+    const scopedRows = (result) => rowsFrom(result.value).filter((row) => {
+      const owner = row.companyId ?? row.company_id;
+      return owner == null || String(owner).toLowerCase() === companyId.toLowerCase();
+    });
+    Promise.allSettled([
+      organizationService.listProjects(token, { companyId }),
+      employeeSkillService.list(token, { companyId, limit: 200 }),
+      employeeService.listEmployees(token, { companyId }),
+    ]).then(([project, skill, people]) => {
+      if (ignore) return;
+      setProjects(scopedRows(project));
+      setSkills(scopedRows(skill));
+      setEmployees(scopedRows(people).map(normalizeEmployeeRow).filter((e) => asUuidOrEmpty(e.employeeId)));
+      const missing = ['projects', 'skills', 'employees'].filter((_, i) =>
+        [project, skill, people][i].status === 'rejected');
+      if (missing.length) setScopeError('Unable to load ' + missing.join(', ') + ' for the selected company.');
+    });
+    return () => { ignore = true; };
+  }, [token, selectedCompanyId, retry]);
 
   const companyMap = useMemo(() => {
     const out = {};
@@ -581,7 +574,7 @@ export default function EmployeeDetailsPage() {
   return (
     <Stack spacing={2}>
       <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 1 }}>
-        <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems={{ xs: 'stretch', md: 'center' }} justifyContent="space-between">
+        <Stack direction="row" useFlexGap flexWrap="wrap" gap={2} alignItems="center" justifyContent="space-between">
           <Stack direction="row" spacing={1.5} alignItems="center">
             <Box sx={{ width: 40, height: 40, borderRadius: 1, background: `linear-gradient(135deg, ${theme.palette.primary.main}, ${theme.palette.secondary.main})`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <ManageAccountsRoundedIcon sx={{ color: '#fff' }} />
@@ -591,7 +584,7 @@ export default function EmployeeDetailsPage() {
               <Typography variant="caption" color="text.secondary">Search one employee, view overview, and manage related records</Typography>
             </Box>
           </Stack>
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ minWidth: { md: 620 }, width: { xs: '100%', md: 'auto' } }}>
+          <Box sx={{ display: 'grid', gap: 1.5, flex: '1 1 680px', minWidth: 0, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))' }}>
             <Autocomplete
               options={companyOptions}
               value={selectedCompanyOption}
@@ -599,18 +592,20 @@ export default function EmployeeDetailsPage() {
               getOptionLabel={(option) => option?.label || ''}
               isOptionEqualToValue={(option, value) => option?.value === value?.value}
               renderInput={(params) => <TextField {...params} label="Company" size="small" />}
-              sx={{ minWidth: 220 }}
+              sx={{ minWidth: 0 }}
             />
-            <TextField size="small" label="Search Employee" value={q} onChange={(e) => setQ(e.target.value)} sx={{ minWidth: 180 }} />
+            <TextField size="small" label="Search Employee" value={q} onChange={(e) => setQ(e.target.value)} sx={{ minWidth: 0 }} />
             <Autocomplete
+              disabled={!selectedCompanyId}
               options={employeeOptions}
               value={employeeOptions.find((x) => x.value === selectedEmployeeId) || null}
               onChange={(_, x) => setSelectedEmployeeId(x?.value || '')}
               renderInput={(params) => <TextField {...params} label="Employee" size="small" />}
-              sx={{ minWidth: 320 }}
+              sx={{ minWidth: 0 }}
             />
-          </Stack>
+          </Box>
         </Stack>
+        {scopeError && <Alert severity="warning" action={<Button onClick={() => setRetry((n) => n + 1)}>Retry loading</Button>}>{scopeError}</Alert>}
         {loadingError && <Alert severity="error" sx={{ mt: 2 }}>{loadingError}</Alert>}
       </Paper>
 
@@ -626,7 +621,7 @@ export default function EmployeeDetailsPage() {
         ) : (
           <Alert severity="info">Select an employee to load details data.</Alert>
         )}
-        <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mt: 1 }}>
+        <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile sx={{ mt: 1 }}>
           <Tab value="overview" label="Employee Overview" />
           <Tab value="education" label="Employee Education" />
           <Tab value="skill" label="Employee Skill Assessment" />

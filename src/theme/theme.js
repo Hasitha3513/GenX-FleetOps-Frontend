@@ -1,4 +1,4 @@
-import { alpha, createTheme } from '@mui/material/styles';
+import { alpha, createTheme, darken } from '@mui/material/styles';
 
 const COLOR_PRESETS = {
   ocean: { primary: '#2563eb', secondary: '#0ea5e9' },
@@ -51,6 +51,17 @@ export function buildTheme(input) {
   const primary = preset.primary;
   const secondary = preset.secondary;
 
+  const buttonBackground = `linear-gradient(135deg, ${darken(primary, 0.16)}, ${darken(secondary, 0.36)})`;
+  const reducedMotion = {
+    '*, *::before, *::after': {
+      transitionDuration: '0s !important',
+      animationDuration: '0.01ms !important',
+      animationIterationCount: '1 !important',
+      scrollBehavior: 'auto !important',
+    },
+    '.MuiButton-root:hover': { transform: 'none !important' },
+  };
+
   return createTheme({
     palette: {
       mode: prefs.mode,
@@ -66,7 +77,7 @@ export function buildTheme(input) {
       },
       success: { main: '#10b981', light: alpha('#10b981', 0.1) },
       warning: { main: '#f59e0b', light: alpha('#f59e0b', 0.1) },
-      error: { main: '#ef4444', light: alpha('#ef4444', 0.1) },
+      error: { main: isLight ? '#b91c1c' : '#fca5a5', light: alpha('#ef4444', 0.1) },
       info: { main: '#06b6d4', light: alpha('#06b6d4', 0.1) },
       background: {
         default: isLight ? '#f8fafc' : '#0a0f1e',
@@ -98,6 +109,13 @@ export function buildTheme(input) {
     components: {
       MuiCssBaseline: {
         styleOverrides: {
+          ...(prefs.reducedMotion ? reducedMotion : { '@media (prefers-reduced-motion: reduce)': reducedMotion }),
+          'a:focus-visible, .MuiButtonBase-root.Mui-focusVisible, [tabindex="0"]:focus-visible': {
+            outline: '3px solid ' + (isLight ? '#1d4ed8' : '#93c5fd'),
+            outlineOffset: '2px',
+          },
+          '.MuiButtonBase-root, a, input, [tabindex]': { scrollMarginTop: 76 },
+          '.MuiTableContainer-root:focus-visible': { outlineOffset: '-3px' },
           body: {
             scrollbarWidth: 'thin',
             '&::-webkit-scrollbar': { width: '6px' },
@@ -140,17 +158,18 @@ export function buildTheme(input) {
             },
           },
           containedPrimary: {
-            background: `linear-gradient(135deg, ${primary} 0%, ${secondary} 100%)`,
+            color: '#fff',
+            '&.Mui-disabled': { backgroundImage: 'none' },
+            background: buttonBackground,
             boxShadow: isLight
               ? `0 2px 8px ${alpha(primary, 0.25)}, 0 1px 3px ${alpha(primary, 0.15)}`
               : `0 4px 12px ${alpha(primary, 0.35)}, 0 2px 6px ${alpha(primary, 0.2)}`,
             '&:hover': {
-              background: `linear-gradient(135deg, ${primary} 0%, ${secondary} 100%)`,
+              background: buttonBackground,
               boxShadow: isLight
                 ? `0 4px 12px ${alpha(primary, 0.3)}, 0 2px 6px ${alpha(primary, 0.2)}`
                 : `0 6px 16px ${alpha(primary, 0.4)}, 0 3px 8px ${alpha(primary, 0.25)}`,
               transform: 'translateY(-2px)',
-              filter: 'brightness(1.05)',
             },
           },
           outlined: {
@@ -282,15 +301,15 @@ export function buildTheme(input) {
           },
           standardError: {
             backgroundColor: isLight ? alpha('#ef4444', 0.1) : alpha('#ef4444', 0.15),
-            color: isLight ? '#dc2626' : '#f87171',
+            color: isLight ? '#b91c1c' : '#f87171',
           },
           standardWarning: {
             backgroundColor: isLight ? alpha('#f59e0b', 0.1) : alpha('#f59e0b', 0.15),
-            color: isLight ? '#d97706' : '#fbbf24',
+            color: isLight ? '#92400e' : '#fbbf24',
           },
           standardInfo: {
             backgroundColor: isLight ? alpha('#06b6d4', 0.1) : alpha('#06b6d4', 0.15),
-            color: isLight ? '#0891b2' : '#22d3ee',
+            color: isLight ? '#155e75' : '#22d3ee',
           },
         },
       },
@@ -313,9 +332,27 @@ export function buildTheme(input) {
           },
         },
       },
+      MuiLinearProgress: { defaultProps: { 'aria-label': 'Loading' } },
+      MuiCircularProgress: { defaultProps: { 'aria-label': 'Loading' } },
+      MuiIconButton: {
+        styleOverrides: {
+          root: { '@media (max-width: 599px)': { minWidth: 40, minHeight: 40 } },
+        },
+      },
+      MuiDialogActions: {
+        styleOverrides: {
+          root: { flexWrap: 'wrap', rowGap: 8 },
+        },
+      },
       MuiDialog: {
         styleOverrides: {
           paper: {
+            '@media (max-width: 599px)': {
+              margin: 12, maxHeight: 'calc(100dvh - 24px)',
+              '&.MuiDialog-paperFullWidth': { width: 'calc(100% - 24px)' },
+              '&.MuiDialog-paperFullScreen': { margin: 0, width: '100%', maxHeight: '100%' },
+              '& .MuiDialogContent-root, & .MuiDialogTitle-root': { paddingInline: 16 },
+            },
             boxShadow: isLight
               ? '0 25px 50px rgba(0,0,0,0.15), 0 10px 20px rgba(0,0,0,0.1)'
               : '0 25px 50px rgba(0,0,0,0.5), 0 10px 20px rgba(0,0,0,0.3)',

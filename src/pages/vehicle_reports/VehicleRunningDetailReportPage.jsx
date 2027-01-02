@@ -1,3 +1,5 @@
+import { matchesScope, summaryRows } from './reportRows';
+import { escapeText } from './reportOutput';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -23,7 +25,7 @@ import PrintRoundedIcon from '@mui/icons-material/PrintRounded';
 import { useAuth } from '../../app/AuthContext';
 import { vehicleReportService } from '../../services/vehicle_reports/vehicleReportService';
 import { vehicleRunningLogService } from '../../services/vehicle_management/vehicle_running_log/vehicleRunningLogService';
-import { organizationService } from '../../services/organizationService';
+import { useReportCompany } from './reportScope';
 import { rowsFrom } from '../employee_hr_management/shared/hrCrudCommon';
 
 const fmt = (value) => (value == null || value === '' ? '-' : String(value));
@@ -32,12 +34,6 @@ const fmtDate = (value) => {
   if (!value) return '-';
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? String(value) : d.toISOString().slice(0, 10);
-};
-
-const toMonthInput = (d) => {
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  return `${year}-${month}`;
 };
 
 const monthBounds = (monthValue) => {
@@ -95,10 +91,12 @@ export default function VehicleRunningDetailReportPage() {
   const { token, auth } = useAuth();
 
   const [tab, setTab] = useState(0);
-  const [companyId, setCompanyId] = useState('');
+  const { companyId, error: scopeError } = useReportCompany(token, auth);
+  const code = auth?.companyCode;
   const [vehicleOptions, setVehicleOptions] = useState([]);
   const [selectedVehicleId, setSelectedVehicleId] = useState('');
 
+  const [blocked, setBlocked] = useState(false);
   const [dashboardRows, setDashboardRows] = useState([]);
   const [dashboardLoading, setDashboardLoading] = useState(false);
   const [dashboardError, setDashboardError] = useState('');
@@ -106,16 +104,12 @@ export default function VehicleRunningDetailReportPage() {
   const [dayWiseLoading, setDayWiseLoading] = useState(false);
   const [dayWiseError, setDayWiseError] = useState('');
 
-  const today = useMemo(() => new Date(), []);
-  const firstDayOfMonth = useMemo(() => {
-    const d = new Date();
-    d.setDate(1);
-    return d.toISOString().slice(0, 10);
-  }, []);
-  const [dateFrom, setDateFrom] = useState(firstDayOfMonth);
-  const [dateTo, setDateTo] = useState(today.toISOString().slice(0, 10));
-
-  const [monthValue, setMonthValue] = useState(toMonthInput(new Date()));
+  const [today] = useState(() => new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Asia/Colombo', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).format(new Date()));
+  const [dateFrom, setDateFrom] = useState(today.slice(0, 7) + '-01');
+  const [dateTo, setDateTo] = useState(today);
+  const [monthValue, setMonthValue] = useState(today.slice(0, 7));
   const [monthlyRows, setMonthlyRows] = useState([]);
   const [monthlyLoading, setMonthlyLoading] = useState(false);
   const [monthlyError, setMonthlyError] = useState('');
@@ -126,34 +120,12 @@ export default function VehicleRunningDetailReportPage() {
   useEffect(() => {
     let ignore = false;
     (async () => {
-      if (!token) return;
-      try {
-        let resolvedCompanyId = auth?.companyId ? String(auth.companyId) : '';
-        if (!resolvedCompanyId && auth?.companyCode) {
-          const companies = rowsFrom(await organizationService.listCompanies(token, {
-            activeOnly: false,
-            companyCode_like: auth.companyCode,
-          }));
-          const own = companies.find((c) => String(c.companyCode || '').toLowerCase() === String(auth.companyCode || '').toLowerCase()) || companies[0];
-          if (own?.companyId) resolvedCompanyId = String(own.companyId);
-        }
-        if (!ignore) setCompanyId(resolvedCompanyId || '');
-      } catch {
-        if (!ignore) setCompanyId('');
-      }
-    })();
-    return () => { ignore = true; };
-  }, [token, auth?.companyId, auth?.companyCode]);
-
-  useEffect(() => {
-    let ignore = false;
-    (async () => {
-      if (!token) return;
+      if (!token || companyId === null) return;
       try {
         const vehiclesRaw = await vehicleReportService.runningDetailVehicleOptions(token, {
           companyId: companyId || undefined,
         });
-        const merged = rowsFrom(vehiclesRaw).map((v) => ({
+        const merged = rowsFrom(vehiclesRaw).filter((row) => matchesScope(row, companyId, code)).map((v) => ({
           vehicleId: String(v.vehicleId || ''),
           runningVehicleId: String(v.runningVehicleId || v.vehicleId || ''),
           vehicleSource: v.vehicleSource || 'Vehicle',
@@ -182,7 +154,7 @@ export default function VehicleRunningDetailReportPage() {
       }
     })();
     return () => { ignore = true; };
-  }, [token, companyId]);
+  }, [token, companyId, code]);
 
   const selectedVehicle = useMemo(
     () => vehicleOptions.find((x) => x.vehicleId === selectedVehicleId) || null,
@@ -196,10 +168,13 @@ export default function VehicleRunningDetailReportPage() {
   useEffect(() => {
     let ignore = false;
     (async () => {
-      if (!token || !queryVehicleId) {
+      if (!token || companyId === null || !queryVehicleId) {
         setDashboardRows([]);
+        setDashboardLoading(false);
+        setDashboardError('');
         return;
       }
+      setDashboardRows([]);
       setDashboardLoading(true);
       setDashboardError('');
       try {
@@ -212,7 +187,7 @@ export default function VehicleRunningDetailReportPage() {
           sortDir: 'asc',
         };
         const res = await vehicleReportService.runningDetail(token, params);
-        if (!ignore) setDashboardRows(Array.isArray(res) ? res : []);
+        if (!ignore) setDashboardRows(summaryRows(res, companyId, code));
       } catch (e) {
         if (!ignore) setDashboardError(e?.message || 'Failed to load vehicle running details');
       } finally {
@@ -220,15 +195,18 @@ export default function VehicleRunningDetailReportPage() {
       }
     })();
     return () => { ignore = true; };
-  }, [token, companyId, queryVehicleId, dateFrom, dateTo]);
+  }, [token, companyId, code, queryVehicleId, dateFrom, dateTo]);
 
   useEffect(() => {
     let ignore = false;
     (async () => {
-      if (!token || !queryVehicleId) {
+      if (!token || companyId === null || !queryVehicleId) {
         setDayWiseRows([]);
+        setDayWiseLoading(false);
+        setDayWiseError('');
         return;
       }
+      setDayWiseRows([]);
       setDayWiseLoading(true);
       setDayWiseError('');
       try {
@@ -238,7 +216,7 @@ export default function VehicleRunningDetailReportPage() {
           fromDate: dateFrom || undefined,
           toDate: dateTo || undefined,
         });
-        if (!ignore) setDayWiseRows(Array.isArray(res) ? res : []);
+        if (!ignore) setDayWiseRows(summaryRows(res, companyId, code));
       } catch (e) {
         if (!ignore) setDayWiseError(e?.message || 'Failed to load day-wise chart data');
       } finally {
@@ -246,15 +224,18 @@ export default function VehicleRunningDetailReportPage() {
       }
     })();
     return () => { ignore = true; };
-  }, [token, companyId, queryVehicleId, dateFrom, dateTo]);
+  }, [token, companyId, code, queryVehicleId, dateFrom, dateTo]);
 
   useEffect(() => {
     let ignore = false;
     (async () => {
-      if (!token || !queryVehicleId) {
+      if (!token || companyId === null || !queryVehicleId) {
         setMonthlyRows([]);
+        setMonthlyLoading(false);
+        setMonthlyError('');
         return;
       }
+      setMonthlyRows([]);
       setMonthlyLoading(true);
       setMonthlyError('');
       try {
@@ -263,55 +244,44 @@ export default function VehicleRunningDetailReportPage() {
           vehicleId: queryVehicleId,
           month: monthValue,
         };
-        const res = await vehicleReportService.runningDetailMonthly(token, params);
-        const parsed = Array.isArray(res) ? res : [];
-        if (parsed.length > 0) {
-          if (!ignore) setMonthlyRows(parsed);
+        // Fall back to the daily source when monthly analysis is unavailable.
+        const res = await vehicleReportService.runningDetailMonthly(token, params).catch(() => []);
+        if (ignore) return;
+        const parsed = summaryRows(res ?? [], companyId, code);
+        if (parsed.length) {
+          setMonthlyRows(parsed);
         } else {
-          // Fallback: aggregate from running-details endpoint (source: vehicle_running_log).
           const bounds = monthBounds(monthValue);
+          if (!bounds) throw Error('Select a valid month.');
           const dailyRes = await vehicleReportService.runningDetail(token, {
             companyId: companyId || undefined,
             vehicleId: queryVehicleId,
-            startLogDate_from: bounds?.from,
-            startLogDate_to: bounds?.to,
+            startLogDate_from: bounds.from,
+            startLogDate_to: bounds.to,
             sortBy: 'startLogDate',
             sortDir: 'asc',
           });
-          if (!ignore) setMonthlyRows(aggregateMonthlyFromRows(Array.isArray(dailyRes) ? dailyRes : [], monthValue));
+          if (!ignore) setMonthlyRows(aggregateMonthlyFromRows(summaryRows(dailyRes, companyId, code), monthValue));
         }
       } catch (e) {
-        try {
-          const bounds = monthBounds(monthValue);
-          const dailyRes = await vehicleReportService.runningDetail(token, {
-            companyId: companyId || undefined,
-            vehicleId: queryVehicleId,
-            startLogDate_from: bounds?.from,
-            startLogDate_to: bounds?.to,
-            sortBy: 'startLogDate',
-            sortDir: 'asc',
-          });
-          if (!ignore) {
-            setMonthlyRows(aggregateMonthlyFromRows(Array.isArray(dailyRes) ? dailyRes : [], monthValue));
-            setMonthlyError('');
-          }
-        } catch {
-          if (!ignore) setMonthlyError(e?.message || 'Failed to load monthly running details');
-        }
+        if (!ignore) setMonthlyError(e?.message || 'Failed to load monthly running details');
       } finally {
         if (!ignore) setMonthlyLoading(false);
       }
     })();
     return () => { ignore = true; };
-  }, [token, companyId, queryVehicleId, monthValue]);
+  }, [token, companyId, code, queryVehicleId, monthValue]);
 
   useEffect(() => {
     let ignore = false;
     (async () => {
-      if (!token || !queryVehicleId) {
+      if (!token || companyId === null || !queryVehicleId) {
         setRunningLogRows([]);
+        setRunningLogLoading(false);
+        setRunningLogError('');
         return;
       }
+      setRunningLogRows([]);
       setRunningLogLoading(true);
       setRunningLogError('');
       try {
@@ -323,7 +293,7 @@ export default function VehicleRunningDetailReportPage() {
           sortBy: 'startLogDate',
           sortDir: 'desc',
         });
-        if (!ignore) setRunningLogRows(Array.isArray(res) ? res : []);
+        if (!ignore) setRunningLogRows(summaryRows(res, companyId, code));
       } catch (e) {
         if (!ignore) setRunningLogError(e?.message || 'Failed to load vehicle running logs');
       } finally {
@@ -331,7 +301,7 @@ export default function VehicleRunningDetailReportPage() {
       }
     })();
     return () => { ignore = true; };
-  }, [token, companyId, queryVehicleId, dateFrom, dateTo]);
+  }, [token, companyId, code, queryVehicleId, dateFrom, dateTo]);
 
   const dashboardSummary = useMemo(() => {
     const tripCount = dashboardRows.length;
@@ -389,18 +359,19 @@ export default function VehicleRunningDetailReportPage() {
 
   const printSummary = () => {
     const popup = window.open('', '_blank', 'width=1100,height=800');
+    setBlocked(!popup);
     if (!popup) return;
     const rowsHtml = dashboardRows.map((r, i) => `
       <tr>
         <td>${i + 1}</td>
-        <td>${fmtDate(r.startLogDate)}</td>
-        <td>${fmt(pickMeter(r, true))}</td>
-        <td>${fmt(pickMeter(r, false))}</td>
-        <td>${fmtNum(r.totalDistance)}</td>
-        <td>${fmtNum(r.engineHours)}</td>
-        <td>${fmt(r.projectName)}</td>
-        <td>${fmt(r.supervisorName)}</td>
-        <td>${fmt(r.workDescription)}</td>
+        <td>${escapeText(fmtDate(r.startLogDate))}</td>
+        <td>${escapeText(fmt(pickMeter(r, true)))}</td>
+        <td>${escapeText(fmt(pickMeter(r, false)))}</td>
+        <td>${escapeText(fmtNum(r.totalDistance))}</td>
+        <td>${escapeText(fmtNum(r.engineHours))}</td>
+        <td>${escapeText(fmt(r.projectName))}</td>
+        <td>${escapeText(fmt(r.supervisorName))}</td>
+        <td>${escapeText(fmt(r.workDescription))}</td>
       </tr>
     `).join('');
     popup.document.write(`
@@ -421,15 +392,15 @@ export default function VehicleRunningDetailReportPage() {
       <body>
         <h1>Vehicle Running Summary Report</h1>
         <div class="meta">
-          <div><strong>Vehicle:</strong> ${fmt(selectedVehicle?.label)}</div>
-          <div><strong>Source:</strong> ${fmt(selectedVehicle?.vehicleSource)}</div>
-          <div><strong>Date Range:</strong> ${fmt(dateFrom)} to ${fmt(dateTo)}</div>
+          <div><strong>Vehicle:</strong> ${escapeText(fmt(selectedVehicle?.label))}</div>
+          <div><strong>Source:</strong> ${escapeText(fmt(selectedVehicle?.vehicleSource))}</div>
+          <div><strong>Date Range:</strong> ${escapeText(fmt(dateFrom))} to ${escapeText(fmt(dateTo))}</div>
         </div>
         <div class="cards">
-          <div class="card"><strong>Total Trips</strong><div>${fmtNum(dashboardSummary.tripCount)}</div></div>
-          <div class="card"><strong>Total Distance</strong><div>${fmtNum(dashboardSummary.totalDistance)}</div></div>
-          <div class="card"><strong>Total Engine Hours</strong><div>${fmtNum(dashboardSummary.totalHours)}</div></div>
-          <div class="card"><strong>Start / End Meter</strong><div>${fmt(dashboardSummary.startMeter)} / ${fmt(dashboardSummary.endMeter)}</div></div>
+          <div class="card"><strong>Total Trips</strong><div>${escapeText(fmtNum(dashboardSummary.tripCount))}</div></div>
+          <div class="card"><strong>Total Distance</strong><div>${escapeText(fmtNum(dashboardSummary.totalDistance))}</div></div>
+          <div class="card"><strong>Total Engine Hours</strong><div>${escapeText(fmtNum(dashboardSummary.totalHours))}</div></div>
+          <div class="card"><strong>Start / End Meter</strong><div>${escapeText(fmt(dashboardSummary.startMeter))} / ${escapeText(fmt(dashboardSummary.endMeter))}</div></div>
         </div>
         <table>
           <thead>
@@ -447,6 +418,8 @@ export default function VehicleRunningDetailReportPage() {
     popup.print();
   };
 
+  if (scopeError) return <Alert severity="error">{scopeError}</Alert>;
+  if (companyId === null) return <Typography role="status">Checking company…</Typography>;
   return (
     <Box sx={{ p: { xs: 2, md: 3 } }}>
       <Paper elevation={0} sx={{ borderRadius: 3, border: (theme) => `1px solid ${theme.palette.divider}` }}>
@@ -457,7 +430,7 @@ export default function VehicleRunningDetailReportPage() {
           </Typography>
         </Box>
 
-        <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ px: 2.5, pt: 1 }}>
+        <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile sx={{ px: 2.5, pt: 1 }}>
           <Tab label="Dashboard" />
           <Tab label="Monthly Day-Wise Table" />
           <Tab label="Vehicle Running Logs" />
@@ -471,7 +444,7 @@ export default function VehicleRunningDetailReportPage() {
                 value={selectedVehicle}
                 onChange={(_, v) => setSelectedVehicleId(v?.vehicleId || '')}
                 size="small"
-                sx={{ minWidth: 420, flex: 1 }}
+                sx={{ minWidth: { xs: 0, md: 420 }, flex: 1 }}
                 getOptionLabel={(o) => o?.label || ''}
                 isOptionEqualToValue={(o, v) => String(o?.vehicleId) === String(v?.vehicleId)}
                 renderInput={(params) => <TextField {...params} label="Vehicle Dropdown (Searchable)" placeholder="Search by identification / registration / chassis" />}
@@ -486,9 +459,10 @@ export default function VehicleRunningDetailReportPage() {
               />
               <TextField size="small" label="Date From" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} InputLabelProps={{ shrink: true }} />
               <TextField size="small" label="Date To" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} InputLabelProps={{ shrink: true }} />
-              <Button variant="outlined" startIcon={<PrintRoundedIcon />} onClick={printSummary}>Print Summary</Button>
+              <Button variant="outlined" startIcon={<PrintRoundedIcon />} disabled={dashboardLoading || !!dashboardError || !dashboardRows.length} onClick={printSummary}>Print Summary</Button>
             </Stack>
 
+            {blocked && <Alert severity="warning">Allow pop-ups to print this report.</Alert>}
             {dashboardError ? <Alert severity="error">{dashboardError}</Alert> : null}
 
             <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.2}>
@@ -624,7 +598,7 @@ export default function VehicleRunningDetailReportPage() {
                 value={selectedVehicle}
                 onChange={(_, v) => setSelectedVehicleId(v?.vehicleId || '')}
                 size="small"
-                sx={{ minWidth: 420, flex: 1 }}
+                sx={{ minWidth: { xs: 0, md: 420 }, flex: 1 }}
                 getOptionLabel={(o) => o?.label || ''}
                 isOptionEqualToValue={(o, v) => String(o?.vehicleId) === String(v?.vehicleId)}
                 renderInput={(params) => <TextField {...params} label="Vehicle Dropdown (Searchable)" placeholder="Search by identification / registration / chassis" />}
@@ -700,7 +674,7 @@ export default function VehicleRunningDetailReportPage() {
                 value={selectedVehicle}
                 onChange={(_, v) => setSelectedVehicleId(v?.vehicleId || '')}
                 size="small"
-                sx={{ minWidth: 420, flex: 1 }}
+                sx={{ minWidth: { xs: 0, md: 420 }, flex: 1 }}
                 getOptionLabel={(o) => o?.label || ''}
                 isOptionEqualToValue={(o, v) => String(o?.vehicleId) === String(v?.vehicleId)}
                 renderInput={(params) => <TextField {...params} label="Vehicle Dropdown (Searchable)" placeholder="Search by identification / registration / chassis" />}

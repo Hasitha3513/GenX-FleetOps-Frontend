@@ -48,3 +48,13 @@ test('corrupt and stale workspaces cannot be overwritten', () => {
   expect(() => persist(db)).toThrow(/another tab/)
   expect(localStorage.getItem(dbKey)).toBe('changed')
 })
+
+test('empty saved bytes and external deletion never trigger demo initialization', () => {
+  localStorage.setItem(dbKey, '')
+  expect(load().projects).toHaveLength(0)
+  expect(localStorage.getItem(dbKey)).toBe('')
+  localStorage.removeItem(dbKey)
+  const missing = load(false)
+  expect(localStorage.getItem(dbKey)).toBeNull()
+  expect(() => persist(missing)).toThrow(/unavailable/)
+})

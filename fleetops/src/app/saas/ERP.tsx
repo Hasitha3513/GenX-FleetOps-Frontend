@@ -35,7 +35,7 @@ export function ERP() {
     )
   if (!ready) return <main role="status">Opening company workspace…</main>
   return (
-    <HashRouter>
+    <HashRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <App initial={ready.initial} tenant={ready} />
     </HashRouter>
   )

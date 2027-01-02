@@ -1,10 +1,28 @@
 import { CssBaseline, ThemeProvider } from '@mui/material';
-import { BrowserRouter } from 'react-router-dom';
-import AppRoutes from './app/AppRoutes';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import LoginPage from './pages/LoginPage';
+import ProtectedRoute from './components/ProtectedRoute';
 import { AuthProvider } from './app/AuthContext';
 import { ThemeContextProvider, useThemeMode } from './app/ThemeContext';
 import { buildTheme } from './theme/theme';
-import { useMemo } from 'react';
+import { Component, lazy, Suspense, useMemo } from 'react';
+
+const AppRoutes = lazy(() => import('./app/AppRoutes'));
+
+class WorkspaceBoundary extends Component {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    if (this.state.failed) {
+      return <main role="alert">Workspace unavailable. <button onClick={() => window.location.reload()}>Reload workspace</button></main>;
+    }
+    return this.props.children;
+  }
+}
 
 function ThemedApp() {
   const { themePrefs } = useThemeMode();
@@ -14,7 +32,18 @@ function ThemedApp() {
       <CssBaseline />
       <AuthProvider>
         <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-          <AppRoutes />
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="*" element={
+              <ProtectedRoute>
+                <WorkspaceBoundary>
+                  <Suspense fallback={<main role="status">Loading workspace…</main>}>
+                    <AppRoutes />
+                  </Suspense>
+                </WorkspaceBoundary>
+              </ProtectedRoute>
+            } />
+          </Routes>
         </BrowserRouter>
       </AuthProvider>
     </ThemeProvider>

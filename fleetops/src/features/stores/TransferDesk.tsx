@@ -130,11 +130,11 @@ function NewTransfer({ sites, initial, done }: { sites: Sites; initial: string; 
       <h2>{mode === 'Request' ? 'Request from another project' : 'Offer to another project'}</h2>
       <form
         className="cpGrid"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault()
           const data = new FormData(e.currentTarget)
           if (
-            save(
+            await save(
               (d) =>
                 requestTransfer(d, actor, {
                   source: src!.id,
@@ -353,11 +353,11 @@ function Ticket({ t, names }: { t: Transfer; names: Map<string, string> }) {
         <form
           key={action}
           className="cpGrid"
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault()
             const data = new FormData(e.currentTarget)
             if (
-              save(
+              await save(
                 (d) =>
                   act(
                     d,

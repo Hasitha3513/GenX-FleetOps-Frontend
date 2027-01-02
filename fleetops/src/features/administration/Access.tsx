@@ -133,12 +133,12 @@ export function Access({ change, list }: { list: Actor[]; change: (id: string) =
           </div>
           <form
             className="card block"
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault()
               const f = e.currentTarget,
                 v = Object.fromEntries(new FormData(f)) as Record<string, string>
               if (
-                save((d) => {
+                await save((d) => {
                   ensure(v.name.trim(), 'Name required')
                   ensure(v.role !== 'HR Manager' || !v.project, 'HR Manager requires all projects.')
                   setup(d).accounts.push({

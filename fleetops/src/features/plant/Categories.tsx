@@ -239,7 +239,7 @@ export function Categories({
         <form
           className="catalogActions"
           key={mode}
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault()
             const data = new FormData(e.currentTarget)
             const item: Branch = {
@@ -249,7 +249,7 @@ export function Categories({
               name: String(data.get('branchName')),
               enabled: data.has('active'),
             }
-            if (save((d) => setBranch(d, item), 'Category saved')) {
+            if (await save((d) => setBranch(d, item), 'Category saved')) {
               change(child ? { ...f, family: item.id } : { ...f, category: item.id, family: '' })
               setMode('')
               search('')

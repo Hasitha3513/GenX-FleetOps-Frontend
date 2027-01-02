@@ -108,19 +108,19 @@ function Editor({
   button,
   children,
 }: {
-  onSave: (v: Fields) => boolean
+  onSave: (v: Fields) => Promise<boolean>
   button: string
   children: ReactNode
 }) {
   return (
     <form
       className="cpGrid"
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault()
         const el = e.currentTarget,
           s = Object.fromEntries(Array.from(new FormData(el), ([k, v]) => [k, String(v).trim()]))
         if (
-          onSave(s) &&
+          (await onSave(s)) &&
           ['Add milestone', 'Add tank', 'Post receipt', 'Save budget revision'].includes(button)
         )
           el.reset()
@@ -289,8 +289,8 @@ function Profile({ p, done }: { p: Project; done: () => void }) {
       </p>
       <Editor
         button="Save project profile"
-        onSave={(s) => {
-          const ok = save((d) => saveProfile(d, p.id, s), 'Project profile saved')
+        onSave={async (s) => {
+          const ok = await save((d) => saveProfile(d, p.id, s), 'Project profile saved')
           if (ok) done()
           return ok
         }}

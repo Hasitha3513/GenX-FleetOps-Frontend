@@ -191,7 +191,12 @@ export function Performance({
             ))}
           </div>
           <div className="chartarea">
-            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+            <ResponsiveContainer
+              width="100%"
+              height="100%"
+              minWidth={0}
+              initialDimension={{ width: 320, height: 205 }}
+            >
               <AreaChart data={all} margin={{ top: 12, right: 22, left: 0, bottom: 0 }}>
                 <defs>
                   {[blue, green].map((c, i) => (

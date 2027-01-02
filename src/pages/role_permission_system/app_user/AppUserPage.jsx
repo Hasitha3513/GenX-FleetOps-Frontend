@@ -22,13 +22,6 @@ const rowsFrom = (payload) => {
   if (Array.isArray(payload?.data)) return payload.data;
   return [];
 };
-const maskHash = (hash) => {
-  const s = (hash ?? '').toString();
-  if (!s) return '—';
-  if (s.length <= 18) return s;
-  return `${s.slice(0, 12)}...${s.slice(-6)}`;
-};
-
 export default function AppUserPage() {
   const theme = useTheme();
   const { token, auth } = useAuth();
@@ -135,7 +128,6 @@ export default function AppUserPage() {
     { key: 'username', label: 'Username' },
     { key: 'email', label: 'Email' },
     { key: 'company_code', label: 'Company Code', type: 'code' },
-    { key: 'password_hash', label: 'Password Hash', render: (row) => maskHash(row.password_hash) },
     { key: 'is_super_admin', label: 'Super Admin', type: 'boolean' },
     { key: 'is_company_admin', label: 'Company Super Admin', type: 'boolean' },
     { key: 'is_active', label: 'Active', type: 'boolean' },
@@ -190,8 +182,7 @@ export default function AppUserPage() {
     { key: 'account-section', label: 'Account Credentials', type: 'section' },
     { key: 'username', label: 'Username' },
     { key: 'email', label: 'Email' },
-    { key: 'password_hash', label: 'Current Password Hash', readOnly: true },
-    { key: 'password_plain', label: 'Password (set/change)' },
+    { key: 'password_plain', type: 'password', label: 'Password (set/change)' },
     { key: 'access-section', label: 'Role & Access Flags', type: 'section' },
     { key: 'is_super_admin', label: 'Is Super Admin', type: 'boolean' },
     { key: 'is_company_admin', label: 'Is Company Super Admin', type: 'boolean' },
@@ -253,7 +244,7 @@ export default function AppUserPage() {
         icon={<InfoOutlinedIcon fontSize="inherit" />}
         sx={{ mb: 2, borderRadius: 1.5 }}
       >
-        Password hashes are one-way encrypted values and cannot be decrypted. Use "Password (set/change)" to update credentials.
+        Leave the password blank when editing to keep the current password.
       </Alert>
       <Alert severity="info" sx={{ mb: 2, borderRadius: 1.5 }}>
                   Super Admin: full access across all companies and can create/grant permissions to any account. Company Super Admin: full access only inside own company, can manage user accounts in that company, and can grant/revoke Super Admin access for those users.
@@ -285,7 +276,6 @@ export default function AppUserPage() {
           employee_id: '',
           username: '',
           email: '',
-          password_hash: '',
           password_plain: '',
           is_super_admin: 'false',
           is_company_admin: 'false',
@@ -338,8 +328,10 @@ export default function AppUserPage() {
         deleteFetcher={appUserService.remove}
         mapRecordToForm={(record) => {
           ensureEmployeesForCompany(record?.company_code);
+          const draft = { ...record, password_plain: '' };
+          delete draft.password_hash;
           return {
-            ...record,
+            ...draft,
             company_name: record?.company_code || '',
           };
         }}

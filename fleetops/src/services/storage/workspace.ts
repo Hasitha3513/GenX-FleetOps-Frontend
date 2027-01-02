@@ -8,10 +8,16 @@ const prepare = (d: Db) => preparePeople(preparePlants(d))
 export const field = localStorage.getItem('fleetops-mode') === 'field'
 export const dbKey = field ? 'fleetops.lk.field.v1' : 'fleetops.lk.v1'
 export let version: string | null = null
-export function load() {
+function unavailable() {
+  const db = prepare(empty())
+  if (field) setup(db).mode = 'Field preview'
+  return db
+}
+export function load(initialize = true) {
   try {
     version = localStorage.getItem(dbKey)
-    if (version) return prepare(JSON.parse(version) as Db)
+    if (version !== null) return prepare(JSON.parse(version) as Db)
+    if (!initialize) return unavailable()
     const db = prepare(field ? empty() : examples(demo()))
     if (field) setup(db).mode = 'Field preview'
     const s = JSON.stringify(db)
@@ -20,7 +26,7 @@ export function load() {
     return db
   } catch {
     version = null
-    return prepare(empty())
+    return unavailable()
   }
 }
 export function persist(d: Db) {

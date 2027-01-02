@@ -66,9 +66,27 @@ const navIcons: Record<string, LucideIcon> = {
   Assistant: Sparkles,
 }
 const panels: Record<string, Panel> = pages
+function readSession(): Session | null {
+  const raw = remember()
+  if (!raw) return null
+  try {
+    const s = JSON.parse(raw)
+    if (
+      typeof s?.login === 'string' &&
+      typeof s.id === 'string' &&
+      Number.isFinite(s.started) &&
+      Number.isInteger(s.epoch)
+    )
+      return s
+  } catch {
+    // Keep the company directory intact when this tab's session is damaged.
+  }
+  remember('')
+  return null
+}
 export function Console({ directory }: { directory: Platform }) {
   const [data, set] = useState<Platform>(directory)
-  const session: Session | null = JSON.parse(remember() || 'null')
+  const session = readSession()
   const [target, select] = useState(session?.id || data.companies[0].id)
   useEffect(() => {
     function sync(e: StorageEvent) {
@@ -157,7 +175,7 @@ export function Console({ directory }: { directory: Platform }) {
     notify('')
     window.scrollTo(0, 0)
   }
-  function save(action: string, fn: (t: Company, d: Platform) => void) {
+  function save(action: string, fn: (t: Company, d: Platform) => void, committed?: () => void) {
     try {
       check(
         session &&
@@ -180,6 +198,7 @@ export function Console({ directory }: { directory: Platform }) {
       const created = d.companies.find((x) => !data.companies.some((y) => y.id === x.id))
       d.events.unshift({ action, login, company: created?.id ?? t.id, at: new Date().toISOString() })
       saveDirectory(JSON.stringify(d), JSON.stringify(data))
+      committed?.()
       set(d)
       if (created) go('Business', created.id)
       fail('')

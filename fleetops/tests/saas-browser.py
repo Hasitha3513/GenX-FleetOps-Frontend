@@ -35,6 +35,8 @@ with sync_playwright() as pw:
             assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),label
         print(len(labels)-1,'panels')
     p.goto(url)
+    p.evaluate("sessionStorage.setItem('fleetops.active','{')")
+    p.reload()
     p.set_viewport_size({'width':390,'height':850})
     expect(p.get_by_text('Company sign in')).to_be_visible()
     assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
@@ -78,8 +80,42 @@ with sync_playwright() as pw:
     click('Data & recovery')
     click('Save snapshot')
     expect(p.get_by_role('status')).to_contain_text('saved')
+    directory = "localStorage.getItem('fleetops.platform.v1')"
+    before = p.evaluate(directory)
+    for task in ['Save snapshot', 'Restore snapshot']:
+        p.evaluate('''() => {
+          const write = Storage.prototype.setItem
+          Storage.prototype.setItem = function(key, value) {
+            if (key === 'fleetops.platform.v1') {
+              Storage.prototype.setItem = write
+              throw Error('Directory full')
+            }
+            return write.call(this, key, value)
+          }
+        }''')
+        click(task)
+        expect(p.get_by_role('alert')).to_contain_text('Directory full')
+        expect(p.get_by_role('button', name=task, exact=True)).to_be_enabled()
+        assert p.evaluate(directory) == before
+        p.reload()
+        click('Data & recovery')
     click('Restore snapshot')
     expect(p.get_by_text('Company sign in')).to_be_visible()
+    import json
+    def abc(raw):
+        return next(c for c in json.loads(raw)['companies'] if c['code'].upper() == 'ABC')
+    current = abc(p.evaluate(directory))
+    assert current['liveKey'].startswith('live-')
+    assert [m['epoch'] for m in current['members']] == [m['epoch']+1 for m in abc(before)['members']]
+    revision = p.evaluate('''c => new Promise(resolve => {
+      const req = indexedDB.open('fleetops.company.' + c.id)
+      req.onsuccess = () => {
+        const get = req.result.transaction('records').objectStore('records').get(c.liveKey)
+        get.onsuccess = () => { resolve(get.result.revision); req.result.close() }
+      }
+    })''',current)
+    assert revision == 1 + int(next(i['revision'] for i in current['items'] if i['kind']=='Snapshot'))
+    print('PASS failed backup and restore publication, reload, retry and one epoch change')
     login('owner.ABC')
     click('Open GeneX FleetOps ERP')
     expect(p.locator('.app')).to_contain_text('ABC Construction')
@@ -88,6 +124,17 @@ with sync_playwright() as pw:
     p.fill('dialog [name=name]','ABC only project')
     p.fill('dialog [name=site]','Matara')
     p.fill('dialog [name=cap]','2500')
+    # Simulate one browser write failure with a disposable profile.
+    p.evaluate('''() => {
+      const original = IDBObjectStore.prototype.put
+      IDBObjectStore.prototype.put = function(...args) {
+        IDBObjectStore.prototype.put = original
+        throw new Error('Test storage unavailable')
+      }
+    }''')
+    click('Create project')
+    expect(p.locator('dialog [role=alert]')).to_contain_text('Test storage unavailable')
+    expect(p.locator('dialog [name=name]')).to_have_value('ABC only project')
     click('Create project')
     expect(p.locator('.toast')).to_contain_text('Saved in ABC')
     p.reload()

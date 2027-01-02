@@ -283,7 +283,7 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
               )}
             {adding && canAct(actor, db, 'post') && (
               <form
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault()
                   const data = Object.fromEntries(new FormData(e.currentTarget)) as Record<
                     string,
@@ -291,12 +291,14 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
                   >
                   if (f.key === 'invoice')
                     data.additional = new FormData(e.currentTarget).getAll('additional').join(',')
+                  let held = ''
                   if (
-                    save((d) => {
+                    await save((d) => {
                       const row = post(d, f, data, actor)
-                      if (row.state === 'Held') set(row.id)
+                      if (row.state === 'Held') held = row.id
                     }, f.title + ' saved')
                   ) {
+                    if (held) set(held)
                     add(false)
                     search('')
                   }
@@ -421,11 +423,11 @@ export function Desk({ area, arg }: { area: string; arg: string }) {
                   canAct(actor, db, 'approve') && (
                     <form
                       className="checks"
-                      onSubmit={(e) => {
+                      onSubmit={async (e) => {
                         e.preventDefault()
                         const reason = new FormData(e.currentTarget).get('reason') as string
                         if (
-                          save(
+                          await save(
                             (d) =>
                               advance(
                                 d,

@@ -101,13 +101,15 @@ type Tenant = {
   actor: import('../enterprise/access').Actor
   name: string
   color: string
-  persist: (db: Db) => Promise<void>
+  retrySummary: () => Promise<void>
+  persist: (db: Db) => Promise<string | undefined>
   start: string
   valid: () => boolean
 }
 export function App({ initial, tenant }: { initial: Db; tenant?: Tenant }) {
   const writing = useRef(false)
-  const [fatal, block] = useState('')
+  const [summaryWarning, warn] = useState('')
+  const [saving, setSaving] = useState(false)
   const [raw, setDb] = useState<Db>(initial)
   const [profile, switchProfile] = useState(() => session.getItem('fleetops-actor') || 'Administrator')
   const route = useLocation().pathname
@@ -198,6 +200,7 @@ export function App({ initial, tenant }: { initial: Db; tenant?: Tenant }) {
     timer.current = window.setTimeout(() => show(''), 3500)
   }
   function open(name: string, id?: string, sub?: string) {
+    if (writing.current) return
     setError('')
     if (name === 'vehicle' && !id && current !== 'plants') {
       go('plants')
@@ -250,10 +253,10 @@ export function App({ initial, tenant }: { initial: Db; tenant?: Tenant }) {
       if (e.key === 'Escape' && innerWidth <= 960) toggle(false)
     }
     function sync(e: StorageEvent) {
-      if (!tenant && e.key === dbKey) {
-        setDb(load())
+      if (!tenant && (e.key === dbKey || e.key === null)) {
+        setDb(load(false))
         close()
-        notify('Updated from another tab')
+        notify(version ? 'Updated from another tab' : 'Workspace removed or unavailable')
       }
     }
     window.addEventListener('hashchange', hash)
@@ -267,23 +270,11 @@ export function App({ initial, tenant }: { initial: Db; tenant?: Tenant }) {
       clearInterval(interval)
     }
   }, [])
-  function write(d: Db) {
-    if (tenant) {
-      ensure(!writing.current && tenant.valid(), 'Saving or session changed. Please retry.')
-      writing.current = true
-      tenant
-        .persist(d)
-        .then(() => notify('Saved in ' + tenant.name))
-        .catch((e) => block(e.message))
-        .finally(() => {
-          writing.current = false
-        })
-    } else persist(d)
-    setDb(d)
-    close()
-  }
-  const save: Commit = (fn, message, intent = 'post') => {
+  const save: Commit = async (fn, message, intent = 'post') => {
     try {
+      if (writing.current) return false
+      show('')
+      ensure(!tenant || typeof fn === 'function', 'Use company recovery for managed workspaces')
       const d = applyChange(
         raw,
         actor,
@@ -293,7 +284,21 @@ export function App({ initial, tenant }: { initial: Db; tenant?: Tenant }) {
         message,
         intent,
       )
-      write(d)
+      let warning
+      if (tenant) {
+        writing.current = true
+        setSaving(true)
+        try {
+          warning = await tenant.persist(d)
+        } finally {
+          writing.current = false
+          setSaving(false)
+        }
+      } else persist(d)
+      setDb(d)
+      close()
+      warn(warning || '')
+      if (tenant && !warning) notify('Saved in ' + tenant.name)
       if (!tenant) notify(actor.role === 'Driver' || current === 'field' ? tr(message) : message)
       return true
     } catch (e) {
@@ -308,7 +313,10 @@ export function App({ initial, tenant }: { initial: Db; tenant?: Tenant }) {
         !tenant && actor.role === 'Administrator' && setup(raw).mode === 'Sandbox',
         'Only sandbox administrators can reset data',
       )
-      write(useDemo ? examples(demo()) : empty())
+      const next = useDemo ? examples(demo()) : empty()
+      persist(next)
+      setDb(next)
+      close()
       go('dashboard')
       notify('Workspace updated')
     } catch (e) {
@@ -429,11 +437,7 @@ export function App({ initial, tenant }: { initial: Db; tenant?: Tenant }) {
         return <Dashboard />
     }
   }
-  return fatal ? (
-    <main role="alert">
-      {fatal} · <a href="?saas=1">Reopen saved workspace</a>
-    </main>
-  ) : (
+  return (
     <Ctx.Provider
       key={actor.id}
       value={{
@@ -447,6 +451,7 @@ export function App({ initial, tenant }: { initial: Db; tenant?: Tenant }) {
         open,
         close,
         save,
+        saving,
         go,
         error,
         setError,
@@ -454,6 +459,8 @@ export function App({ initial, tenant }: { initial: Db; tenant?: Tenant }) {
       }}
     >
       <div
+        inert={saving}
+        aria-busy={saving}
         style={tenant ? ({ '--blue': tenant.color } as React.CSSProperties) : undefined}
         className={'app ' + (sidebar ? 'toggled' : '')}
       >
@@ -605,8 +612,27 @@ export function App({ initial, tenant }: { initial: Db; tenant?: Tenant }) {
                 </div>
               </div>
             )}
+            {tenant && summaryWarning && (
+              <div role="alert" className="error">
+                {summaryWarning}
+                <button
+                  className="outline"
+                  onClick={async () => {
+                    try {
+                      await tenant.retrySummary()
+                      warn('')
+                      notify('Company summary updated')
+                    } catch {
+                      warn('Records already saved. Check storage and reopen if the workspace changed.')
+                    }
+                  }}
+                >
+                  Retry summary
+                </button>
+              </div>
+            )}
             {!tenant && !version && (
-              <div className="error">
+              <div className="error" role="alert">
                 Browser storage unavailable or invalid. No changes saved. Check storage permissions and
                 reload.
               </div>
@@ -660,6 +686,11 @@ export function App({ initial, tenant }: { initial: Db; tenant?: Tenant }) {
           </main>
         </div>
       </div>
+      {saving && !modal && (
+        <div className="toast" role="status">
+          Saving…
+        </div>
+      )}
       {modal && (
         <Suspense fallback={<span role="status">Loading form…</span>}>
           <Dialogs key={modal.name + (modal.id || '')} {...modal} />

@@ -1,3 +1,5 @@
+import { recordId, useWriteLock } from '../../../components/useWriteLock';
+import { accessFlag, useAccessList } from '../useAccessList';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -45,9 +47,8 @@ const EMPTY_FORM = {
 
 export default function RolePage() {
   const { token } = useAuth();
-  const [rows, setRows] = useState([]);
+  const { saving, locked, begin, finish } = useWriteLock();
   const [companies, setCompanies] = useState([]);
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -70,25 +71,13 @@ export default function RolePage() {
     setCompanies(Array.isArray(data) ? data : []);
   };
 
-  const loadRows = async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const params = {
-        role_name_like: roleNameSearch || undefined,
-        company_code: companyCodeFilter || undefined,
-        sortBy: sortBy || undefined,
-        sortDir: sortDir || undefined,
-      };
-      const data = await roleService.list(token, params);
-      setRows(Array.isArray(data) ? data : []);
-    } catch (e) {
-      setRows([]);
-      setError(e?.message || 'Failed to load roles');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const listParams = useMemo(() => ({
+    role_name_like: roleNameSearch || undefined,
+    company_code: companyCodeFilter || undefined,
+    sortBy: sortBy || undefined,
+    sortDir: sortDir || undefined,
+  }), [roleNameSearch, companyCodeFilter, sortBy, sortDir]);
+  const { rows, loading, loadError, reload } = useAccessList(token, roleService, listParams);
 
   useEffect(() => {
     let ignore = false;
@@ -103,32 +92,39 @@ export default function RolePage() {
     return () => { ignore = true; };
   }, [token]);
 
-  useEffect(() => {
-    if (!token) return;
-    loadRows();
-  }, [token, roleNameSearch, companyCodeFilter, sortBy, sortDir]);
-
   const openAddDialog = () => {
+    if (locked.current) return;
+    setError('');
+    setSuccess('');
     setEditingId('');
     setForm(EMPTY_FORM);
     setDialogOpen(true);
   };
 
   const openEditDialog = (row) => {
-    setEditingId(String(row?.role_id || ''));
+    if (locked.current) return;
+    setSuccess('');
+    setError('');
+    if (!recordId(row?.role_id)) return setError('Missing or invalid record ID. Refresh the list.');
+    setEditingId(recordId(row?.role_id));
     setForm({
-      company_id: String(row?.company_id || ''),
+      company_id: recordId(row?.company_id),
       company_code: String(row?.company_code || ''),
       role_code: String(row?.role_code || ''),
       role_name: String(row?.role_name || ''),
       description: String(row?.description || ''),
-      is_system: row?.is_system === true,
-      is_active: row?.is_active !== false,
+      is_system: accessFlag(row?.is_system) ?? false,
+      is_active: accessFlag(row?.is_active) ?? true,
     });
     setDialogOpen(true);
   };
 
   const closeDialog = () => {
+    if (!locked.current) resetDialog();
+  };
+
+  const resetDialog = () => {
+    setError('');
     setDialogOpen(false);
     setEditingId('');
     setForm(EMPTY_FORM);
@@ -146,7 +142,7 @@ export default function RolePage() {
   };
 
   const onSave = async () => {
-    if (!form.company_code || !form.role_code || !form.role_name) {
+    if (!String(form.company_code ?? '').trim() || !String(form.role_code ?? '').trim() || !String(form.role_name ?? '').trim()) {
       setError('Company, Role Code and Role Name are required');
       return;
     }
@@ -161,6 +157,7 @@ export default function RolePage() {
       is_system: !!form.is_system,
       is_active: !!form.is_active,
     };
+    if (!token || !begin()) return;
     try {
       if (editingId) {
         await roleService.update(token, editingId, payload);
@@ -169,23 +166,30 @@ export default function RolePage() {
         await roleService.create(token, payload);
         setSuccess('Role created');
       }
-      closeDialog();
-      await loadRows();
+      resetDialog();
+      reload();
     } catch (e) {
       setError(e?.message || 'Failed to save role');
+    } finally {
+      finish();
     }
   };
 
   const onDelete = async (row) => {
-    const id = row?.role_id;
+    const id = recordId(row?.role_id);
     if (!id) return;
-    if (!window.confirm('Delete this role?')) return;
+    if (locked.current || !window.confirm('Delete this role?')) return;
+    if (!token || !begin()) return;
+    setError('');
+    setSuccess('');
     try {
       await roleService.remove(token, id);
       setSuccess('Role deleted');
-      await loadRows();
+      reload();
     } catch (e) {
       setError(e?.message || 'Failed to delete role');
+    } finally {
+      finish();
     }
   };
 
@@ -195,22 +199,22 @@ export default function RolePage() {
 
   return (
     <Stack spacing={2}>
-      <Stack direction="row" justifyContent="space-between" alignItems="center">
-        <Typography variant="h5" fontWeight={700}>Roles</Typography>
-        <Button variant="contained" onClick={openAddDialog}>Add Role</Button>
+      <Stack direction={{ xs: 'column', sm: 'row' }} gap={1} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }}>
+        <Typography component="h1" variant="h5" fontWeight={700}>Roles</Typography>
+        <Button variant="contained" disabled={saving || loading || !!loadError} onClick={openAddDialog}>Add Role</Button>
       </Stack>
 
-      {error ? <Alert severity="error">{error}</Alert> : null}
+      {loadError && <Alert severity="warning" action={<Button onClick={reload}>Retry loading</Button>}>{loadError}</Alert>}
+      {!dialogOpen && error ? <Alert severity="error">{error}</Alert> : null}
       {success ? <Alert severity="success">{success}</Alert> : null}
 
       <Paper sx={{ p: 2 }}>
-        <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
+        <Stack sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))' }}>
           <TextField
             size="small"
             label="Role Name Search"
             value={roleNameSearch}
             onChange={(e) => setRoleNameSearch(e.target.value)}
-            sx={{ minWidth: 240 }}
           />
           <TextField
             select
@@ -218,7 +222,6 @@ export default function RolePage() {
             label="Company"
             value={companyCodeFilter}
             onChange={(e) => setCompanyCodeFilter(e.target.value)}
-            sx={{ minWidth: 260 }}
           >
             <MenuItem value="">All Companies</MenuItem>
             {companyOptions.map((x) => <MenuItem key={x.value} value={x.value}>{x.label}</MenuItem>)}
@@ -229,7 +232,6 @@ export default function RolePage() {
             label="Sort By"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value)}
-            sx={{ minWidth: 180 }}
           >
             <MenuItem value="created_at">Created At</MenuItem>
             <MenuItem value="role_name">Role Name</MenuItem>
@@ -242,7 +244,6 @@ export default function RolePage() {
             label="Sort Dir"
             value={sortDir}
             onChange={(e) => setSortDir(e.target.value)}
-            sx={{ minWidth: 120 }}
           >
             <MenuItem value="asc">ASC</MenuItem>
             <MenuItem value="desc">DESC</MenuItem>
@@ -250,8 +251,8 @@ export default function RolePage() {
         </Stack>
       </Paper>
 
-      <TableContainer component={Paper}>
-        <Table size="small">
+      <TableContainer tabIndex={0} role="region" aria-label="Roles records" component={Paper}>
+        <Table size="small" aria-label="Roles">
           <TableHead>
             <TableRow>
               <TableCell>Role Code</TableCell>
@@ -271,16 +272,16 @@ export default function RolePage() {
                 <TableCell>{fmt(row.role_name)}</TableCell>
                 <TableCell>{fmt(row.company_code)}</TableCell>
                 <TableCell>{fmt(row.description)}</TableCell>
-                <TableCell><Chip size="small" label={row.is_system ? 'Yes' : 'No'} color={row.is_system ? 'info' : 'default'} /></TableCell>
-                <TableCell><Chip size="small" label={row.is_active ? 'Active' : 'Inactive'} color={row.is_active ? 'success' : 'default'} /></TableCell>
+                <TableCell><Chip size="small" label={accessFlag(row.is_system) ? 'Yes' : 'No'} color={accessFlag(row.is_system) ? 'info' : 'default'} /></TableCell>
+                <TableCell><Chip size="small" label={accessFlag(row.is_active) ? 'Active' : 'Inactive'} color={accessFlag(row.is_active) ? 'success' : 'default'} /></TableCell>
                 <TableCell>{fmtDateTime(row.created_at)}</TableCell>
                 <TableCell align="right">
-                  <IconButton size="small" color="primary" onClick={() => openEditDialog(row)}><EditRoundedIcon fontSize="small" /></IconButton>
-                  <IconButton size="small" color="error" onClick={() => onDelete(row)}><DeleteRoundedIcon fontSize="small" /></IconButton>
+                  <IconButton aria-label="Edit" disabled={saving || !recordId(row?.role_id)} size="small" color="primary" onClick={() => openEditDialog(row)}><EditRoundedIcon fontSize="small" /></IconButton>
+                  <IconButton aria-label="Delete" disabled={saving || !recordId(row?.role_id)} size="small" color="error" onClick={() => onDelete(row)}><DeleteRoundedIcon fontSize="small" /></IconButton>
                 </TableCell>
               </TableRow>
             ))}
-            {!loading && rows.length === 0 ? (
+            {!loading && !loadError && rows.length === 0 ? (
               <TableRow><TableCell colSpan={8} align="center">No roles found</TableCell></TableRow>
             ) : null}
           </TableBody>
@@ -290,8 +291,9 @@ export default function RolePage() {
       <Dialog open={dialogOpen} onClose={closeDialog} maxWidth="sm" fullWidth>
         <DialogTitle>{editingId ? 'Edit Role' : 'Add Role'}</DialogTitle>
         <DialogContent>
+          {error && <Alert severity="error">{error}</Alert>}
           <Stack spacing={2} sx={{ mt: 1 }}>
-            <TextField
+            <TextField disabled={saving}
               select
               size="small"
               label="Company"
@@ -300,10 +302,10 @@ export default function RolePage() {
             >
               {companyOptions.map((x) => <MenuItem key={x.value} value={x.value}>{x.label}</MenuItem>)}
             </TextField>
-            <TextField size="small" label="Role Code" value={form.role_code} onChange={(e) => onFormChange('role_code', e.target.value)} />
-            <TextField size="small" label="Role Name" value={form.role_name} onChange={(e) => onFormChange('role_name', e.target.value)} />
-            <TextField size="small" label="Description" value={form.description} onChange={(e) => onFormChange('description', e.target.value)} multiline minRows={2} />
-            <TextField
+            <TextField disabled={saving} size="small" label="Role Code" value={form.role_code} onChange={(e) => onFormChange('role_code', e.target.value)} />
+            <TextField disabled={saving} size="small" label="Role Name" value={form.role_name} onChange={(e) => onFormChange('role_name', e.target.value)} />
+            <TextField disabled={saving} size="small" label="Description" value={form.description} onChange={(e) => onFormChange('description', e.target.value)} multiline minRows={2} />
+            <TextField disabled={saving}
               select
               size="small"
               label="System Role"
@@ -313,7 +315,7 @@ export default function RolePage() {
               <MenuItem value="false">No</MenuItem>
               <MenuItem value="true">Yes</MenuItem>
             </TextField>
-            <TextField
+            <TextField disabled={saving}
               select
               size="small"
               label="Status"
@@ -326,8 +328,8 @@ export default function RolePage() {
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={closeDialog}>Cancel</Button>
-          <Button variant="contained" onClick={onSave}>{editingId ? 'Update' : 'Save'}</Button>
+          <Button disabled={saving} onClick={closeDialog}>Cancel</Button>
+          <Button disabled={saving} variant="contained" onClick={onSave}>{editingId ? 'Update' : 'Save'}</Button>
         </DialogActions>
       </Dialog>
     </Stack>

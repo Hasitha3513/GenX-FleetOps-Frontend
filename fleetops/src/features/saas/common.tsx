@@ -8,7 +8,7 @@ export type Context = {
   member?: Member
   platform: boolean
   go: (page: string, id?: string) => void
-  save: (event: string, fn: (company: Company, data: Platform) => void) => void
+  save: (event: string, fn: (company: Company, data: Platform) => void, committed?: () => void) => void
   fail: (message: string) => void
 }
 export type Panel = {

@@ -1,3 +1,5 @@
+import { recordId, useWriteLock } from '../../../components/useWriteLock';
+import { accessFlag, useAccessList } from '../useAccessList';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -42,9 +44,8 @@ const EMPTY_FORM = {
 
 export default function SystemServicePage() {
   const { token } = useAuth();
-  const [rows, setRows] = useState([]);
+  const { saving, locked, begin, finish } = useWriteLock();
   const [modules, setModules] = useState([]);
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -59,39 +60,27 @@ export default function SystemServicePage() {
   const [form, setForm] = useState(EMPTY_FORM);
 
   const moduleOptions = useMemo(
-    () => modules.map((m) => ({ value: String(m.module_id || ''), label: `${m.module_name || '-'} (${m.module_code || '-'})` })).filter((x) => x.value),
+    () => modules.map((m) => ({ value: recordId(m.module_id), label: `${m.module_name || '-'} (${m.module_code || '-'})` })).filter((x) => x.value),
     [modules]
   );
-  const parentOptions = useMemo(
-    () => rows.map((s) => ({ value: String(s.service_id || ''), label: s.service_name || String(s.service_id || '-') })),
-    [rows]
-  );
-
   const loadLookups = async () => {
     const moduleRows = await systemModuleService.list(token, { sortBy: 'display_order', sortDir: 'asc' });
     setModules(Array.isArray(moduleRows) ? moduleRows : []);
   };
 
-  const loadRows = async () => {
-    if (!token) return;
-    setLoading(true);
-    setError('');
-    try {
-      const data = await systemServiceService.list(token, {
-        service_name_like: nameSearch || undefined,
-        module_name: moduleFilter || undefined,
-        is_active: statusFilter || undefined,
-        sortBy: sortBy || undefined,
-        sortDir: sortDir || undefined,
-      });
-      setRows(Array.isArray(data) ? data : []);
-    } catch (e) {
-      setRows([]);
-      setError(e?.message || 'Failed to load system services');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const listParams = useMemo(() => ({
+    service_name_like: nameSearch || undefined,
+    module_name: moduleFilter || undefined,
+    is_active: statusFilter || undefined,
+    sortBy: sortBy || undefined,
+    sortDir: sortDir || undefined,
+  }), [nameSearch, moduleFilter, statusFilter, sortBy, sortDir]);
+  const { rows, loading, loadError, reload } = useAccessList(token, systemServiceService, listParams);
+
+  const parentOptions = useMemo(
+    () => rows.map((s) => ({ value: recordId(s.service_id), label: s.service_name || String(s.service_id || '-') })),
+    [rows]
+  );
 
   useEffect(() => {
     let ignore = false;
@@ -106,40 +95,48 @@ export default function SystemServicePage() {
     return () => { ignore = true; };
   }, [token]);
 
-  useEffect(() => {
-    loadRows();
-  }, [token, nameSearch, moduleFilter, statusFilter, sortBy, sortDir]);
-
   const openAddDialog = () => {
+    if (locked.current) return;
+    setError('');
+    setSuccess('');
     setEditingId('');
     setForm(EMPTY_FORM);
     setDialogOpen(true);
   };
 
   const openEditDialog = (row) => {
-    setEditingId(String(row?.service_id || ''));
+    if (locked.current) return;
+    setSuccess('');
+    setError('');
+    if (!recordId(row?.service_id)) return setError('Missing or invalid record ID. Refresh the list.');
+    setEditingId(recordId(row?.service_id));
     setForm({
-      module_id: String(row?.module_id || ''),
+      module_id: recordId(row?.module_id),
       service_code: String(row?.service_code || ''),
       service_name: String(row?.service_name || ''),
       service_description: String(row?.service_description || ''),
       service_path: String(row?.service_path || ''),
       icon_name: String(row?.icon_name || ''),
-      parent_service_id: String(row?.parent_service_id || ''),
+      parent_service_id: recordId(row?.parent_service_id),
       display_order: Number(row?.display_order || 0),
-      is_active: row?.is_active !== false,
+      is_active: accessFlag(row?.is_active) ?? true,
     });
     setDialogOpen(true);
   };
 
   const closeDialog = () => {
+    if (!locked.current) resetDialog();
+  };
+
+  const resetDialog = () => {
+    setError('');
     setDialogOpen(false);
     setEditingId('');
     setForm(EMPTY_FORM);
   };
 
   const onSave = async () => {
-    if (!form.module_id || !form.service_code || !form.service_name) {
+    if (!String(form.module_id ?? '').trim() || !String(form.service_code ?? '').trim() || !String(form.service_name ?? '').trim()) {
       setError('Module, Service Code and Service Name are required');
       return;
     }
@@ -156,6 +153,7 @@ export default function SystemServicePage() {
       display_order: Number.isFinite(Number(form.display_order)) ? Number(form.display_order) : 0,
       is_active: !!form.is_active,
     };
+    if (!token || !begin()) return;
     try {
       if (editingId) {
         await systemServiceService.update(token, editingId, payload);
@@ -164,44 +162,51 @@ export default function SystemServicePage() {
         await systemServiceService.create(token, payload);
         setSuccess('System service created');
       }
-      closeDialog();
-      await loadRows();
+      resetDialog();
+      reload();
     } catch (e) {
       setError(e?.message || 'Failed to save system service');
+    } finally {
+      finish();
     }
   };
 
   const onDelete = async (row) => {
-    const id = row?.service_id;
+    const id = recordId(row?.service_id);
     if (!id) return;
-    if (!window.confirm('Delete this system service?')) return;
+    if (locked.current || !window.confirm('Delete this system service?')) return;
+    if (!token || !begin()) return;
+    setError('');
+    setSuccess('');
     try {
       await systemServiceService.remove(token, id);
       setSuccess('System service deleted');
-      await loadRows();
+      reload();
     } catch (e) {
       setError(e?.message || 'Failed to delete system service');
+    } finally {
+      finish();
     }
   };
 
   return (
     <Stack spacing={2}>
-      <Stack direction="row" justifyContent="space-between" alignItems="center">
-        <Typography variant="h5" fontWeight={700}>System Services</Typography>
-        <Button variant="contained" onClick={openAddDialog}>Add System Service</Button>
+      <Stack direction={{ xs: 'column', sm: 'row' }} gap={1} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }}>
+        <Typography component="h1" variant="h5" fontWeight={700}>System Services</Typography>
+        <Button variant="contained" disabled={saving || loading || !!loadError} onClick={openAddDialog}>Add System Service</Button>
       </Stack>
 
-      {error ? <Alert severity="error">{error}</Alert> : null}
+      {loadError && <Alert severity="warning" action={<Button onClick={reload}>Retry loading</Button>}>{loadError}</Alert>}
+      {!dialogOpen && error ? <Alert severity="error">{error}</Alert> : null}
       {success ? <Alert severity="success">{success}</Alert> : null}
 
       <Paper sx={{ p: 2 }}>
-        <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
+        <Stack sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))' }}>
           <TextField
             size="small"
             label="Service Name Search"
             value={nameSearch}
             onChange={(e) => setNameSearch(e.target.value)}
-            sx={{ minWidth: 240 }}
           />
           <TextField
             select
@@ -209,7 +214,6 @@ export default function SystemServicePage() {
             label="Module"
             value={moduleFilter}
             onChange={(e) => setModuleFilter(e.target.value)}
-            sx={{ minWidth: 240 }}
           >
             <MenuItem value="">All Modules</MenuItem>
             {[...new Set(rows.map((r) => String(r.module_name || '').trim()).filter(Boolean))].map((name) => (
@@ -222,7 +226,6 @@ export default function SystemServicePage() {
             label="Status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            sx={{ minWidth: 140 }}
           >
             <MenuItem value="">All</MenuItem>
             <MenuItem value="true">Active</MenuItem>
@@ -234,7 +237,6 @@ export default function SystemServicePage() {
             label="Sort By"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value)}
-            sx={{ minWidth: 180 }}
           >
             <MenuItem value="display_order">Display Order</MenuItem>
             <MenuItem value="service_name">Service Name</MenuItem>
@@ -247,7 +249,6 @@ export default function SystemServicePage() {
             label="Sort Dir"
             value={sortDir}
             onChange={(e) => setSortDir(e.target.value)}
-            sx={{ minWidth: 120 }}
           >
             <MenuItem value="asc">ASC</MenuItem>
             <MenuItem value="desc">DESC</MenuItem>
@@ -255,8 +256,8 @@ export default function SystemServicePage() {
         </Stack>
       </Paper>
 
-      <TableContainer component={Paper}>
-        <Table size="small">
+      <TableContainer tabIndex={0} role="region" aria-label="System Services records" component={Paper}>
+        <Table size="small" aria-label="System Services">
           <TableHead>
             <TableRow>
               <TableCell>Service Code</TableCell>
@@ -278,14 +279,14 @@ export default function SystemServicePage() {
                 <TableCell>{fmt(row.parent_service_name)}</TableCell>
                 <TableCell>{fmt(row.service_path)}</TableCell>
                 <TableCell>{fmt(row.display_order)}</TableCell>
-                <TableCell><Chip size="small" label={row.is_active ? 'Active' : 'Inactive'} color={row.is_active ? 'success' : 'default'} /></TableCell>
+                <TableCell><Chip size="small" label={accessFlag(row.is_active) ? 'Active' : 'Inactive'} color={accessFlag(row.is_active) ? 'success' : 'default'} /></TableCell>
                 <TableCell align="right">
-                  <IconButton size="small" color="primary" onClick={() => openEditDialog(row)}><EditRoundedIcon fontSize="small" /></IconButton>
-                  <IconButton size="small" color="error" onClick={() => onDelete(row)}><DeleteRoundedIcon fontSize="small" /></IconButton>
+                  <IconButton aria-label="Edit" disabled={saving || !recordId(row?.service_id)} size="small" color="primary" onClick={() => openEditDialog(row)}><EditRoundedIcon fontSize="small" /></IconButton>
+                  <IconButton aria-label="Delete" disabled={saving || !recordId(row?.service_id)} size="small" color="error" onClick={() => onDelete(row)}><DeleteRoundedIcon fontSize="small" /></IconButton>
                 </TableCell>
               </TableRow>
             ))}
-            {!loading && rows.length === 0 ? (
+            {!loading && !loadError && rows.length === 0 ? (
               <TableRow><TableCell colSpan={8} align="center">No system services found</TableCell></TableRow>
             ) : null}
           </TableBody>
@@ -295,8 +296,9 @@ export default function SystemServicePage() {
       <Dialog open={dialogOpen} onClose={closeDialog} maxWidth="sm" fullWidth>
         <DialogTitle>{editingId ? 'Edit System Service' : 'Add System Service'}</DialogTitle>
         <DialogContent>
+          {error && <Alert severity="error">{error}</Alert>}
           <Stack spacing={2} sx={{ mt: 1 }}>
-            <Autocomplete
+            <Autocomplete disabled={saving}
               options={moduleOptions}
               value={moduleOptions.find((m) => String(m.value) === String(form.module_id)) || null}
               onChange={(_, next) => setForm((p) => ({ ...p, module_id: next?.value || '' }))}
@@ -304,21 +306,21 @@ export default function SystemServicePage() {
               renderInput={(params) => <TextField {...params} size="small" label="Module" />}
               isOptionEqualToValue={(a, b) => String(a?.value || '') === String(b?.value || '')}
             />
-            <TextField size="small" label="Service Code" value={form.service_code} onChange={(e) => setForm((p) => ({ ...p, service_code: e.target.value }))} />
-            <TextField size="small" label="Service Name" value={form.service_name} onChange={(e) => setForm((p) => ({ ...p, service_name: e.target.value }))} />
-            <TextField size="small" label="Description" value={form.service_description} onChange={(e) => setForm((p) => ({ ...p, service_description: e.target.value }))} multiline minRows={2} />
-            <TextField size="small" label="Path" value={form.service_path} onChange={(e) => setForm((p) => ({ ...p, service_path: e.target.value }))} />
-            <TextField size="small" label="Icon Name" value={form.icon_name} onChange={(e) => setForm((p) => ({ ...p, icon_name: e.target.value }))} />
-            <Autocomplete
+            <TextField disabled={saving} size="small" label="Service Code" value={form.service_code} onChange={(e) => setForm((p) => ({ ...p, service_code: e.target.value }))} />
+            <TextField disabled={saving} size="small" label="Service Name" value={form.service_name} onChange={(e) => setForm((p) => ({ ...p, service_name: e.target.value }))} />
+            <TextField disabled={saving} size="small" label="Description" value={form.service_description} onChange={(e) => setForm((p) => ({ ...p, service_description: e.target.value }))} multiline minRows={2} />
+            <TextField disabled={saving} size="small" label="Path" value={form.service_path} onChange={(e) => setForm((p) => ({ ...p, service_path: e.target.value }))} />
+            <TextField disabled={saving} size="small" label="Icon Name" value={form.icon_name} onChange={(e) => setForm((p) => ({ ...p, icon_name: e.target.value }))} />
+            <Autocomplete disabled={saving}
               options={[{ value: '', label: 'No Parent Service' }, ...parentOptions.filter((x) => String(x.value) !== String(editingId))]}
-              value={[{ value: '', label: 'No Parent Service' }, ...parentOptions].find((p) => String(p.value || '') === String(form.parent_service_id || '')) || { value: '', label: 'No Parent Service' }}
+              value={[{ value: '', label: 'No Parent Service' }, ...parentOptions].find((p) => String(p.value || '') === recordId(form.parent_service_id)) || { value: '', label: 'No Parent Service' }}
               onChange={(_, next) => setForm((p) => ({ ...p, parent_service_id: next?.value || '' }))}
               getOptionLabel={(o) => o?.label || ''}
               renderInput={(params) => <TextField {...params} size="small" label="Parent Service" />}
               isOptionEqualToValue={(a, b) => String(a?.value || '') === String(b?.value || '')}
             />
-            <TextField size="small" type="number" label="Display Order" value={form.display_order} onChange={(e) => setForm((p) => ({ ...p, display_order: e.target.value }))} />
-            <TextField
+            <TextField disabled={saving} size="small" type="number" label="Display Order" value={form.display_order} onChange={(e) => setForm((p) => ({ ...p, display_order: e.target.value }))} />
+            <TextField disabled={saving}
               select
               size="small"
               label="Status"
@@ -331,8 +333,8 @@ export default function SystemServicePage() {
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={closeDialog}>Cancel</Button>
-          <Button variant="contained" onClick={onSave}>{editingId ? 'Update' : 'Save'}</Button>
+          <Button disabled={saving} onClick={closeDialog}>Cancel</Button>
+          <Button disabled={saving} variant="contained" onClick={onSave}>{editingId ? 'Update' : 'Save'}</Button>
         </DialogActions>
       </Dialog>
     </Stack>

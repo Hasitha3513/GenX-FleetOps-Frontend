@@ -6,7 +6,7 @@ const initial = load()
 launchPreview(initial)
 export function Preview() {
   return (
-    <HashRouter>
+    <HashRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <App initial={initial} />
     </HashRouter>
   )

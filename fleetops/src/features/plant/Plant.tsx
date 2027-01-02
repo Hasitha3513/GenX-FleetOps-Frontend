@@ -62,12 +62,12 @@ export function Patterns() {
         </Select>
         <form
           key={id + (t?.next || 0)}
-          onSubmit={(ev) => {
+          onSubmit={async (ev) => {
             ev.preventDefault()
             const values = Object.fromEntries(new FormData(ev.currentTarget)) as Record<string, string>
             const key = id || uid()
             if (
-              save((d) => {
+              await save((d) => {
                 const previous = d.plantTypes!.find((x) => x.id === key)?.family
                 if (previous && previous !== filter.family)
                   for (const level of d.levels![previous] || []) delete level.values[key]

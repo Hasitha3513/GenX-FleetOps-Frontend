@@ -15,22 +15,22 @@ const DEFAULT_THEME_PREFS = {
 
 export function ThemeContextProvider({ children }) {
   const [themePrefs, setThemePrefs] = useState(() => {
-    const legacyMode = localStorage.getItem(THEME_KEY);
-    const raw = localStorage.getItem(THEME_PREFS_KEY);
-    if (!raw) {
-      return { ...DEFAULT_THEME_PREFS, mode: legacyMode || DEFAULT_THEME_PREFS.mode };
-    }
     try {
-      const parsed = JSON.parse(raw);
+      const legacyMode = localStorage.getItem(THEME_KEY);
+      const parsed = JSON.parse(localStorage.getItem(THEME_PREFS_KEY) || '{}');
       return { ...DEFAULT_THEME_PREFS, ...parsed, mode: parsed?.mode || legacyMode || DEFAULT_THEME_PREFS.mode };
     } catch {
-      return { ...DEFAULT_THEME_PREFS, mode: legacyMode || DEFAULT_THEME_PREFS.mode };
+      return DEFAULT_THEME_PREFS;
     }
   });
 
   const savePrefs = (next) => {
-    localStorage.setItem(THEME_PREFS_KEY, JSON.stringify(next));
-    localStorage.setItem(THEME_KEY, next.mode);
+    try {
+      localStorage.setItem(THEME_PREFS_KEY, JSON.stringify(next));
+      localStorage.setItem(THEME_KEY, next.mode);
+    } catch {
+      // Keep the current tab usable when storage is blocked or full.
+    }
   };
 
   const toggleTheme = () => {

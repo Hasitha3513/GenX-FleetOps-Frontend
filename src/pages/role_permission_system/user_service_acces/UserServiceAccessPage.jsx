@@ -1,3 +1,5 @@
+import { accessFlag } from '../useAccessList';
+import { recordId, useWriteLock } from '../../../components/useWriteLock';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -21,6 +23,21 @@ import {
 import { userServiceAccessService } from '../../../services/role_permission_system/user_service_acces/userServiceAccessService';
 import { useAuth } from '../../../app/AuthContext';
 
+function readMatrix(data, userId) {
+  if (!Array.isArray(data)) throw Error('Incomplete service list.');
+  const seen = new Set();
+  return data.map((row) => {
+    const id = recordId(row?.service_id);
+    const flag = accessFlag(row?.can_access);
+    if (!id || seen.has(id) || flag == null
+        || (row.user_id != null && recordId(row.user_id) !== userId)) {
+      throw Error('Invalid service list. Reload before saving.');
+    }
+    seen.add(id);
+    return { ...row, can_access: flag };
+  });
+}
+
 export default function UserServiceAccessPage() {
   const { token } = useAuth();
   const [userOptions, setUserOptions] = useState([]);
@@ -29,7 +46,11 @@ export default function UserServiceAccessPage() {
   const [serviceSearch, setServiceSearch] = useState('');
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [loadingMatrix, setLoadingMatrix] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const { saving, begin, finish } = useWriteLock();
+  const [loadedUser, setLoadedUser] = useState('');
+  const [retry, setRetry] = useState(0);
+  const userId = recordId(selectedUser?.user_id);
+  const ready = !!token && !!userId && userId === loadedUser && !loadingUsers && !loadingMatrix && rows.length > 0;
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -37,11 +58,13 @@ export default function UserServiceAccessPage() {
     let ignore = false;
     (async () => {
       if (!token) return;
+      setUserOptions([]);
+      setSelectedUser(null);
       setLoadingUsers(true);
       setError('');
       try {
         const data = await userServiceAccessService.users(token);
-        const list = Array.isArray(data) ? data : [];
+        const list = Array.isArray(data) ? data.filter((user) => recordId(user?.user_id)) : [];
         if (!ignore) {
           setUserOptions(list);
           setSelectedUser((prev) => {
@@ -61,21 +84,18 @@ export default function UserServiceAccessPage() {
   useEffect(() => {
     let ignore = false;
     (async () => {
-      if (!token || !selectedUser?.user_id) {
-        setRows([]);
-        return;
-      }
+      setRows([]);
+      setLoadedUser('');
+      setSuccess('');
+      setLoadingMatrix(false);
+      if (!token || !userId) return;
       setLoadingMatrix(true);
       setError('');
-      setSuccess('');
       try {
-        const data = await userServiceAccessService.matrix(token, { userId: selectedUser.user_id });
-        if (!ignore) {
-          setRows((Array.isArray(data) ? data : []).map((r) => ({
-            ...r,
-            can_access: Boolean(r?.can_access),
-          })));
-        }
+        const data = await userServiceAccessService.matrix(token, { userId });
+        if (ignore) return;
+        setRows(readMatrix(data, userId));
+        setLoadedUser(userId);
       } catch (e) {
         if (!ignore) setError(e?.message || 'Failed to load service matrix');
       } finally {
@@ -83,7 +103,7 @@ export default function UserServiceAccessPage() {
       }
     })();
     return () => { ignore = true; };
-  }, [token, selectedUser?.user_id]);
+  }, [token, userId, retry]);
 
   const filteredRows = useMemo(() => {
     const q = String(serviceSearch || '').trim().toLowerCase();
@@ -98,14 +118,15 @@ export default function UserServiceAccessPage() {
   const selectedCount = useMemo(() => rows.filter((r) => r.can_access).length, [rows]);
 
   const toggleAccess = (serviceId, checked) => {
+    if (saving || !ready) return;
+    setSuccess('');
     setRows((prev) => prev.map((r) => (
       String(r.service_id) === String(serviceId) ? { ...r, can_access: checked } : r
     )));
   };
 
   const onSave = async () => {
-    if (!token || !selectedUser?.user_id) return;
-    setSaving(true);
+    if (!ready || !begin()) return;
     setError('');
     setSuccess('');
     try {
@@ -118,21 +139,28 @@ export default function UserServiceAccessPage() {
     } catch (e) {
       setError(e?.message || 'Failed to save service access');
     } finally {
-      setSaving(false);
+      finish();
     }
   };
 
   return (
     <Stack spacing={2}>
-      <Typography variant="h5" fontWeight={700}>User Service Access</Typography>
+      <Typography component="h1" variant="h5" fontWeight={700}>User Service Access</Typography>
       <Paper sx={{ p: 2 }}>
-        <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems={{ xs: 'stretch', md: 'center' }}>
-          <Box sx={{ minWidth: 360, flex: 1 }}>
+        <Stack sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))' }}>
+          <Box sx={{ minWidth: 0 }}>
             <Autocomplete
+              disabled={saving || loadingUsers}
               options={userOptions}
               loading={loadingUsers}
               value={selectedUser}
-              onChange={(_, next) => setSelectedUser(next)}
+              onChange={(_, next) => {
+                if (recordId(next?.user_id) === userId) return;
+                setRows([]);
+                setLoadedUser('');
+                setError('');
+                setSelectedUser(next);
+              }}
               getOptionLabel={(u) => {
                 if (!u) return '';
                 const user = u.username || '-';
@@ -140,7 +168,7 @@ export default function UserServiceAccessPage() {
                 const email = u.email ? ` | ${u.email}` : '';
                 return `${user} (${company})${email}`;
               }}
-              isOptionEqualToValue={(a, b) => String(a?.user_id || '') === String(b?.user_id || '')}
+              isOptionEqualToValue={(a, b) => String(a?.user_id ?? '') === String(b?.user_id ?? '')}
               renderInput={(params) => <TextField {...params} size="small" label="Select User" />}
             />
           </Box>
@@ -149,15 +177,14 @@ export default function UserServiceAccessPage() {
             label="Filter Services"
             value={serviceSearch}
             onChange={(e) => setServiceSearch(e.target.value)}
-            sx={{ minWidth: 260 }}
           />
-          <Button variant="contained" onClick={onSave} disabled={!selectedUser || saving}>
+          <Button variant="contained" onClick={onSave} disabled={!ready || saving}>
             {saving ? 'Saving...' : 'Save Access'}
           </Button>
         </Stack>
       </Paper>
 
-      {error ? <Alert severity="error">{error}</Alert> : null}
+      {error ? <Alert severity="error" action={userId && !ready ? <Button onClick={() => setRetry((n) => n + 1)}>Retry loading</Button> : null}>{error}</Alert> : null}
       {success ? <Alert severity="success">{success}</Alert> : null}
 
       <Paper sx={{ p: 2 }}>
@@ -168,8 +195,8 @@ export default function UserServiceAccessPage() {
           </Typography>
         </Stack>
         {loadingMatrix ? <CircularProgress size={22} /> : null}
-        <TableContainer>
-          <Table size="small">
+        <TableContainer tabIndex={0} role="region" aria-label="User Service Access records">
+          <Table size="small" aria-label="User Service Access">
             <TableHead>
               <TableRow>
                 <TableCell>Access</TableCell>
@@ -185,6 +212,8 @@ export default function UserServiceAccessPage() {
                     <FormControlLabel
                       control={(
                         <Checkbox
+                          disabled={!ready || saving}
+                          inputProps={{ 'aria-label': row.service_name || row.service_code }}
                           checked={Boolean(row.can_access)}
                           onChange={(e) => toggleAccess(row.service_id, e.target.checked)}
                         />

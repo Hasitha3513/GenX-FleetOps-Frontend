@@ -1,7 +1,7 @@
 import { apiFetch } from '../../apiClient';
 
 export const hiredVehicleInsuranceService = {
-  list: (token, params) => apiFetch('/api/v1/vehicles/hired-vehicle-insurances', { token, params }),
+  list: (token, params, { skipCache = false } = {}) => apiFetch('/api/v1/vehicles/hired-vehicle-insurances', { token, params, skipCache }),
   prefillByHiredVehicle: (token, hiredVehicleId) => apiFetch(`/api/v1/vehicles/hired-vehicle-insurances/prefill/hired-vehicles/${hiredVehicleId}`, { token }),
   supplierOptions: (token, params) => apiFetch('/api/v1/vehicles/hired-vehicle-insurances/supplier-options', { token, params }),
   getById: (token, id) => apiFetch(`/api/v1/vehicles/hired-vehicle-insurances/${id}`, { token }),

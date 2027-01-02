@@ -114,6 +114,8 @@ with sync_playwright() as pw:
     click('New record')
     expect(p.locator('.station select[name=vehicle]')).not_to_contain_text('DRILL-811')
     click('Outside Assets')
+    # Both routes share the search input. Wait for the destination before filtering.
+    p.get_by_label('Report project').wait_for()
     find_plant()
     expect(p.locator('.report')).to_contain_text('Disabled in Master Plant')
     p.get_by_label('Report project').select_option('p2')

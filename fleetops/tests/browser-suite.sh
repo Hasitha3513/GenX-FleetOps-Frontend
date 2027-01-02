@@ -13,7 +13,7 @@ for attempt in {1..30}; do
 done
 kill -0 "$server"
 failed=0
-for suite in p0-browser saas-browser accessibility architecture-browser navigation-browser hr-browser transfer-browser project-browser plant-browser p1-browser field browser screens; do
+for suite in vms-browser vms-session-browser vms-accessibility report-scope-browser vehicle-output-browser vehicle-actions-browser compliance-browser custom-forms-browser crud-browser p0-browser saas-browser accessibility architecture-browser navigation-browser hr-browser transfer-browser project-browser plant-browser p1-browser field browser screens vms-admin-browser vms-routes-browser; do
   python3 "fleetops/tests/$suite.py" || { echo "FAILED $suite"; failed=1; }
 done
 exit "$failed"

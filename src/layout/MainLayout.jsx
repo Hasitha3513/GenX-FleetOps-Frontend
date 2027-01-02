@@ -1,5 +1,5 @@
 import {
-  AppBar, Avatar, Badge, Box, Divider, Drawer, IconButton, List,
+  Alert, AppBar, Avatar, Box, Divider, Drawer, IconButton, List,
   ListItemButton, ListItemIcon, ListItemText, Stack, Toolbar, Tooltip, Typography, useMediaQuery, Collapse, Checkbox, FormControlLabel,
 } from '@mui/material';
 import MenuIcon from '@mui/icons-material/Menu';
@@ -24,7 +24,7 @@ import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import LightModeRoundedIcon from '@mui/icons-material/LightModeRounded';
 import DarkModeRoundedIcon from '@mui/icons-material/DarkModeRounded';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
-import NotificationsNoneRoundedIcon from '@mui/icons-material/NotificationsNoneRounded';
+import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import LocalShippingRoundedIcon from '@mui/icons-material/LocalShippingRounded';
 import BuildCircleRoundedIcon from '@mui/icons-material/BuildCircleRounded';
 import StorefrontRoundedIcon from '@mui/icons-material/StorefrontRounded';
@@ -121,6 +121,7 @@ const NAV_SECTIONS = [
       { label: 'Vehicle Fitness', path: '/vehicle-reports/fitness', icon: <DescriptionRoundedIcon /> },
       { label: 'Vehicle Emission Details', path: '/vehicle-reports/emission', icon: <DescriptionRoundedIcon /> },
       { label: 'Company Wise Vehicle Report', path: '/vehicle-reports/company-wise', icon: <BusinessRoundedIcon /> },
+      { label: 'Project Wise Vehicle Report', path: '/vehicle-reports/project-wise', icon: <FolderRoundedIcon /> },
       { label: 'Location Wise Vehicle Report', path: '/vehicle-reports/location-wise', icon: <FolderRoundedIcon /> },
       { label: 'Abnormal Detections', path: '/vehicle-reports/abnormal-detections', icon: <ReportProblemRoundedIcon /> },
     ],
@@ -190,13 +191,15 @@ const NAV_SECTIONS = [
 ];
 
 export default function MainLayout({ children }) {
-  const [open, setOpen] = useState(true);
   const [openSectionKey, setOpenSectionKey] = useState(null);
+  const [preferenceBusy, setPreferenceBusy] = useState(true);
+  const [preferenceError, setPreferenceError] = useState('');
   const [openInNewTab, setOpenInNewTab] = useState(false);
   const { auth, token, logout } = useAuth();
   const { mode, themePrefs, toggleTheme } = useThemeMode();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
+  const [open, setOpen] = useState(!isMobile);
   const navigate = useNavigate();
   const location = useLocation();
   const isAdmin = !!(auth?.superAdmin || auth?.companyAdmin);
@@ -235,6 +238,8 @@ export default function MainLayout({ children }) {
   useEffect(() => {
     let ignore = false;
     (async () => {
+      setPreferenceBusy(true);
+      setPreferenceError('');
       if (!token) {
         setOpenInNewTab(false);
         return;
@@ -244,15 +249,44 @@ export default function MainLayout({ children }) {
         if (!ignore) setOpenInNewTab(Boolean(pref?.openInNewTab));
       } catch {
         if (!ignore) setOpenInNewTab(false);
+      } finally {
+        if (!ignore) setPreferenceBusy(false);
       }
     })();
     return () => { ignore = true; };
   }, [token]);
 
+  const tabPreference = (
+    <FormControlLabel
+      sx={{ mx: 0, flexShrink: 0, '& .MuiFormControlLabel-label': { fontSize: '0.8125rem' } }}
+      label="Open in new tab"
+      control={<Checkbox
+        size="small"
+        disabled={preferenceBusy}
+        checked={openInNewTab}
+        onChange={async (event) => {
+          const next = event.target.checked;
+          setPreferenceError('');
+          setPreferenceBusy(true);
+          setOpenInNewTab(next);
+          try {
+            await uiPreferenceService.setOpenInNewTab(token, next);
+          } catch {
+            setOpenInNewTab(!next);
+            setPreferenceError('Could not save the new tab preference. Try again.');
+          } finally {
+            setPreferenceBusy(false);
+          }
+        }}
+      />}
+    />
+  );
+  const pageName = allVisibleItems.find((item) => item.path === location.pathname)?.label
+    || (location.pathname === '/profile-settings' ? 'Profile Settings' : 'VMS');
+
   const onLogout = async () => {
     try { if (token) await authService.logout(token, 'USER_LOGOUT'); } catch {}
-    logout();
-    navigate('/login');
+    if (logout()) navigate('/login');
   };
   const openProfileSettings = () => {
     if (openInNewTab) {
@@ -286,6 +320,8 @@ export default function MainLayout({ children }) {
       <Tooltip key={item.path} title={open ? '' : item.label} placement="right">
         <ListItemButton
           selected={active}
+          aria-label={item.label}
+          aria-current={active ? 'page' : undefined}
           onClick={() => {
             if (openInNewTab) {
               window.open(item.path, '_blank', 'noopener,noreferrer');
@@ -317,12 +353,28 @@ export default function MainLayout({ children }) {
 
   return (
     <Box sx={{ display: 'flex', minHeight: '100vh' }}>
+      <Box
+        component="a"
+        href="#workspace"
+        onClick={(event) => {
+          event.preventDefault();
+          document.getElementById('workspace')?.focus();
+          window.scrollTo(0, 0);
+        }}
+        sx={{
+          position: 'fixed', left: 12, top: 8, zIndex: (t) => t.zIndex.modal + 1,
+          transform: 'translateY(-150%)', '&:focus': { transform: 'none' },
+          bgcolor: 'background.paper', color: 'text.primary', px: 2, py: 1, borderRadius: 1,
+        }}
+      >
+        Skip to main content
+      </Box>
       <Drawer
         variant={isMobile ? 'temporary' : 'permanent'}
         open={isMobile ? open : true}
         onClose={() => setOpen(false)}
-        ModalProps={{ keepMounted: true }}
         sx={{
+          pointerEvents: isMobile && !open ? 'none' : 'auto',
           width: isMobile ? DRAWER_WIDTH : drawerW, flexShrink: 0, transition: 'width 0.25s ease',
           '& .MuiDrawer-paper': {
             width: isMobile ? '86vw' : drawerW, maxWidth: 320, overflowX: 'hidden', transition: 'width 0.25s ease',
@@ -343,13 +395,23 @@ export default function MainLayout({ children }) {
               <Typography variant="caption" sx={{ color: isDark ? '#94a3b8' : '#64748b' }}>Vehicle Management</Typography>
             </Box>
           )}
+          {isMobile && (
+            <IconButton aria-label="Close navigation" onClick={() => setOpen(false)} sx={{ ml: 'auto' }}>
+              <CloseRoundedIcon />
+            </IconButton>
+          )}
         </Box>
         <Divider sx={{ borderColor: isDark ? '#334155' : '#e2e8f0', mx: 2 }} />
-        <List sx={{ px: 0, pt: 1, flex: 1, overflowY: 'auto', overflowX: 'hidden', scrollbarGutter: 'stable' }}>
+        {isMobile && <Box sx={{ px: 1.5 }}>
+          {tabPreference}
+          {preferenceError && <Alert severity="error">{preferenceError}</Alert>}
+        </Box>}
+        <List component="nav" id="workspace-navigation" aria-label="Main navigation" sx={{ px: 0, pt: 1, flex: 1, overflowY: 'auto', overflowX: 'hidden', scrollbarGutter: 'stable' }}>
           {visibleSections.map((section) => (
             <Box key={section.key}>
               {navExpanded ? (
                 <ListItemButton
+                  aria-expanded={isSectionExpanded(section.key)}
                   onClick={() => toggleSection(section.key)}
                   sx={{
                     mx: 1,
@@ -367,7 +429,7 @@ export default function MainLayout({ children }) {
                       sx: {
                         textTransform: 'uppercase',
                         letterSpacing: '0.08em',
-                        color: isDark ? alpha(theme.palette.common.white, 0.45) : '#94a3b8',
+                        color: isDark ? '#cbd5e1' : '#475569',
                         fontWeight: 700,
                       },
                     }}
@@ -394,6 +456,8 @@ export default function MainLayout({ children }) {
         <Box sx={{ p: 1.25, pt: 1 }}>
           <Tooltip title="Profile Settings" placement={navExpanded ? 'top' : 'right'}>
             <ListItemButton
+              aria-label="Profile Settings"
+              aria-current={location.pathname === '/profile-settings' ? 'page' : undefined}
               onClick={openProfileSettings}
               sx={{
                 px: navExpanded ? 1.25 : 1.2,
@@ -442,48 +506,23 @@ export default function MainLayout({ children }) {
         }}
       >
         <Toolbar sx={{ gap: 1, minHeight: '64px !important' }}>
-          <IconButton onClick={() => setOpen(!open)} size="small" sx={{ color: isDark ? '#94a3b8' : '#64748b' }}>
+          <IconButton aria-label="Toggle navigation" aria-expanded={open} aria-controls={open ? "workspace-navigation" : undefined} onClick={() => setOpen(!open)} size="small" sx={{ color: isDark ? '#94a3b8' : '#64748b' }}>
             {open ? <MenuOpenIcon /> : <MenuIcon />}
           </IconButton>
-          <Box sx={{ flex: 1 }}>
-            <Typography variant="body2" noWrap sx={{ color: isDark ? '#94a3b8' : '#64748b', fontWeight: 600, maxWidth: { xs: 140, sm: 280, md: '100%' } }}>
-              {allVisibleItems.find((m) => m.path === location.pathname)?.label || (location.pathname === '/profile-settings' ? 'Profile Settings' : 'VMS')}
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Typography variant="body2" noWrap title={pageName} sx={{ color: isDark ? '#94a3b8' : '#64748b', fontWeight: 600, maxWidth: '100%' }}>
+              {pageName}
             </Typography>
           </Box>
-          <FormControlLabel
-            sx={{ mr: 0.5, '& .MuiFormControlLabel-label': { fontSize: '0.75rem', color: isDark ? '#cbd5e1' : '#475569' } }}
-            control={(
-              <Checkbox
-                size="small"
-                checked={openInNewTab}
-                onChange={async (e) => {
-                  const next = e.target.checked;
-                  setOpenInNewTab(next);
-                  try {
-                    if (token) await uiPreferenceService.setOpenInNewTab(token, next);
-                  } catch {
-                    setOpenInNewTab((prev) => !prev);
-                  }
-                }}
-              />
-            )}
-            label="Open in new tab"
-          />
+          {!isMobile && tabPreference}
           <Stack direction="row" spacing={0.5} alignItems="center">
-            <Tooltip title="Notifications">
-              <IconButton size="small" sx={{ color: isDark ? '#94a3b8' : '#64748b' }}>
-                <Badge badgeContent={0} color="error">
-                  <NotificationsNoneRoundedIcon />
-                </Badge>
-              </IconButton>
-            </Tooltip>
             <Tooltip title={isDark ? 'Light Mode' : 'Dark Mode'}>
               <IconButton size="small" onClick={toggleTheme} sx={{ color: isDark ? '#fbbf24' : '#64748b' }}>
                 {isDark ? <LightModeRoundedIcon /> : <DarkModeRoundedIcon />}
               </IconButton>
             </Tooltip>
             <Tooltip title="Logout">
-              <IconButton size="small" onClick={onLogout} sx={{ color: isDark ? '#f87171' : '#dc2626' }}>
+              <IconButton aria-label="Sign out" size="small" onClick={onLogout} sx={{ color: isDark ? '#f87171' : '#dc2626' }}>
                 <LogoutRoundedIcon />
               </IconButton>
             </Tooltip>
@@ -493,6 +532,9 @@ export default function MainLayout({ children }) {
 
       <Box
         component="main"
+        id="workspace"
+        tabIndex={-1}
+        aria-label={pageName}
         sx={{
           flexGrow: 1, p: { xs: 1.25, sm: 2, md: 3 }, pt: { xs: 9.5, sm: 10, md: 11 }, minHeight: '100vh',
           background: mainBg,
@@ -501,6 +543,9 @@ export default function MainLayout({ children }) {
           overflow: 'auto',
         }}
       >
+        {preferenceError && (!isMobile || !open) && (
+          <Alert severity="error" onClose={() => setPreferenceError('')} sx={{ mb: 2 }}>{preferenceError}</Alert>
+        )}
         {children}
       </Box>
     </Box>

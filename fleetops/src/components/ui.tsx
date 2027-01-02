@@ -12,13 +12,18 @@ import { get, type Vehicle, type Db } from '../domain'
 
 export type Popup = { name: string; id?: string; sub?: string }
 import { canAct } from '../enterprise/access'
-export type Commit = (fn: (db: Db) => void, message: string, intent?: 'post' | 'approve') => boolean
+export type Commit = (
+  fn: ((db: Db) => void) | Db,
+  message: string,
+  intent?: 'post' | 'approve',
+) => Promise<boolean>
 export const Ctx = createContext<{
   garage?: boolean
   db: Db
   actor: import('../enterprise/access').Actor
   open: (name: string, id?: string, sub?: string) => void
   close: () => void
+  saving?: boolean
   save: Commit
   go: (page: string, id?: string) => void
   error: string
@@ -316,7 +321,7 @@ export function Table<T>({
   )
 }
 export function Modal({ title, children }: { title: string; children: ReactNode }) {
-  const { close, error } = useApp(),
+  const { close, error, saving } = useApp(),
     ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const el = ref.current!
@@ -327,12 +332,13 @@ export function Modal({ title, children }: { title: string; children: ReactNode 
     <dialog
       aria-label={title}
       ref={ref}
-      onCancel={close}
+      onCancel={(event) => (saving ? event.preventDefault() : close())}
       onClick={(e) => {
-        if (e.target === e.currentTarget) close()
+        if (!saving && e.target === e.currentTarget) close()
       }}
     >
-      <section>
+      {saving && <p role="status">Saving…</p>}
+      <section inert={saving}>
         <div className="cardhead">
           <h2>{title}</h2>
           <button className="icon" aria-label={tr('Close')} onClick={close}>

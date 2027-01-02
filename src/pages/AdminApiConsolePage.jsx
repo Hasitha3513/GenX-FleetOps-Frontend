@@ -27,6 +27,10 @@ const resources = [
   { key: 'vehicles', label: 'Fleet - Vehicles', path: '/api/v1/fleet/vehicles', idField: 'vehicleId' },
 ];
 
+function redactCredentials(key, value) {
+  return /password|passwd|secret|token|authorization|api[_-]?key|cookie/i.test(key) ? '[redacted]' : value;
+}
+
 function parseJsonOrThrow(text, label) {
   if (!text.trim()) return {};
   try { return JSON.parse(text); }
@@ -50,40 +54,6 @@ export default function AdminApiConsolePage() {
 
   const resource = useMemo(() => resources.find((r) => r.key === resourceKey) || resources[0], [resourceKey]);
 
-  const run = async (action) => {
-    setError(''); setOutput(''); setLoading(true); setLastAction(action);
-    try {
-      const params = parseJsonOrThrow(queryJson, 'Query JSON');
-      const body = parseJsonOrThrow(bodyJson, 'Body JSON');
-      let result;
-      if (action === 'LIST') result = await apiFetch(resource.path, { token, params });
-      if (action === 'GET') {
-        if (!id.trim()) throw new Error('ID required for GET');
-        result = await apiFetch(resource.path + '/' + id, { token });
-      }
-      if (action === 'CREATE') result = await apiFetch(resource.path, { method: 'POST', token, body });
-      if (action === 'UPDATE') {
-        if (!id.trim()) throw new Error('ID required for UPDATE');
-        result = await apiFetch(resource.path + '/' + id, { method: 'PUT', token, body });
-      }
-      if (action === 'DELETE') {
-        if (!id.trim()) throw new Error('ID required for DELETE');
-        result = await apiFetch(resource.path + '/' + id, { method: 'DELETE', token });
-      }
-      setOutput(JSON.stringify(result ?? { ok: true }, null, 2));
-    } catch (e) {
-      setError(e.message || 'Request failed');
-    } finally { setLoading(false); }
-  };
-
-  const copyOutput = () => {
-    if (output) {
-      navigator.clipboard.writeText(output);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
-  };
-
   const actions = [
     { key: 'LIST',   label: 'List' },
     { key: 'GET',    label: 'Get' },
@@ -97,6 +67,43 @@ export default function AdminApiConsolePage() {
     CREATE: { color: theme.palette.secondary.main, bg: alpha(theme.palette.secondary.main, 0.14), label: 'POST' },
     UPDATE: { color: theme.palette.warning.main, bg: alpha(theme.palette.warning.main, 0.14), label: 'PUT' },
     DELETE: { color: theme.palette.error.main, bg: alpha(theme.palette.error.main, 0.14), label: 'DELETE' },
+  };
+
+  const run = async (action) => {
+    if (loading) return;
+    const recordId = id.trim();
+    const needsId = ['GET', 'UPDATE', 'DELETE'].includes(action);
+    if (needsId && !recordId) return setError('ID required for ' + action);
+    if (needsId && ['.', '..'].includes(recordId)) return setError('Invalid record ID');
+    if (action === 'DELETE' && !window.confirm('Delete ' + resource.label + ' record ' + recordId + '?')) return;
+
+    setError('');
+    setOutput('');
+    setCopied(false);
+    setLoading(true);
+    setLastAction(action);
+    try {
+      const path = needsId ? resource.path + '/' + encodeURIComponent(recordId) : resource.path;
+      const options = { token, method: methodMeta[action].label, skipCache: true };
+      if (action === 'LIST') options.params = parseJsonOrThrow(queryJson, 'Query JSON');
+      if (action === 'CREATE' || action === 'UPDATE') options.body = parseJsonOrThrow(bodyJson, 'Body JSON');
+      const result = await apiFetch(path, options);
+      setOutput(JSON.stringify(result ?? { ok: true }, redactCredentials, 2));
+    } catch (e) {
+      setError(e.message || 'Request failed');
+    } finally { setLoading(false); }
+  };
+
+  const copyOutput = async () => {
+    if (!output) return;
+    setCopied(false);
+    try {
+      await navigator.clipboard.writeText(output);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError('Could not copy the response. Select the text and copy it manually.');
+    }
   };
 
   const terminalBg = isDark ? alpha(theme.palette.common.black, 0.35) : '#0f172a';
@@ -129,7 +136,16 @@ export default function AdminApiConsolePage() {
           <Stack spacing={2}>
             <TextField
               select fullWidth label="Resource" value={resourceKey}
-              onChange={(e) => setResourceKey(e.target.value)} size="small"
+              disabled={loading}
+              onChange={(e) => {
+                setResourceKey(e.target.value);
+                setId('');
+                setOutput('');
+                setError('');
+                setLastAction('');
+                setBodyJson('{}');
+                setQueryJson('{}');
+              }} size="small"
             >
               {resources.map((r) => <MenuItem key={r.key} value={r.key}>{r.label}</MenuItem>)}
             </TextField>
@@ -155,11 +171,11 @@ export default function AdminApiConsolePage() {
 
             <Divider />
 
-            <Stack direction="row" spacing={1} flexWrap="wrap">
+            <Stack direction="row" useFlexGap spacing={1} flexWrap="wrap">
               {actions.map(({ key, label }) => {
                 const meta = methodMeta[key];
                 return (
-                  <Tooltip key={key} title={meta.label + ' ' + resource.path}>
+                  <Tooltip key={key} describeChild title={meta.label + ' ' + resource.path}>
                     <Button
                       variant="outlined"
                       disabled={loading}

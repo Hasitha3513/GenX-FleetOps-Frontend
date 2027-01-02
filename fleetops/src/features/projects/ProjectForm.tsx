@@ -7,7 +7,7 @@ export function ProjectForm() {
   const [id] = useState(uid)
   const { save, go, close, setError } = useApp()
   const { register, handleSubmit, setFocus } = useForm<ProjectFields>()
-  const submit = handleSubmit((fields) => {
+  const submit = handleSubmit(async (fields) => {
     const parsed = newProject.safeParse(fields)
     if (!parsed.success) {
       const issue = parsed.error.issues[0]
@@ -15,7 +15,8 @@ export function ProjectForm() {
       setFocus(issue.path[0] as keyof ProjectFields)
       return
     }
-    if (save((d) => createProject(d, id, parsed.data), 'Project saved')) go('settings', 'project~' + id)
+    if (await save((d) => createProject(d, id, parsed.data), 'Project saved'))
+      go('settings', 'project~' + id)
   })
   return (
     <Modal title="New project">

@@ -43,7 +43,9 @@ with sync_playwright() as pw:
     assert state('d.runs[0].state') == 'Pending'
     assert state('d.runs[0].to-d.runs[0].from') == 18
     assert state("d.office.entries.filter(x=>x.state==='Queued').length") == 2
+    expect(p.get_by_role('button',name='Retry queue')).to_be_disabled()
     p.context.set_offline(False)
+    expect(p.get_by_role('button',name='Retry queue')).to_be_enabled()
     click('Retry queue')
     assert state("d.office.entries.filter(x=>x.state==='Acknowledged locally').length") == 2
     profile('Supervisor')

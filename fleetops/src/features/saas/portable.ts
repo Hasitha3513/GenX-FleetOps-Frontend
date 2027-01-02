@@ -15,6 +15,7 @@ import { ownerMember } from './adminLogin.ts'
 import { principal } from './company.ts'
 import {
   snapshot,
+  discardSnapshot,
   readDirectory,
   remember,
   saveDirectory,
@@ -185,6 +186,7 @@ export function restoreDirectory(d: Platform, current: Company, a: Archive, id: 
       'Destination plan is incompatible. Check subscription limits.',
     )
   c.id = id
+  delete c.liveKey
   c.size = a.live.db.vehicles.length
   c.members.forEach((m) => m.epoch++)
   c.items = c.items.filter((i) => i.kind !== 'Snapshot')
@@ -216,14 +218,24 @@ export async function restoreFile(d: Platform, current: Company, a: Archive, rev
     check(!old, 'Restore destination already exists.')
     return { revision: a.live.revision + 1, db: structuredClone(a.live.db) }
   })
-  const staged = await snapshot(id)
-  check(
-    staged && JSON.stringify(staged.db) === JSON.stringify(a.live.db),
-    'Could not verify staged records.',
-  )
-  const old = await snapshot(current.id)
-  check(old?.revision === revision, 'Local records changed. Review the file again.')
-  ownerGuard(d, current)
-  saveDirectory(JSON.stringify(next), JSON.stringify(d))
-  remember('')
+  try {
+    const staged = await snapshot(id)
+    check(
+      staged && JSON.stringify(staged.db) === JSON.stringify(a.live.db),
+      'Could not verify staged records.',
+    )
+    const old = await snapshot(current.id, undefined, current.liveKey)
+    check(old?.revision === revision, 'Local records changed. Review the file again.')
+    ownerGuard(d, current)
+    saveDirectory(JSON.stringify(next), JSON.stringify(d))
+  } catch (error) {
+    // This isolated destination was never published. Keep the original company untouched.
+    await discardSnapshot(id, 'live').catch(() => {})
+    throw error
+  }
+  try {
+    remember('')
+  } catch {
+    // Already published. The old tenant ID is invalid and the caller redirects to sign-in.
+  }
 }

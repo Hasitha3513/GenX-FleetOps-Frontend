@@ -1,6 +1,6 @@
-import VehicleReportPlaceholderPage from './VehicleReportPlaceholderPage';
+import VehicleRegisterReport from './VehicleRegisterReport';
 
 export default function CompanyWiseVehicleReportPage() {
-  return <VehicleReportPlaceholderPage title="Company Wise Vehicle Report" />;
+  return <VehicleRegisterReport kind="company-wise" title="Company Wise Vehicle Report" />;
 }
 

@@ -1,6 +1,6 @@
 import {
   Alert, Autocomplete, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle,
-  Divider, IconButton, InputAdornment, LinearProgress, MenuItem, Paper,
+  Divider, IconButton, LinearProgress, MenuItem, Paper,
   Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
   TextField, Tooltip, Typography,
 } from '@mui/material';
@@ -17,7 +17,7 @@ import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded';
 import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import VisibilityRoundedIcon from '@mui/icons-material/VisibilityRounded';
-import React, { useEffect, useMemo, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { useAuth } from '../../../app/AuthContext';
 import { useThemeMode } from '../../../app/ThemeContext';
 
@@ -81,20 +81,18 @@ function ImageUploadField({ field, value, onChange, disabled }) {
       />
       <Stack spacing={1}>
         <Stack direction="row" spacing={1} alignItems="center">
-          <label htmlFor={`file-${field.key}`}>
-            <Button
-              variant="outlined"
-              component="span"
-              size="small"
-              disabled={disabled}
-              startIcon={<CloudUploadRoundedIcon />}
-              sx={{ textTransform: 'none' }}
-            >
-              {preview ? 'Change Image' : 'Upload Image'}
-            </Button>
-          </label>
+          <Button
+            variant="outlined"
+            onClick={() => fileInputRef.current?.click()}
+            size="small"
+            disabled={disabled}
+            startIcon={<CloudUploadRoundedIcon />}
+            sx={{ textTransform: 'none' }}
+          >
+            {preview ? 'Change Image' : 'Upload Image'}
+          </Button>
           {preview && !disabled && (
-            <IconButton size="small" onClick={handleClear} sx={{ color: 'error.main' }}>
+            <IconButton aria-label="Clear image" size="small" onClick={handleClear} sx={{ color: 'error.main' }}>
               <DeleteRoundedIcon fontSize="small" />
             </IconButton>
           )}
@@ -122,7 +120,8 @@ function ImageUploadField({ field, value, onChange, disabled }) {
   );
 }
 
-function renderField(field, value, onChange, disabled, formState) {
+function renderField(field, value, onChange, disabled, formState, invalid = false) {
+  const validation = { required: !!field.required && !disabled, error: !!invalid, ...(invalid && { helperText: invalid }) };
   if (field.type === 'section') {
     return (
       <Box key={field.key} sx={{ gridColumn: '1 / -1', mt: field.key === 'first-section' ? 0 : 2, mb: 1 }}>
@@ -152,7 +151,7 @@ function renderField(field, value, onChange, disabled, formState) {
         getOptionLabel={(opt) => opt?.label || ''}
         isOptionEqualToValue={(opt, val) => String(opt?.value) === String(val?.value)}
         onChange={(_, opt) => onChange({ target: { value: opt?.value ?? '' } })}
-        renderInput={(params) => <TextField {...params} label={field.label} />}
+        renderInput={(params) => <TextField {...params} {...validation} label={field.label} />}
       />
     );
   }
@@ -161,6 +160,7 @@ function renderField(field, value, onChange, disabled, formState) {
     const options = getFieldOptions(field, formState);
     return (
       <TextField
+        {...validation}
         key={field.key}
         select
         label={field.label}
@@ -184,6 +184,7 @@ function renderField(field, value, onChange, disabled, formState) {
     const options = getFieldOptions(field, formState).length ? getFieldOptions(field, formState) : BOOL_OPTIONS;
     return (
       <TextField
+        {...validation}
         key={field.key}
         select
         label={field.label}
@@ -201,6 +202,7 @@ function renderField(field, value, onChange, disabled, formState) {
   }
   return (
     <TextField
+      {...validation}
       key={field.key}
       label={field.label}
       value={value ?? ''}
@@ -302,60 +304,84 @@ export default function CrudEntityPage({
   const baseForm = { ...emptyForm, ...(prefillForm || {}) };
 
   const [rows, setRows] = useState([]);
-  const [filters, setFilters] = useState(() => ({ ...defaultFilters }));
+  const [filters, setFilters] = useState(() => ({ ...defaultFilters, ...prefillFilters }));
   const [form, setForm] = useState(baseForm);
   const [dialogMode, setDialogMode] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(!!token);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [formError, setFormError] = useState('');
   const [deleteConfirm, setDeleteConfirm] = useState(null);
 
-  const extractRows = (payload) => {
-    if (Array.isArray(payload)) return payload;
-    if (Array.isArray(payload?.content)) return payload.content;
-    if (Array.isArray(payload?.items)) return payload.items;
-    if (Array.isArray(payload?.data)) return payload.data;
-    return [];
-  };
+  const listRequest = useRef(0);
+  const searchTimer = useRef(null);
+  const dialogRequest = useRef(0);
+  const edited = useRef(false);
+  const writing = useRef(false);
+  const lookups = useRef(new Map());
+  const [resolving, setResolving] = useState(false);
+  const [listError, setListError] = useState('');
+  const [invalid, setInvalid] = useState('');
+  const alertRef = useRef(null);
+  const invalidRef = useRef(null);
+  const hasId = (id) => id != null && String(id).trim() !== '';
 
-  const load = async (appliedFilters = filters) => {
+  const load = async (appliedFilters = filters, committed = '') => {
+    clearTimeout(searchTimer.current);
+    const request = ++listRequest.current;
     if (!token) {
       setRows([]);
+      setLoading(false);
       return;
     }
-    setError('');
+    setListError('');
     setLoading(true);
     try {
-      const data = await listFetcher(token, appliedFilters);
-      setRows(extractRows(data));
+      const result = await listFetcher(token, appliedFilters);
+      if (request !== listRequest.current) return;
+      const items = result == null ? [] : Array.isArray(result) ? result : result.content ?? result.items ?? result.data;
+      if (!Array.isArray(items)) throw Error('Unexpected list response.');
+      setRows(items);
     } catch (e) {
-      setError(e.message || 'Failed to load data');
+      if (request !== listRequest.current) return;
+      setRows([]);
+      setListError(committed ? committed + ' Could not refresh the list. Retry the list only.' : e.message || 'Failed to load data');
     } finally {
-      setLoading(false);
+      if (request === listRequest.current) setLoading(false);
     }
   };
 
-  useEffect(() => { load(); }, [token]);
+  useEffect(() => {
+    if (!autoSearch) load();
+  }, [token, autoSearch]);
 
   useEffect(() => {
     if (!autoSearch || !token) return;
-    const t = setTimeout(() => { load(); }, autoSearchDebounceMs);
-    return () => clearTimeout(t);
+    listRequest.current++;
+    searchTimer.current = setTimeout(() => load(), autoSearchDebounceMs);
+    return () => clearTimeout(searchTimer.current);
   }, [filters, autoSearch, autoSearchDebounceMs, token]);
 
   useEffect(() => {
-    if (prefillForm) {
-      setForm((p) => ({ ...p, ...prefillForm }));
-    }
-  }, [prefillForm]);
-
-  useEffect(() => {
     if (prefillFilters) {
-      setFilters((p) => ({ ...p, ...prefillFilters }));
+      setFilters((current) => Object.keys(prefillFilters).every((key) => current[key] === prefillFilters[key])
+        ? current : { ...current, ...prefillFilters });
     }
   }, [prefillFilters]);
+
+  useEffect(() => {
+    if (!formError) return;
+    const control = invalidRef.current?.querySelector('[role="combobox"], input:not([type="hidden"]), textarea');
+    if (control) control.focus();
+    else alertRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [formError, invalid]);
+
+  useEffect(() => {
+    if (dialogMode === 'create' && prefillForm && !edited.current) {
+      setForm((current) => ({ ...current, ...prefillForm }));
+    }
+  }, [prefillForm, dialogMode]);
 
   const resetFilters = () => {
     const next = { ...defaultFilters, ...(prefillFilters || {}) };
@@ -363,64 +389,150 @@ export default function CrudEntityPage({
     if (!autoSearch) load(next);
   };
 
-  const openCreate = () => { setForm(baseForm); setSelectedId(null); setFormError(''); setDialogMode('create'); };
-
-  const openView = async (id) => {
+  const resetDialog = () => {
+    dialogRequest.current++;
+    edited.current = false;
+    lookups.current.clear();
+    setResolving(false);
+    setInvalid('');
     setFormError('');
-    try {
-      const data = await getByIdFetcher(token, id);
-      const nextForm = typeof mapRecordToForm === 'function' ? mapRecordToForm(data || emptyForm) : (data || emptyForm);
-      setForm(nextForm);
-      setSelectedId(id);
-      setDialogMode('view');
-    } catch (e) { setError(e.message || 'Failed to load record'); }
+    setSelectedId(null);
+    setDialogMode(null);
+    setForm(baseForm);
   };
 
-  const openEdit = async (id) => {
-    setFormError('');
-    try {
-      const data = await getByIdFetcher(token, id);
-      const nextForm = typeof mapRecordToForm === 'function' ? mapRecordToForm(data || emptyForm) : (data || emptyForm);
-      setForm(nextForm);
-      setSelectedId(id);
-      setDialogMode('edit');
-    } catch (e) { setError(e.message || 'Failed to load record for edit'); }
+  const openCreate = () => {
+    if (writing.current) return;
+    resetDialog();
+    setError('');
+    setDialogMode('create');
   };
 
-  const closeDialog = () => { setDialogMode(null); setSelectedId(null); setForm(baseForm); setFormError(''); };
+  const openRecord = async (id, mode) => {
+    if (writing.current) return;
+    const request = ++dialogRequest.current;
+    if (!hasId(id)) return setError('Missing record ID. Refresh the list.');
+    setError('');
+    try {
+      const data = await getByIdFetcher(token, id);
+      if (request !== dialogRequest.current) return;
+      if (!data) throw Error('Record unavailable. Refresh the list.');
+      setForm(mapRecordToForm ? mapRecordToForm(data) : data);
+      setSelectedId(id);
+      setDialogMode(mode);
+    } catch (e) {
+      if (request === dialogRequest.current) setError(e.message || 'Failed to load record');
+    }
+  };
+
+  const changeField = async (key, value) => {
+    if (writing.current) return;
+    edited.current = true;
+    const next = { ...form, [key]: value };
+    setForm(next);
+    setInvalid('');
+    setFormError('');
+    if (!onFormFieldChange) return;
+
+    // A slow prefill may finish after another selection, a manual edit or closing the dialog.
+    const pending = lookups.current;
+    const request = Symbol();
+    pending.set(key, request);
+    try {
+      const result = onFormFieldChange(next, key, value, form);
+      if (!result?.then) {
+        if (result) setForm(result);
+        return;
+      }
+      setResolving(true);
+      const resolved = await result;
+      if (!resolved || resolved === next || pending.get(key) !== request) return;
+      setForm((current) => {
+        const merged = { ...current };
+        for (const [name, updated] of Object.entries(resolved)) {
+          if (current[name] === next[name]) merged[name] = updated;
+        }
+        return merged;
+      });
+    } catch (e) {
+      if (pending.get(key) === request) setFormError(e.message || 'Could not load related fields.');
+    } finally {
+      if (pending.get(key) === request) pending.delete(key);
+      setResolving(pending.size > 0);
+    }
+  };
+
+  const closeDialog = () => {
+    if (!writing.current) resetDialog();
+  };
 
   const onSave = async () => {
-    setFormError('');
+    if (writing.current || lookups.current.size || !['edit', 'create'].includes(dialogMode)) return;
+    for (const field of formFields) {
+      if (field.readOnly || (field.readonlyOnEdit && dialogMode === 'edit') || field.hiddenByForm?.(form)) continue;
+      const value = String(form[field.key] ?? '').trim();
+      const missing = field.required && !value;
+      const invalidInteger = field.integer && value && (!/^[+-]?\d+$/.test(value) || !Number.isSafeInteger(Number(value)));
+      if (missing || invalidInteger) {
+        setInvalid(field.key);
+        setFormError(resolveFieldByForm(field, form).label + (missing ? ' is required.' : ' must be a whole number.'));
+        return;
+      }
+    }
+    writing.current = true;
     setSaving(true);
+    setFormError('');
     try {
       const payload = normalizePayload(form, dialogMode);
-      if (dialogMode === 'edit' && selectedId) {
+      if (dialogMode === 'edit') {
+        if (!hasId(selectedId)) throw Error('Missing record ID. Refresh the list.');
         await updateFetcher(token, selectedId, payload);
       } else {
         await createFetcher(token, payload);
       }
-      closeDialog();
-      await load();
+      resetDialog();
+      await load(filters, 'Record saved.');
     } catch (e) {
       setFormError(e.message || 'Save failed');
-    } finally { setSaving(false); }
+    } finally {
+      writing.current = false;
+      setSaving(false);
+    }
+  };
+
+  const confirmDelete = (id) => {
+    if (writing.current) return;
+    dialogRequest.current++;
+    if (!hasId(id)) return setError('Missing record ID. Refresh the list.');
+    setError('');
+    setDeleteConfirm(id);
+  };
+
+  const cancelDelete = () => {
+    if (writing.current) return;
+    setError('');
+    setDeleteConfirm(null);
   };
 
   const onDelete = async (id) => {
-    setDeleteConfirm(null);
+    if (writing.current || !hasId(id)) return;
+    writing.current = true;
     setSaving(true);
+    setError('');
     try {
       await deleteFetcher(token, id);
-      await load();
-    } catch (e) { setError(e.message || 'Delete failed'); }
-    finally { setSaving(false); }
+      setDeleteConfirm(null);
+      await load(filters, 'Record deleted.');
+    } catch (e) {
+      setError(e.message || 'Delete failed');
+    } finally {
+      writing.current = false;
+      setSaving(false);
+    }
   };
 
-  const dialogTitle = useMemo(() => {
-    if (dialogMode === 'edit') return 'Edit ' + title.replace(/s$/, '');
-    if (dialogMode === 'view') return 'View ' + title.replace(/s$/, '');
-    return 'New ' + title.replace(/s$/, '');
-  }, [dialogMode, title]);
+  const singular = title.replace(/ies$/, 'y').replace(/ches$/, 'ch').replace(/s$/, '');
+  const dialogTitle = (dialogMode === 'edit' ? 'Edit ' : dialogMode === 'view' ? 'View ' : 'New ') + singular;
 
   const defaultRenderCell = (col, row) => {
     const val = row[col.key];
@@ -432,31 +544,30 @@ export default function CrudEntityPage({
   };
 
   const nameCol = columns.find((c) => c.key.toLowerCase().includes('name'));
-  const codeCol = columns.find((c) => c.key.toLowerCase().includes('code'));
 
   return (
     <Stack
       spacing={fitViewport ? 2 : 3}
-      sx={fitViewport ? { height: `calc(100vh - ${effectiveViewportOffset}px)`, overflow: 'hidden' } : undefined}
+      sx={{ minWidth: 0, ...(fitViewport && { height: { md: `calc(100vh - ${effectiveViewportOffset}px)` } }) }}
     >
       {/* Page Header */}
       {!hideHeader && (
-        <Stack direction="row" justifyContent="space-between" alignItems="center">
+        <Stack direction={{ xs: 'column', sm: 'row' }} gap={1} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }}>
           <Stack direction="row" alignItems="center" spacing={1.5}>
             <Box sx={{ width: 40, height: 40, borderRadius: 1, background: gradient, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 12px rgba(0,0,0,0.15)' }}>
               {icon}
             </Box>
             <Box>
-              <Typography variant="h5" sx={{ fontWeight: 700 }}>{title}</Typography>
+              <Typography component="h1" variant="h5" sx={{ fontWeight: 700 }}>{title}</Typography>
               <Typography variant="caption" color="text.secondary">
                 {loading ? 'Loading...' : rows.length + ' records'}
               </Typography>
             </Box>
           </Stack>
-          <Stack direction="row" spacing={1}>
+          <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
             <Tooltip title="Refresh">
               <span>
-                <IconButton onClick={load} size="small" disabled={loading}>
+                <IconButton aria-label="Refresh" onClick={() => load()} size="small" disabled={loading}>
                   <RefreshRoundedIcon />
                 </IconButton>
               </span>
@@ -464,7 +575,7 @@ export default function CrudEntityPage({
             {showHeaderResetFilters && !hideFilters && (
               <Tooltip title="Reset Filters">
                 <span>
-                  <IconButton onClick={resetFilters} size="small" disabled={loading}>
+                  <IconButton aria-label="Reset Filters" onClick={resetFilters} size="small" disabled={loading}>
                     <RestartAltRoundedIcon />
                   </IconButton>
                 </span>
@@ -474,11 +585,11 @@ export default function CrudEntityPage({
             <Button
               variant="contained"
               startIcon={<AddRoundedIcon />}
-              onClick={openCreate}
+              disabled={saving} onClick={openCreate}
               size="small"
               sx={{ height: 36, fontWeight: 600 }}
             >
-              New {title.replace(/s$/, '')}
+              New {singular}
             </Button>
           </Stack>
         </Stack>
@@ -488,16 +599,17 @@ export default function CrudEntityPage({
           <Button
             variant="contained"
             startIcon={<AddRoundedIcon />}
-            onClick={openCreate}
+            disabled={saving} onClick={openCreate}
             size="small"
             sx={{ height: 36, fontWeight: 600 }}
           >
-            New {title.replace(/s$/, '')}
+            New {singular}
           </Button>
         </Stack>
       )}
 
-      {error && <Alert severity="error" sx={{ borderRadius: 1 }} onClose={() => setError('')}>{error}</Alert>}
+      {listError && <Alert severity="error" action={<Button onClick={() => load()}>Retry list</Button>}>{listError}</Alert>}
+      {error && deleteConfirm === null && <Alert severity="error" sx={{ borderRadius: 1 }} onClose={() => setError('')}>{error}</Alert>}
 
       {!hideFilters && (
         <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 1, border: isDark ? '1px solid #1e293b' : '1px solid #e2e8f0', bgcolor: isDark ? 'rgba(30,41,59,0.5)' : 'rgba(241,245,249,0.8)' }}>
@@ -507,7 +619,7 @@ export default function CrudEntityPage({
           </Stack>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} flexWrap="wrap" useFlexGap>
             {filterFields.map((field) => (
-              <Box key={field.key} sx={{ minWidth: 160, flex: '1 1 160px', maxWidth: 260 }}>
+              <Box key={field.key} sx={{ minWidth: 0, flex: { xs: '0 0 auto', sm: '1 1 160px' }, maxWidth: { sm: 260 } }}>
                 {renderField(
                   field,
                   filters[field.key],
@@ -520,7 +632,7 @@ export default function CrudEntityPage({
             {!hideFilterSearchButton && (
               <Button
                 variant="contained"
-                onClick={load}
+                onClick={() => load()}
                 startIcon={<SearchRoundedIcon />}
                 size="small"
                 disabled={loading}
@@ -552,12 +664,12 @@ export default function CrudEntityPage({
           borderRadius: 1,
           overflow: 'hidden',
           border: isDark ? '1px solid #1e293b' : '1px solid #e2e8f0',
-          ...(fitViewport ? { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } : {}),
+          ...(fitViewport ? { flex: { xs: '0 0 auto', md: 1 }, minHeight: 160, display: 'flex', flexDirection: 'column' } : {}),
         }}
       >
-        {(loading || saving) && <LinearProgress />}
-        <TableContainer sx={fitViewport ? { flex: 1, minHeight: 0, maxHeight: tableMaxHeight || 'none' } : (tableMaxHeight ? { maxHeight: tableMaxHeight } : undefined)}>
-          <Table size="small" stickyHeader={!!tableMaxHeight || fitViewport}>
+        {(loading || saving) && <LinearProgress aria-label={saving ? 'Saving changes' : 'Loading records'} />}
+        <TableContainer tabIndex={0} role="region" aria-label={title + ' records'} aria-busy={loading} sx={fitViewport ? { flex: 1, minHeight: 0, maxHeight: tableMaxHeight || 'none' } : (tableMaxHeight ? { maxHeight: tableMaxHeight } : undefined)}>
+          <Table aria-label={title} size="small" stickyHeader={!!tableMaxHeight || fitViewport}>
             <TableHead>
               <TableRow sx={{ bgcolor: isDark ? 'rgba(15,23,42,0.6)' : 'rgba(241,245,249,0.9)' }}>
                 {nameCol && <TableCell sx={{ width: 48, py: 1.9 }} />}
@@ -572,7 +684,7 @@ export default function CrudEntityPage({
               </TableRow>
             </TableHead>
             <TableBody>
-              {rows.length === 0 && !loading && (
+              {rows.length === 0 && !loading && !listError && (
                 <TableRow>
                   <TableCell colSpan={columns.length + (nameCol ? 2 : 1)} align="center" sx={{ py: 6 }}>
                     <Box sx={{ opacity: 0.4, mb: 1 }}>
@@ -585,10 +697,10 @@ export default function CrudEntityPage({
               )}
               {rows.map((row, idx) => (
                 <TableRow
-                  key={row[idKey]}
+                  key={row[idKey] ?? idx}
                   hover
                   sx={{ '&:last-child td': { border: 0 }, cursor: 'pointer', transition: 'background 0.15s' }}
-                  onClick={() => openView(row[idKey])}
+                  onClick={() => openRecord(row[idKey], 'view')}
                 >
                   {nameCol && (
                     <TableCell sx={{ py: 1.5, pl: 2, pr: 0.5 }}>
@@ -607,19 +719,19 @@ export default function CrudEntityPage({
                   <TableCell sx={{ py: 1.2, pr: 1.5 }} onClick={(e) => e.stopPropagation()}>
                     <Stack direction="row" spacing={0.25}>
                       <Tooltip title="View details">
-                        <IconButton size="small" onClick={() => openView(row[idKey])} sx={{ color: 'text.secondary', '&:hover': { color: 'primary.main' } }}>
+                        <IconButton size="small" onClick={() => openRecord(row[idKey], 'view')} sx={{ color: 'text.secondary', '&:hover': { color: 'primary.main' } }}>
                           <VisibilityRoundedIcon fontSize="small" />
                         </IconButton>
                       </Tooltip>
                       {!hideEditAction && (
                         <Tooltip title="Edit">
-                          <IconButton size="small" onClick={() => openEdit(row[idKey])} sx={{ color: 'text.secondary', '&:hover': { color: 'warning.main' } }}>
+                          <IconButton size="small" onClick={() => openRecord(row[idKey], 'edit')} sx={{ color: 'text.secondary', '&:hover': { color: 'warning.main' } }}>
                             <EditRoundedIcon fontSize="small" />
                           </IconButton>
                         </Tooltip>
                       )}
                       <Tooltip title="Delete">
-                        <IconButton size="small" onClick={() => setDeleteConfirm(row[idKey])} sx={{ color: 'text.secondary', '&:hover': { color: 'error.main' } }}>
+                        <IconButton size="small" onClick={() => confirmDelete(row[idKey])} sx={{ color: 'text.secondary', '&:hover': { color: 'error.main' } }}>
                           <DeleteRoundedIcon fontSize="small" />
                         </IconButton>
                       </Tooltip>
@@ -640,7 +752,7 @@ export default function CrudEntityPage({
         fullWidth
         PaperProps={{ sx: { borderRadius: 1, bgcolor: isDark ? '#0f172a' : '#fff' } }}
       >
-        <DialogTitle sx={{ pb: 1 }}>
+        <DialogTitle component="div" sx={{ pb: 1, overflowWrap: 'anywhere' }}>
           <Stack direction="row" justifyContent="space-between" alignItems="center">
             <Stack direction="row" alignItems="center" spacing={1.5}>
               <Box sx={{ width: 32, height: 32, borderRadius: 1.5, background: gradient, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -648,21 +760,21 @@ export default function CrudEntityPage({
               </Box>
               <Box>
                 <Typography variant="h6" sx={{ fontWeight: 700, lineHeight: 1.2 }}>{dialogTitle}</Typography>
-                {selectedId && <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace' }}>ID: {selectedId}</Typography>}
+                {hasId(selectedId) && <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace' }}>ID: {selectedId}</Typography>}
               </Box>
             </Stack>
-            <IconButton size="small" onClick={closeDialog}><CloseRoundedIcon fontSize="small" /></IconButton>
+            <IconButton aria-label="Close dialog" disabled={saving} size="small" onClick={closeDialog}><CloseRoundedIcon fontSize="small" /></IconButton>
           </Stack>
         </DialogTitle>
 
         <Divider />
 
         <DialogContent sx={{ pt: 2.5 }}>
-          {formError && <Alert severity="error" sx={{ mb: 2, borderRadius: 1 }}>{formError}</Alert>}
+          {formError && <Alert ref={alertRef} severity="error" sx={{ mb: 2, borderRadius: 1 }}>{formError}</Alert>}
           <Box
             sx={{
               display: 'grid',
-              gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: 'repeat(3, 1fr)' },
+              gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', md: 'repeat(3, minmax(0, 1fr))' },
               gap: 2,
             }}
           >
@@ -675,30 +787,14 @@ export default function CrudEntityPage({
                 return renderField(effectiveField, null, null, false, form);
               }
               return (
-                <Box key={effectiveField.key} sx={{ gridColumn: effectiveField.fullWidth || effectiveField.minWidth > 200 || effectiveField.type === 'image' ? 'span 2' : 'span 1' }}>
+                <Box ref={invalid === effectiveField.key ? invalidRef : null} key={effectiveField.key} sx={{ gridColumn: effectiveField.fullWidth || effectiveField.minWidth > 200 || effectiveField.type === 'image' ? { xs: '1 / -1', sm: 'span 2' } : 'span 1', minWidth: 0 }}>
                   {renderField(
                     effectiveField,
                     form[effectiveField.key],
-                    (e) => {
-                      const value = e.target.value;
-                      setForm((p) => {
-                        const next = { ...p, [effectiveField.key]: value };
-                        if (typeof onFormFieldChange === 'function') {
-                          const result = onFormFieldChange(next, effectiveField.key, value, p);
-                          if (result && typeof result.then === 'function') {
-                            result.then((resolved) => {
-                              if (!resolved) return;
-                              setForm((current) => resolved);
-                            }).catch(() => {});
-                            return next;
-                          }
-                          return result || next;
-                        }
-                        return next;
-                      });
-                    },
-                    dialogMode === 'view' || !!effectiveField.readOnly || (effectiveField.readonlyOnEdit && dialogMode === 'edit'),
-                    form
+                    (e) => changeField(effectiveField.key, e.target.value),
+                    saving || dialogMode === 'view' || !!effectiveField.readOnly || (effectiveField.readonlyOnEdit && dialogMode === 'edit'),
+                    form,
+                    invalid === effectiveField.key ? formError : false
                   )}
                 </Box>
               );
@@ -708,7 +804,7 @@ export default function CrudEntityPage({
 
         <Divider />
 
-        <DialogActions sx={{ px: 3, py: 2 }}>
+        <DialogActions sx={{ px: 2, py: 2, flexWrap: 'wrap', rowGap: 1 }}>
           {dialogMode === 'view' ? (
             <>
               <Button size="small" variant="outlined" startIcon={<CancelRoundedIcon />} onClick={closeDialog}>Close</Button>
@@ -719,7 +815,7 @@ export default function CrudEntityPage({
           ) : (
             <>
               <Button size="small" variant="outlined" startIcon={<CancelRoundedIcon />} onClick={closeDialog} disabled={saving}>Cancel</Button>
-              <Button size="small" variant="contained" startIcon={<SaveRoundedIcon />} onClick={onSave} disabled={saving} sx={{ fontWeight: 600 }}>
+              <Button size="small" variant="contained" startIcon={<SaveRoundedIcon />} onClick={onSave} disabled={saving || resolving} sx={{ fontWeight: 600 }}>
                 {saving ? 'Saving...' : dialogMode === 'edit' ? 'Update' : 'Create'}
               </Button>
             </>
@@ -729,8 +825,8 @@ export default function CrudEntityPage({
 
       {/* Delete Confirm Dialog */}
       <Dialog
-        open={!!deleteConfirm}
-        onClose={() => setDeleteConfirm(null)}
+        open={deleteConfirm !== null}
+        onClose={cancelDelete}
         maxWidth="xs"
         fullWidth
         PaperProps={{ sx: { borderRadius: 3 } }}
@@ -744,10 +840,11 @@ export default function CrudEntityPage({
           </Stack>
         </DialogTitle>
         <DialogContent>
+          {error && <Alert severity="error">{error}</Alert>}
           <Typography color="text.secondary">This action cannot be undone. Are you sure you want to delete this record?</Typography>
         </DialogContent>
-        <DialogActions sx={{ px: 3, py: 2 }}>
-          <Button variant="outlined" size="small" onClick={() => setDeleteConfirm(null)}>Cancel</Button>
+        <DialogActions sx={{ px: 2, py: 2, flexWrap: 'wrap', rowGap: 1 }}>
+          <Button variant="outlined" size="small" disabled={saving} onClick={cancelDelete}>Cancel</Button>
           <Button variant="contained" color="error" size="small" onClick={() => onDelete(deleteConfirm)} disabled={saving}>
             {saving ? 'Deleting...' : 'Delete'}
           </Button>

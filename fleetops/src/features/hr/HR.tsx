@@ -157,11 +157,11 @@ function EmployeeForm({
       <h2>{person ? 'Edit employee' : 'New employee'}</h2>
       <form
         className="cpGrid"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault()
           const s = data(e.currentTarget)
           if (
-            save((d) => {
+            await save((d) => {
               const emp = employee(d, actor, person?.id || '', { ...s, operator: driver ? 'yes' : 'no' })
               if (candidate) {
                 const x = get(d.hr!.entries, candidate.id)
@@ -464,12 +464,12 @@ export function HR({ arg }: { arg: string }) {
                       const v = e.target
                       if (v instanceof HTMLInputElement && v.name === 'period') periodSet(v.value)
                     }}
-                    onSubmit={(e) => {
+                    onSubmit={async (e) => {
                       e.preventDefault()
                       const el = e.currentTarget,
                         values = data(el)
                       if (
-                        save(
+                        await save(
                           (d) =>
                             addHr(d, actor, tab, {
                               ...values,

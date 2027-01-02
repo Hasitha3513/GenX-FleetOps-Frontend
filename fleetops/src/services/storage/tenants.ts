@@ -43,6 +43,20 @@ export async function snapshot(
     connection.close()
   }
 }
+// Only discard a superseded key or an unpublished stage. New keys are never reused.
+export async function discardSnapshot(id: string, key: string) {
+  const connection = await database(id)
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = connection.transaction('records', 'readwrite')
+      tx.oncomplete = () => resolve()
+      tx.onabort = () => reject(tx.error)
+      tx.objectStore('records').delete(key)
+    })
+  } finally {
+    connection.close()
+  }
+}
 export const directoryKey = 'fleetops.platform.v1'
 export function readDirectory() {
   return localStorage.getItem(directoryKey)

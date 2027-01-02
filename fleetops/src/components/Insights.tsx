@@ -132,7 +132,7 @@ const tip = { borderRadius: 10, border: '1px solid #dee4eb', fontSize: 14, color
 export function Bars({ rows, unit }: { rows: Slice[]; unit: string }) {
   return (
     <div className="foPlot">
-      <ResponsiveContainer width="100%" height="100%">
+      <ResponsiveContainer width="100%" height={204}>
         <BarChart data={rows} margin={{ top: 18, left: 0, right: 10, bottom: 2 }}>
           <CartesianGrid vertical={false} stroke="#dfe6ec" strokeDasharray="4 4" />
           <XAxis dataKey="name" {...axis} />
@@ -232,7 +232,7 @@ export function FleetInsights({ db, open }: { db: Db; open?: (p: string) => void
             <span>LKR</span>
           </div>
           <div className="foPlot" role="img" aria-label="Monthly revenue and operating costs in LKR">
-            <ResponsiveContainer height="100%" width="100%">
+            <ResponsiveContainer height={204} width="100%">
               <AreaChart data={series} margin={{ top: 10, right: 14, left: 0, bottom: 0 }}>
                 <defs>
                   {['#d58300', '#285478'].map((c, i) => (

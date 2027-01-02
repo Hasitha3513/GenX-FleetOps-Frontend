@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useReportCompany } from '../vehicle_reports/reportScope';
+import { matchesScope } from '../vehicle_reports/reportRows';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Alert,
@@ -62,7 +64,11 @@ export default function SupplierManagementPage() {
   const [success, setSuccess] = useState('');
   const [search, setSearch] = useState('');
   const [supplierTypes, setSupplierTypes] = useState([]);
-  const [companyContext, setCompanyContext] = useState({ companyId: '', companyCode: '' });
+  const { companyId, error: scopeError } = useReportCompany(token, auth);
+  const writing = useRef(false);
+  const [formError, setFormError] = useState('');
+  const [refreshFailed, setRefreshFailed] = useState(false);
+  const actionsDisabled = saving || refreshFailed || companyId === null;
   const [overview, setOverview] = useState({
     totalSuppliers: 0,
     activeSuppliers: 0,
@@ -88,7 +94,7 @@ export default function SupplierManagementPage() {
     if (!token) return;
     setOverviewLoading(true);
     try {
-      const res = await supplierService.overview(token);
+      const res = await supplierService.overview(token, { companyId: companyId || undefined });
       setOverview({
         totalSuppliers: Number(res?.totalSuppliers || 0),
         activeSuppliers: Number(res?.activeSuppliers || 0),
@@ -105,8 +111,13 @@ export default function SupplierManagementPage() {
     if (!token) return;
     setDetailsLoading(true);
     try {
-      const res = await supplierService.details(token);
-      setDetailsRows(Array.isArray(res) ? res : []);
+      const res = await supplierService.details(token, { companyId: companyId || undefined });
+      const items = Array.isArray(res) ? res : res?.content ?? res?.data ?? res?.items;
+      if (!Array.isArray(items)) throw Error('Unexpected supplier list response.');
+      setDetailsRows(items);
+    } catch (e) {
+      setDetailsRows([]);
+      throw e;
     } finally {
       setDetailsLoading(false);
     }
@@ -129,44 +140,7 @@ export default function SupplierManagementPage() {
   useEffect(() => {
     let ignore = false;
     (async () => {
-      if (!token) return;
-      if (!auth?.companyCode) {
-        if (!ignore) setCompanyContext({ companyId: '', companyCode: '' });
-        return;
-      }
-      try {
-        const companies = await organizationService.listCompanies(token, {
-          activeOnly: false,
-          companyCode_like: auth.companyCode,
-        });
-        const rows = Array.isArray(companies)
-          ? companies
-          : (Array.isArray(companies?.content) ? companies.content : []);
-        const own = rows.find(
-          (c) => String(c?.companyCode || '').toLowerCase() === String(auth.companyCode).toLowerCase()
-        ) || rows[0];
-        if (!ignore) {
-          setCompanyContext({
-            companyId: own?.companyId ? String(own.companyId) : '',
-            companyCode: own?.companyCode || auth.companyCode || '',
-          });
-        }
-      } catch {
-        if (!ignore) {
-          setCompanyContext({
-            companyId: '',
-            companyCode: auth?.companyCode || '',
-          });
-        }
-      }
-    })();
-    return () => { ignore = true; };
-  }, [token, auth?.companyCode]);
-
-  useEffect(() => {
-    let ignore = false;
-    (async () => {
-      if (!token) return;
+      if (!token || companyId === null) return;
       setError('');
       try {
         await loadOverview();
@@ -175,12 +149,12 @@ export default function SupplierManagementPage() {
       }
     })();
     return () => { ignore = true; };
-  }, [token]);
+  }, [token, companyId]);
 
   useEffect(() => {
     let ignore = false;
     (async () => {
-      if (!token || tab !== 1) return;
+      if (!token || companyId === null || tab !== 1) return;
       setError('');
       try {
         await loadDetails();
@@ -189,12 +163,14 @@ export default function SupplierManagementPage() {
       }
     })();
     return () => { ignore = true; };
-  }, [token, tab]);
+  }, [token, companyId, tab]);
 
   const filteredDetails = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return detailsRows;
-    return detailsRows.filter((r) =>
+    if (companyId === null) return [];
+    const scoped = detailsRows.filter((row) => matchesScope(row, companyId, auth?.companyCode));
+    if (!q) return scoped;
+    return scoped.filter((r) =>
       [
         r?.supplierCode,
         r?.supplierName,
@@ -206,9 +182,10 @@ export default function SupplierManagementPage() {
         r?.taxId,
       ].some((v) => String(v || '').toLowerCase().includes(q))
     );
-  }, [detailsRows, search]);
+  }, [detailsRows, search, companyId, auth?.companyCode]);
 
   const handleTabChange = (_, nextTab) => {
+    if (writing.current) return;
     setTab(nextTab);
     setSuccess('');
     setError('');
@@ -217,10 +194,12 @@ export default function SupplierManagementPage() {
   };
 
   const setField = (key, value) => {
+    setFormError('');
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
   const closeDialog = () => {
+    setFormError('');
     setDialogOpen(false);
     setDialogMode('create');
     setSelectedId('');
@@ -236,7 +215,7 @@ export default function SupplierManagementPage() {
 
   const openEdit = (row) => {
     setDialogMode('edit');
-    setSelectedId(String(row?.supplierId || ''));
+    setSelectedId(String(row?.supplierId ?? row?.supplier_id ?? '').trim());
     setForm({
       supplierCode: row?.supplierCode || '',
       supplierName: row?.supplierName || '',
@@ -254,7 +233,7 @@ export default function SupplierManagementPage() {
 
   const openView = (row) => {
     setDialogMode('view');
-    setSelectedId(String(row?.supplierId || ''));
+    setSelectedId(String(row?.supplierId ?? row?.supplier_id ?? '').trim());
     setForm({
       supplierCode: row?.supplierCode || '',
       supplierName: row?.supplierName || '',
@@ -270,19 +249,26 @@ export default function SupplierManagementPage() {
     setDialogOpen(true);
   };
 
+  const refreshSuppliers = async () => {
+    const results = await Promise.allSettled([loadDetails(), loadOverview()]);
+    setRefreshFailed(results.some((result) => result.status === 'rejected'));
+  };
+
   const onSave = async () => {
-    if (!token || isViewMode) return;
+    if (!token || isViewMode || actionsDisabled || writing.current) return;
+    if (dialogMode === 'edit' && !selectedId) return setFormError('Missing supplier ID.');
+    setFormError('');
     setSuccess('');
     setError('');
 
     if (!form.supplierName.trim()) {
-      setError('Supplier Name is required');
+      setFormError('Supplier Name is required');
       return;
     }
 
     const body = {
-      companyId: companyContext.companyId || null,
-      companyCode: companyContext.companyCode || null,
+      companyId: companyId || null,
+      companyCode: auth?.companyCode || null,
       supplierName: form.supplierName.trim(),
       contactName: form.contactName.trim() || null,
       contactPerson: form.contactPerson.trim() || null,
@@ -294,9 +280,10 @@ export default function SupplierManagementPage() {
       isActive: !!form.isActive,
     };
 
+    writing.current = true;
     setSaving(true);
     try {
-      if (dialogMode === 'edit' && selectedId) {
+      if (dialogMode === 'edit') {
         await supplierService.update(token, selectedId, body);
         setSuccess('Supplier updated successfully');
       } else {
@@ -304,30 +291,40 @@ export default function SupplierManagementPage() {
         setSuccess('Supplier added successfully');
       }
       closeDialog();
-      await Promise.all([loadDetails(), loadOverview()]);
+      await refreshSuppliers();
     } catch (e) {
-      setError(e?.message || 'Failed to save supplier');
+      setFormError(e?.message || 'Failed to save supplier');
     } finally {
+      writing.current = false;
       setSaving(false);
     }
   };
 
   const onDelete = async (row) => {
-    const id = row?.supplierId;
-    if (!token || !id) return;
+    const id = String(row?.supplierId ?? row?.supplier_id ?? '').trim();
+    if (!token || actionsDisabled || writing.current) return;
+    if (!id) return setError('Missing supplier ID.');
     const ok = window.confirm(`Delete supplier "${row?.supplierName || id}"?`);
     if (!ok) return;
 
     setSuccess('');
     setError('');
+    writing.current = true;
+    setSaving(true);
     try {
       await supplierService.delete(token, id);
       setSuccess('Supplier deleted successfully');
-      await Promise.all([loadDetails(), loadOverview()]);
+      await refreshSuppliers();
     } catch (e) {
       setError(e?.message || 'Failed to delete supplier');
+    } finally {
+      writing.current = false;
+      setSaving(false);
     }
   };
+
+  if (scopeError) return <Alert severity="error">Could not verify the supplier company. Check your session and reload.</Alert>;
+  if (companyId === null) return <Typography role="status">Checking company…</Typography>;
 
   return (
     <Box sx={{ p: { xs: 2, md: 3 } }}>
@@ -347,11 +344,14 @@ export default function SupplierManagementPage() {
           </Typography>
         </Stack>
 
-        <Tabs value={tab} onChange={handleTabChange} sx={{ mb: 2 }}>
+        <Tabs variant="scrollable" allowScrollButtonsMobile value={tab} onChange={handleTabChange} sx={{ mb: 2 }}>
           <Tab label="Supplier Overview" />
           <Tab label="Supplier Details" />
         </Tabs>
 
+        {refreshFailed && <Alert severity="warning" action={<Button disabled={detailsLoading || overviewLoading} onClick={refreshSuppliers}>Retry refresh</Button>}>
+          Supplier changes were saved. Some data could not be refreshed.
+        </Alert>}
         {error ? <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert> : null}
         {success ? <Alert severity="success" sx={{ mb: 2 }}>{success}</Alert> : null}
 
@@ -407,7 +407,7 @@ export default function SupplierManagementPage() {
               />
               <Stack direction="row" spacing={1} alignItems="center">
                 {detailsLoading ? <CircularProgress size={20} /> : null}
-                <Button variant="contained" onClick={openCreate}>Add Supplier</Button>
+                <Button variant="contained" disabled={actionsDisabled} onClick={openCreate}>Add Supplier</Button>
               </Stack>
             </Stack>
 
@@ -426,7 +426,7 @@ export default function SupplierManagementPage() {
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {filteredDetails.length === 0 ? (
+                  {filteredDetails.length === 0 && !error && !refreshFailed && !detailsLoading ? (
                     <TableRow>
                       <TableCell colSpan={8} align="center" sx={{ py: 5, color: 'text.secondary' }}>
                         No supplier details found.
@@ -434,7 +434,7 @@ export default function SupplierManagementPage() {
                     </TableRow>
                   ) : (
                     filteredDetails.map((r, idx) => (
-                      <TableRow key={String(r?.supplierId || idx)} hover>
+                      <TableRow key={String(r?.supplierId ?? r?.supplier_id ?? idx)} hover>
                         <TableCell>{r?.supplierCode || '—'}</TableCell>
                         <TableCell sx={{ fontWeight: 600 }}>{r?.supplierName || '—'}</TableCell>
                         <TableCell>{r?.supplierTypeName || '—'}</TableCell>
@@ -451,9 +451,9 @@ export default function SupplierManagementPage() {
                         </TableCell>
                         <TableCell align="right">
                           <Stack direction="row" spacing={1} justifyContent="flex-end">
-                            <Button size="small" variant="outlined" onClick={() => openView(r)}>View</Button>
-                            <Button size="small" variant="outlined" onClick={() => openEdit(r)}>Edit</Button>
-                            <Button size="small" color="error" variant="outlined" onClick={() => onDelete(r)}>Delete</Button>
+                            <Button size="small" variant="outlined" disabled={saving} onClick={() => openView(r)}>View</Button>
+                            <Button size="small" variant="outlined" disabled={actionsDisabled} onClick={() => openEdit(r)}>Edit</Button>
+                            <Button size="small" color="error" variant="outlined" disabled={actionsDisabled} onClick={() => onDelete(r)}>Delete</Button>
                           </Stack>
                         </TableCell>
                       </TableRow>
@@ -466,11 +466,12 @@ export default function SupplierManagementPage() {
         )}
       </Paper>
 
-      <Dialog open={dialogOpen} onClose={closeDialog} fullWidth maxWidth="md">
+      <Dialog open={dialogOpen} onClose={() => { if (!writing.current) closeDialog(); }} fullWidth maxWidth="md">
         <DialogTitle>{dialogTitle}</DialogTitle>
         <DialogContent dividers>
+          {formError && <Alert severity="error">{formError}</Alert>}
           <Grid container spacing={1.5} sx={{ mt: 0.2 }}>
-            <Grid item xs={12} md={6}>
+            <Grid size={{ xs: 12, md: 6 }}>
               <TextField
                 fullWidth
                 size="small"
@@ -480,13 +481,13 @@ export default function SupplierManagementPage() {
                 disabled
               />
             </Grid>
-            <Grid item xs={12} md={6}>
-              <TextField fullWidth size="small" label="Supplier Name" value={form.supplierName} onChange={(e) => setField('supplierName', e.target.value)} required disabled={isViewMode} />
+            <Grid size={{ xs: 12, md: 6 }}>
+              <TextField fullWidth size="small" label="Supplier Name" value={form.supplierName} onChange={(e) => setField('supplierName', e.target.value)} required disabled={isViewMode || saving} />
             </Grid>
-            <Grid item xs={12} md={12}>
-              <FormControl fullWidth size="small" disabled={isViewMode}>
-                <InputLabel>Supplier Type</InputLabel>
-                <Select value={form.supplierTypeId} label="Supplier Type" onChange={(e) => setField('supplierTypeId', e.target.value)}>
+            <Grid size={12}>
+              <FormControl fullWidth size="small" disabled={isViewMode || saving}>
+                <InputLabel id="supplier-type-label">Supplier Type</InputLabel>
+                <Select labelId="supplier-type-label" value={form.supplierTypeId} label="Supplier Type" onChange={(e) => setField('supplierTypeId', e.target.value)}>
                   <MenuItem value=""><em>None</em></MenuItem>
                   {supplierTypes.map((x, i) => {
                     const val = x?.id != null ? x.id : (x?.value != null ? x.value : '');
@@ -496,39 +497,39 @@ export default function SupplierManagementPage() {
                 </Select>
               </FormControl>
             </Grid>
-            <Grid item xs={12} md={6}>
-              <TextField fullWidth size="small" label="Contact Name" value={form.contactName} onChange={(e) => setField('contactName', e.target.value)} disabled={isViewMode} />
+            <Grid size={{ xs: 12, md: 6 }}>
+              <TextField fullWidth size="small" label="Contact Name" value={form.contactName} onChange={(e) => setField('contactName', e.target.value)} disabled={isViewMode || saving} />
             </Grid>
-            <Grid item xs={12} md={6}>
-              <TextField fullWidth size="small" label="Contact Person" value={form.contactPerson} onChange={(e) => setField('contactPerson', e.target.value)} disabled={isViewMode} />
+            <Grid size={{ xs: 12, md: 6 }}>
+              <TextField fullWidth size="small" label="Contact Person" value={form.contactPerson} onChange={(e) => setField('contactPerson', e.target.value)} disabled={isViewMode || saving} />
             </Grid>
-            <Grid item xs={12} md={6}>
-              <TextField fullWidth size="small" label="Phone" value={form.phone} onChange={(e) => setField('phone', e.target.value)} disabled={isViewMode} />
+            <Grid size={{ xs: 12, md: 6 }}>
+              <TextField fullWidth size="small" label="Phone" value={form.phone} onChange={(e) => setField('phone', e.target.value)} disabled={isViewMode || saving} />
             </Grid>
-            <Grid item xs={12} md={6}>
-              <TextField fullWidth size="small" label="Email" value={form.email} onChange={(e) => setField('email', e.target.value)} disabled={isViewMode} />
+            <Grid size={{ xs: 12, md: 6 }}>
+              <TextField fullWidth size="small" label="Email" value={form.email} onChange={(e) => setField('email', e.target.value)} disabled={isViewMode || saving} />
             </Grid>
-            <Grid item xs={12} md={6}>
-              <TextField fullWidth size="small" label="Tax ID" value={form.taxId} onChange={(e) => setField('taxId', e.target.value)} disabled={isViewMode} />
+            <Grid size={{ xs: 12, md: 6 }}>
+              <TextField fullWidth size="small" label="Tax ID" value={form.taxId} onChange={(e) => setField('taxId', e.target.value)} disabled={isViewMode || saving} />
             </Grid>
-            <Grid item xs={12} md={6}>
-              <FormControl fullWidth size="small" disabled={isViewMode}>
-                <InputLabel>Status</InputLabel>
-                <Select value={form.isActive ? 'true' : 'false'} label="Status" onChange={(e) => setField('isActive', e.target.value === 'true')}>
+            <Grid size={{ xs: 12, md: 6 }}>
+              <FormControl fullWidth size="small" disabled={isViewMode || saving}>
+                <InputLabel id="status-label">Status</InputLabel>
+                <Select labelId="status-label" value={form.isActive ? 'true' : 'false'} label="Status" onChange={(e) => setField('isActive', e.target.value === 'true')}>
                   <MenuItem value="true">Active</MenuItem>
                   <MenuItem value="false">Inactive</MenuItem>
                 </Select>
               </FormControl>
             </Grid>
-            <Grid item xs={12}>
-              <TextField fullWidth size="small" label="Address" value={form.address} onChange={(e) => setField('address', e.target.value)} disabled={isViewMode} />
+            <Grid size={12}>
+              <TextField fullWidth size="small" label="Address" value={form.address} onChange={(e) => setField('address', e.target.value)} disabled={isViewMode || saving} />
             </Grid>
           </Grid>
         </DialogContent>
         <DialogActions>
-          <Button onClick={closeDialog}>Close</Button>
+          <Button disabled={saving} onClick={closeDialog}>Close</Button>
           {!isViewMode ? (
-            <Button onClick={onSave} variant="contained" disabled={saving}>
+            <Button onClick={onSave} variant="contained" disabled={actionsDisabled}>
               {saving ? 'Saving...' : (dialogMode === 'edit' ? 'Update' : 'Create')}
             </Button>
           ) : null}

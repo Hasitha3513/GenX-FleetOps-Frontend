@@ -126,7 +126,7 @@ The phone, identity, database, telemetry and delivery integrations remain discon
 | A118 | Scheduled reports and alerts | `#reports/delivery` | Shared service | Scheduling, retry and receipt state simulation only. |
 | A119 | Validated anomaly detection | `#signals/event` | Shared service | Explainable alert flags and recorded classifications. No deployed ML model. |
 | A120 | Breakdown forecasting | `#signals/forecast` | Shared service | Mean failure interval and a holdout comparison. Requires at least three observations. |
-| A121 | Spreadsheet import preview | `#settings` | Frontend | Simple CSV for drivers and company vehicles. No XLSX parsing. |
+| A121 | Spreadsheet import preview | `#settings` | Frontend | Driver CSV only. Register vehicles through Master Plant. No XLSX parsing. |
 | A122 | Validated demo restore | `#settings` | Frontend | Preview and confirmation for same-mode JSON restore. |
 | A123 | Backup and recovery rehearsal | `#settings` | Shared service | In-memory rehearsal only. No remote backup. |
 | A124 | Document and location privacy | `#reports/privacy` | Shared service | Local visibility and export policy demonstration. No server retention service. |

@@ -1,4 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { downloadCsv, escapeText } from './reportOutput';
+import { useReportPage } from './useReportPage';
+import { useDocumentReport } from './reportScope';
+import { remainingDays } from './reportValues';
+import { useMemo, useState } from 'react';
 import {
   Alert,
   Box,
@@ -42,7 +46,6 @@ import DirectionsCarRoundedIcon from '@mui/icons-material/DirectionsCarRounded';
 import BusinessRoundedIcon from '@mui/icons-material/BusinessRounded';
 import { useAuth } from '../../app/AuthContext';
 import { vehicleReportService } from '../../services/vehicle_reports/vehicleReportService';
-import { organizationService } from '../../services/organizationService';
 
 const columns = [
   { key: 'companyName', label: 'Company' },
@@ -86,7 +89,7 @@ const getRcStatusColor = (status) => {
 };
 
 const getDaysRemainingStyle = (days) => {
-  const n = Number(days);
+  const n = remainingDays(days);
   if (!Number.isFinite(n) || n < 0) return { color: '#dc2626', bg: '#fee2e2', fontWeight: 700 };
   if (n <= 30) return { color: '#d97706', bg: '#fef3c7', fontWeight: 700 };
   return { color: '#16a34a', bg: '#dcfce7', fontWeight: 600 };
@@ -94,49 +97,15 @@ const getDaysRemainingStyle = (days) => {
 
 export default function VehicleLicenseReportPage() {
   const { token, auth } = useAuth();
-  const [rows, setRows] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const { rows, loading, error, partial, retry, company: companyInfo } = useDocumentReport(
+    token, auth, vehicleReportService.vehicleLicense,
+  );
+  const [blocked, setBlocked] = useState(false);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
-  const [sortBy, setSortBy] = useState('registrationNumber');
+  const [sortBy, setSortBy] = useState('companyVehicleRegistrationNumber');
   const [sortDir, setSortDir] = useState('asc');
   const [printPreviewOpen, setPrintPreviewOpen] = useState(false);
-  const [companyInfo, setCompanyInfo] = useState(null);
-
-  useEffect(() => {
-    let ignore = false;
-    (async () => {
-      if (!token) return;
-      setLoading(true);
-      setError('');
-      try {
-        const res = await vehicleReportService.vehicleLicense(token);
-        if (!ignore) setRows(Array.isArray(res) ? res : []);
-      } catch (e) {
-        if (!ignore) setError(e?.message || 'Failed to load vehicle license report');
-      } finally {
-        if (!ignore) setLoading(false);
-      }
-    })();
-    return () => { ignore = true; };
-  }, [token]);
-
-  useEffect(() => {
-    let ignore = false;
-    (async () => {
-      if (!token) return;
-      try {
-        const res = await organizationService.listCompanies(token, { page: 0, size: 1 });
-        const list = Array.isArray(res) ? res : (res?.content ?? []);
-        if (!ignore && list.length > 0) setCompanyInfo(list[0]);
-      } catch {
-        // company info is optional for the header
-      }
-    })();
-    return () => { ignore = true; };
-  }, [token]);
-
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase();
     return rows.filter((row) => {
@@ -150,6 +119,9 @@ export default function VehicleLicenseReportPage() {
   const sortedRows = useMemo(() => {
     const next = [...filteredRows];
     next.sort((a, b) => {
+      if (sortBy === 'daysRemaining') {
+        return (Number(a.daysRemaining) - Number(b.daysRemaining)) * (sortDir === 'asc' ? 1 : -1);
+      }
       const av = toComparable(a?.[sortBy]);
       const bv = toComparable(b?.[sortBy]);
       if (av < bv) return sortDir === 'asc' ? -1 : 1;
@@ -169,32 +141,23 @@ export default function VehicleLicenseReportPage() {
   };
 
   const stats = useMemo(() => {
-    const total = rows.length;
-    const valid = rows.filter((r) => String(r?.rcStatus || '').toLowerCase() === 'valid').length;
-    const expired = rows.filter((r) => String(r?.rcStatus || '').toLowerCase() === 'expired').length;
-    const expiringSoon = rows.filter((r) => {
-      const n = Number(r?.daysRemaining);
-      return Number.isFinite(n) && n >= 0 && n <= 30;
+    const total = filteredRows.length;
+    const valid = filteredRows.filter((r) => String(r?.rcStatus || '').toLowerCase() === 'valid').length;
+    const expired = filteredRows.filter((r) => String(r?.rcStatus || '').toLowerCase() === 'expired').length;
+    const expiringSoon = filteredRows.filter((r) => {
+      const n = remainingDays(r?.daysRemaining);
+      return String(r?.rcStatus || '').toLowerCase() === 'valid' && n >= 0 && n <= 30;
     }).length;
     return { total, valid, expired, expiringSoon };
-  }, [rows]);
+  }, [filteredRows]);
 
-  const exportToExcel = () => {
-    const header = columns.map((c) => c.label).join(',');
-    const body = sortedRows
-      .map((row) => columns.map((c) => `"${String(formatValue(row?.[c.key], c.key)).replaceAll('"', '""')}"`).join(','))
-      .join('\n');
-    const csv = `\uFEFF${header}\n${body}`;
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `vehicle-license-report-${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  };
+  const unavailable = !!(loading || error || partial || !sortedRows.length);
+  const { visibleRows, pagination } = useReportPage(sortedRows);
+  const exportCsv = () => downloadCsv(
+    'vehicle-license-report',
+    columns.map((c) => c.label),
+    sortedRows.map((row) => columns.map((c) => formatValue(row?.[c.key], c.key))),
+  );
 
   const buildPrintHtml = (title) => {
     const companyName = companyInfo?.companyName || auth?.companyCode || 'Company';
@@ -209,7 +172,7 @@ export default function VehicleLicenseReportPage() {
     const tableHead = columns.map((c) => `<th>${c.label}</th>`).join('');
     const tableRows = sortedRows.map((row, idx) => {
       const rcStatus = String(row?.rcStatus || '');
-      const days = Number(row?.daysRemaining);
+      const days = remainingDays(row?.daysRemaining);
       let rcBg = '#f0fdf4'; let rcColor = '#166534';
       if (rcStatus.toLowerCase() === 'expired') { rcBg = '#fef2f2'; rcColor = '#991b1b'; }
       if (rcStatus.toLowerCase() === 'suspended') { rcBg = '#fefce8'; rcColor = '#854d0e'; }
@@ -221,12 +184,12 @@ export default function VehicleLicenseReportPage() {
       return `<tr style="background:${rowBg}">
         ${columns.map((c) => {
           if (c.key === 'rcStatus') {
-            return `<td><span style="display:inline-block;padding:2px 8px;border-radius:12px;background:${rcBg};color:${rcColor};font-weight:600;font-size:11px;">${formatValue(row?.[c.key], c.key)}</span></td>`;
+            return `<td><span style="display:inline-block;padding:2px 8px;border-radius:12px;background:${rcBg};color:${rcColor};font-weight:600;font-size:11px;">${escapeText(formatValue(row?.[c.key], c.key))}</span></td>`;
           }
           if (c.key === 'daysRemaining') {
-            return `<td><span style="display:inline-block;padding:2px 8px;border-radius:12px;background:${daysBg};color:${daysColor};font-weight:700;font-size:11px;">${formatValue(row?.[c.key], c.key)}</span></td>`;
+            return `<td><span style="display:inline-block;padding:2px 8px;border-radius:12px;background:${daysBg};color:${daysColor};font-weight:700;font-size:11px;">${escapeText(formatValue(row?.[c.key], c.key))}</span></td>`;
           }
-          return `<td>${formatValue(row?.[c.key], c.key)}</td>`;
+          return `<td>${escapeText(formatValue(row?.[c.key], c.key))}</td>`;
         }).join('')}
       </tr>`;
     }).join('');
@@ -235,7 +198,7 @@ export default function VehicleLicenseReportPage() {
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <title>${title}</title>
+  <title>${escapeText(title)}</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { font-family: 'Segoe UI', Arial, sans-serif; background: #f8fafc; color: #0f172a; }
@@ -385,17 +348,17 @@ export default function VehicleLicenseReportPage() {
   <!-- Company Header -->
   <div class="company-header">
     <div class="company-info-left">
-      <div class="company-logo-circle">${companyName.slice(0, 2).toUpperCase()}</div>
+      <div class="company-logo-circle">${escapeText(companyName.slice(0, 2).toUpperCase())}</div>
       <div>
-        <div class="company-name">${companyName}</div>
-        ${companyCode ? `<div class="company-sub">Company Code: ${companyCode}</div>` : ''}
-        ${companyAddress ? `<div class="company-sub">${companyAddress}</div>` : ''}
+        <div class="company-name">${escapeText(companyName)}</div>
+        ${companyCode ? `<div class="company-sub">Company Code: ${escapeText(companyCode)}</div>` : ''}
+        ${companyAddress ? `<div class="company-sub">${escapeText(companyAddress)}</div>` : ''}
       </div>
     </div>
     <div class="company-details-right">
-      ${companyEmail ? `<div><strong>Email:</strong> ${companyEmail}</div>` : ''}
-      ${companyPhone ? `<div><strong>Phone:</strong> ${companyPhone}</div>` : ''}
-      ${companyReg ? `<div><strong>Reg No:</strong> ${companyReg}</div>` : ''}
+      ${companyEmail ? `<div><strong>Email:</strong> ${escapeText(companyEmail)}</div>` : ''}
+      ${companyPhone ? `<div><strong>Phone:</strong> ${escapeText(companyPhone)}</div>` : ''}
+      ${companyReg ? `<div><strong>Reg No:</strong> ${escapeText(companyReg)}</div>` : ''}
     </div>
   </div>
 
@@ -410,7 +373,7 @@ export default function VehicleLicenseReportPage() {
     </div>
     <div class="report-meta">
       <div><strong>Generated:</strong> ${generatedAt}</div>
-      ${generatedBy ? `<div><strong>By:</strong> ${generatedBy}</div>` : ''}
+      ${generatedBy ? `<div><strong>By:</strong> ${escapeText(generatedBy)}</div>` : ''}
       <div><strong>Total Records:</strong> ${sortedRows.length}</div>
     </div>
   </div>
@@ -462,6 +425,7 @@ export default function VehicleLicenseReportPage() {
 
   const printTable = () => {
     const win = window.open('', '_blank', 'width=1200,height=900');
+    setBlocked(!win);
     if (!win) return;
     win.document.write(buildPrintHtml('Vehicle License Report'));
     win.document.close();
@@ -649,13 +613,13 @@ export default function VehicleLicenseReportPage() {
                 sx={{ width: { xs: '100%', sm: 300 } }}
               />
               <FormControl size="small" sx={{ width: { xs: '100%', sm: 200 } }}>
-                <InputLabel>
+                <InputLabel id="rc-filter-label">
                   <Stack direction="row" spacing={0.5} alignItems="center">
                     <FilterListRoundedIcon sx={{ fontSize: 15 }} />
                     <span>RC Status</span>
                   </Stack>
                 </InputLabel>
-                <Select
+                <Select labelId="rc-filter-label"
                   value={statusFilter}
                   label="RC Status"
                   onChange={(e) => setStatusFilter(e.target.value)}
@@ -688,16 +652,16 @@ export default function VehicleLicenseReportPage() {
                 size="small"
                 variant="outlined"
                 startIcon={<DownloadRoundedIcon />}
-                onClick={exportToExcel}
+                disabled={unavailable} onClick={exportCsv}
                 sx={{ borderColor: '#10b981', color: '#059669', '&:hover': { borderColor: '#059669', background: alpha('#10b981', 0.06) } }}
               >
-                Excel
+                CSV
               </Button>
               <Button
                 size="small"
                 variant="outlined"
                 startIcon={<PictureAsPdfRoundedIcon />}
-                onClick={printTable}
+                disabled={unavailable} onClick={printTable}
                 sx={{ borderColor: '#ef4444', color: '#dc2626', '&:hover': { borderColor: '#dc2626', background: alpha('#ef4444', 0.06) } }}
               >
                 PDF
@@ -706,7 +670,7 @@ export default function VehicleLicenseReportPage() {
                 size="small"
                 variant="outlined"
                 startIcon={<VisibilityRoundedIcon />}
-                onClick={() => setPrintPreviewOpen(true)}
+                disabled={unavailable} onClick={() => setPrintPreviewOpen(true)}
                 sx={{ borderColor: '#8b5cf6', color: '#7c3aed', '&:hover': { borderColor: '#7c3aed', background: alpha('#8b5cf6', 0.06) } }}
               >
                 Preview
@@ -715,7 +679,7 @@ export default function VehicleLicenseReportPage() {
                 size="small"
                 variant="contained"
                 startIcon={<PrintRoundedIcon />}
-                onClick={printTable}
+                disabled={unavailable} onClick={printTable}
                 sx={{ background: 'linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%)', boxShadow: `0 2px 8px ${alpha('#2563eb', 0.3)}` }}
               >
                 Print
@@ -724,7 +688,9 @@ export default function VehicleLicenseReportPage() {
           </Stack>
         </Box>
 
-        {error ? <Alert severity="error" sx={{ m: 2 }}>{error}</Alert> : null}
+        {error && <Alert severity="error" action={retry && <Button onClick={retry}>Retry</Button>}>{error}</Alert>}
+        {partial && <Alert severity="warning">Only part of the report was returned. Totals cover loaded rows. Export and preview require a complete report.</Alert>}
+        {blocked && <Alert severity="warning">Allow pop-ups to print this report.</Alert>}
 
         {/* Table */}
         <TableContainer sx={{ overflowX: 'auto' }}>
@@ -779,7 +745,7 @@ export default function VehicleLicenseReportPage() {
                   </TableCell>
                 </TableRow>
               ) : (
-                sortedRows.map((row, idx) => {
+                visibleRows.map((row, idx) => {
                   const rcColors = getRcStatusColor(row?.rcStatus);
                   const daysStyle = getDaysRemainingStyle(row?.daysRemaining);
                   return (
@@ -845,6 +811,7 @@ export default function VehicleLicenseReportPage() {
             </TableBody>
           </Table>
         </TableContainer>
+          {pagination}
 
         {/* Table Footer */}
         {!loading && sortedRows.length > 0 && (
@@ -869,7 +836,7 @@ export default function VehicleLicenseReportPage() {
       </Paper>
 
       {/* Print Preview Dialog */}
-      <Dialog open={printPreviewOpen} onClose={() => setPrintPreviewOpen(false)} fullWidth maxWidth="lg"
+      <Dialog open={!unavailable && printPreviewOpen} onClose={() => setPrintPreviewOpen(false)} fullWidth maxWidth="lg"
         PaperProps={{ sx: { borderRadius: 3, overflow: 'hidden' } }}
       >
         <DialogTitle sx={{

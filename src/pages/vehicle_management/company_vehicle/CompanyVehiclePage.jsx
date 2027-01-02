@@ -1,3 +1,4 @@
+import { QRCodeCanvas } from 'qrcode.react';
 import ApartmentRoundedIcon from '@mui/icons-material/ApartmentRounded';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import PrintRoundedIcon from '@mui/icons-material/PrintRounded';
@@ -34,7 +35,135 @@ import { vehiclePucService } from '../../../services/vehicle_management/vehicle_
 import CompanyVehicleLocationPanel from './CompanyVehicleLocationPanel';
 import CompanyVehicleFuelPanel from './CompanyVehicleFuelPanel';
 import CompanyVehicleRunningDetailsPanel from './CompanyVehicleRunningDetailsPanel';
-import { getOwnCompanyPrefill, opt, req, rowsFrom, toBool, toDecimal, toInt } from '../../employee_hr_management/shared/hrCrudCommon';
+import { opt, req, rowsFrom, toBool, toDecimal, toInt } from '../../employee_hr_management/shared/hrCrudCommon';
+
+function complianceId(row, key) {
+  const value = row?.[key + 'Id'] ?? row?.[key + '_id'] ?? row?.id;
+  if (typeof value !== 'string' && (!Number.isSafeInteger(value) || value < 0)) return '';
+  const id = String(value).trim();
+  return /^[a-zA-Z0-9_][a-zA-Z0-9_-]*$/.test(id) && !/^(null|undefined|nan)$/i.test(id) ? id : '';
+}
+
+function useVehicleHistory(service, token, companyVehicleId, reloadSeed, active) {
+  const [rows, setRows] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [revision, setRevision] = useState(0);
+  function reload() {
+    setRows([]);
+    setLoading(true);
+    setRevision((value) => value + 1);
+  }
+  useEffect(() => {
+    let ignore = false;
+    setRows([]);
+    setFailed(false);
+    if (!token || !companyVehicleId) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    service.list(token, { companyVehicleId }).then((data) => {
+      if (!ignore) setRows(rowsFrom(data));
+    }).catch(() => {
+      if (!ignore) setFailed(true);
+    }).finally(() => {
+      if (!ignore) setLoading(false);
+    });
+    return () => { ignore = true; };
+  }, [service, token, companyVehicleId, reloadSeed, active, revision]);
+
+  const current = rows.find((row) => toBool(row.isCurrent ?? row.is_current))
+    ?? rows.find((row) => (row.isCurrent ?? row.is_current) == null);
+  return { rows, current, loading, failed, reload };
+}
+
+function HistoryError({ history }) {
+  return <Alert severity="warning" action={<Button onClick={history.reload}>Retry loading</Button>}>
+    Could not load vehicle history.
+  </Alert>;
+}
+
+function validateCompliance(form) {
+  if (!req(form.companyId) || !req(form.companyVehicleId)) return 'Select a company and vehicle.';
+  if ('registrationNumber' in form && !req(form.registrationNumber)) return 'Enter a registration number.';
+  if ('policyNumber' in form && (!req(form.insuranceCompany) || !req(form.policyNumber))) {
+    return 'Select an insurance company and enter a policy number.';
+  }
+  if ('certificateNumber' in form && !req(form.certificateNumber)) return 'Enter a certificate number.';
+  const start = form.registrationDate ?? form.policyStartDate ?? form.issueDate;
+  const end = form.registrationExpiry ?? form.policyExpiryDate ?? form.expiryDate;
+  if (!('registrationNumber' in form) && (!start || !end)) return 'Enter both dates.';
+  if (start && end && end < start) return 'Expiry cannot be earlier than the start date.';
+  if (opt(form.renewalReminderDays) && (!/^\d+$/.test(form.renewalReminderDays) || !Number.isSafeInteger(Number(form.renewalReminderDays)))) {
+    return 'Reminder days must be a non-negative whole number.';
+  }
+  for (const value of [form.premiumAmount, form.coEmissionPercent, form.hcEmissionPpm]) {
+    if (opt(value) && (!Number.isFinite(Number(value)) || Number(value) < 0)) return 'Enter a non-negative amount.';
+  }
+  if (Number(form.coEmissionPercent) > 100) return 'CO percentage cannot exceed 100.';
+  return '';
+}
+
+const emptyInsurance = {
+  companyId: '',
+  companyVehicleId: '',
+  insuranceCompany: '',
+  policyNumber: '',
+  insuranceTypeId: '',
+  policyStartDate: '',
+  policyExpiryDate: '',
+  idvAmount: '',
+  premiumAmount: '',
+  paymentMode: '',
+  paymentDate: '',
+  agentName: '',
+  agentContact: '',
+  agentEmail: '',
+  nomineeName: '',
+  addOnCovers: '',
+  ncbPercent: '',
+  claimCount: '',
+  lastClaimDate: '',
+  lastClaimAmount: '',
+  renewalReminderDays: '30',
+  insuranceStatus: 'Active',
+  notes: '',
+  isCurrent: 'true',
+};
+
+const emptyFitness = {
+  companyId: '',
+  companyVehicleId: '',
+  certificateNumber: '',
+  issuingAuthority: '',
+  inspectionCenter: '',
+  inspectorId: '',
+  inspectorName: '',
+  issueDate: '',
+  expiryDate: '',
+  validityDurationYears: '',
+  inspectionResultId: '',
+  remarks: '',
+  renewalReminderDays: '30',
+  fitnessStatus: 'Valid',
+  isCurrent: 'true',
+};
+
+const emptyPuc = {
+  companyId: '',
+  companyVehicleId: '',
+  certificateNumber: '',
+  issuingCenter: '',
+  issueDate: '',
+  expiryDate: '',
+  coEmissionPercent: '',
+  hcEmissionPpm: '',
+  testResult: 'Pass',
+  pucStatus: 'Valid',
+  renewalReminderDays: '15',
+  isCurrent: 'true',
+};
 
 export default function CompanyVehiclePage() {
   const theme = useTheme();
@@ -43,6 +172,7 @@ export default function CompanyVehiclePage() {
   const registrationDefaultRcStatus = 'Valid';
   const registrationDefaultIsCurrent = 'true';
   const [companies, setCompanies] = useState([]);
+  const [companiesReady, setCompaniesReady] = useState(false);
   const [departments, setDepartments] = useState([]);
   const [categories, setCategories] = useState([]);
   const [manufacturers, setManufacturers] = useState([]);
@@ -75,15 +205,9 @@ export default function CompanyVehiclePage() {
   const [profileRows, setProfileRows] = useState([]);
   const [profileVehicleId, setProfileVehicleId] = useState('');
   const [profileData, setProfileData] = useState(null);
-  const [profileRegistrationData, setProfileRegistrationData] = useState(null);
-  const [profileRegistrationLoading, setProfileRegistrationLoading] = useState(false);
-  const [profileInsuranceData, setProfileInsuranceData] = useState(null);
-  const [profileInsuranceLoading, setProfileInsuranceLoading] = useState(false);
-  const [profileFitnessData, setProfileFitnessData] = useState(null);
-  const [profileFitnessLoading, setProfileFitnessLoading] = useState(false);
-  const [profilePucData, setProfilePucData] = useState(null);
-  const [profilePucLoading, setProfilePucLoading] = useState(false);
   const [profilePrintDialogOpen, setProfilePrintDialogOpen] = useState(false);
+  const qrCanvas = useRef(null);
+  const qrRequest = useRef(0);
   const [profileQrDialogOpen, setProfileQrDialogOpen] = useState(false);
   const [profileQrLoading, setProfileQrLoading] = useState(false);
   const [profileQrData, setProfileQrData] = useState(null);
@@ -95,6 +219,15 @@ export default function CompanyVehiclePage() {
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileError, setProfileError] = useState('');
   const [profileReloadSeed, setProfileReloadSeed] = useState(0);
+  const registrationHistory = useVehicleHistory(vehicleRegistrationService, token, profileVehicleId, profileReloadSeed, activeTab === 2 && profileInnerTab === 1);
+  const { rows: registrationRows, loading: registrationRowsLoading, current: profileRegistrationData } = registrationHistory;
+  const insuranceHistory = useVehicleHistory(vehicleInsuranceService, token, profileVehicleId, profileReloadSeed, activeTab === 2 && profileInnerTab === 2);
+  const { rows: insuranceRows, loading: insuranceRowsLoading, current: profileInsuranceData } = insuranceHistory;
+  const fitnessHistory = useVehicleHistory(vehicleFitnessCertificateService, token, profileVehicleId, profileReloadSeed, activeTab === 2 && profileInnerTab === 3);
+  const { rows: fitnessRows, loading: fitnessRowsLoading, current: profileFitnessData } = fitnessHistory;
+  const pucHistory = useVehicleHistory(vehiclePucService, token, profileVehicleId, profileReloadSeed, activeTab === 2 && profileInnerTab === 4);
+  const { rows: pucRows, loading: pucRowsLoading, current: profilePucData } = pucHistory;
+
   const [registrationForm, setRegistrationForm] = useState({
     companyId: '',
     companyVehicleId: '',
@@ -111,107 +244,107 @@ export default function CompanyVehiclePage() {
     isCurrent: registrationDefaultIsCurrent,
     notes: '',
   });
-  const [registrationSaving, setRegistrationSaving] = useState(false);
   const [registrationError, setRegistrationError] = useState('');
   const [registrationSuccess, setRegistrationSuccess] = useState('');
   const [registrationRecordId, setRegistrationRecordId] = useState('');
-  const [registrationEditMode, setRegistrationEditMode] = useState(true);
-  const [registrationRows, setRegistrationRows] = useState([]);
-  const [registrationRowsLoading, setRegistrationRowsLoading] = useState(false);
   const [registrationDialogOpen, setRegistrationDialogOpen] = useState(false);
   const [registrationDialogMode, setRegistrationDialogMode] = useState('create');
-  const registrationSkipAutoLoadRef = useRef(false);
-  const [registrationAutoLoadBlockedVehicleId, setRegistrationAutoLoadBlockedVehicleId] = useState('');
-  const [insuranceForm, setInsuranceForm] = useState({
-    companyId: '',
-    companyVehicleId: '',
-    insuranceCompany: '',
-    policyNumber: '',
-    insuranceTypeId: '',
-    policyStartDate: '',
-    policyExpiryDate: '',
-    idvAmount: '',
-    premiumAmount: '',
-    paymentMode: '',
-    paymentDate: '',
-    agentName: '',
-    agentContact: '',
-    agentEmail: '',
-    nomineeName: '',
-    addOnCovers: '',
-    ncbPercent: '',
-    claimCount: '',
-    lastClaimDate: '',
-    lastClaimAmount: '',
-    renewalReminderDays: '30',
-    insuranceStatus: 'Active',
-    notes: '',
-    isCurrent: 'true',
-  });
-  const [insuranceSaving, setInsuranceSaving] = useState(false);
+  const [insuranceForm, setInsuranceForm] = useState(emptyInsurance);
   const [insuranceError, setInsuranceError] = useState('');
   const [insuranceSuccess, setInsuranceSuccess] = useState('');
   const [insuranceRecordId, setInsuranceRecordId] = useState('');
-  const [insuranceEditMode, setInsuranceEditMode] = useState(true);
-  const [insuranceRows, setInsuranceRows] = useState([]);
-  const [insuranceRowsLoading, setInsuranceRowsLoading] = useState(false);
   const [insuranceDialogOpen, setInsuranceDialogOpen] = useState(false);
   const [insuranceDialogMode, setInsuranceDialogMode] = useState('create');
-  const [fitnessForm, setFitnessForm] = useState({
-    companyId: '',
-    companyVehicleId: '',
-    certificateNumber: '',
-    issuingAuthority: '',
-    inspectionCenter: '',
-    inspectorId: '',
-    inspectorName: '',
-    issueDate: '',
-    expiryDate: '',
-    validityDurationYears: '',
-    inspectionResultId: '',
-    remarks: '',
-    renewalReminderDays: '30',
-    fitnessStatus: 'Valid',
-    isCurrent: 'true',
-  });
-  const [fitnessSaving, setFitnessSaving] = useState(false);
+  const [fitnessForm, setFitnessForm] = useState(emptyFitness);
   const [fitnessError, setFitnessError] = useState('');
   const [fitnessSuccess, setFitnessSuccess] = useState('');
   const [fitnessRecordId, setFitnessRecordId] = useState('');
-  const [fitnessEditMode, setFitnessEditMode] = useState(true);
-  const [fitnessRows, setFitnessRows] = useState([]);
-  const [fitnessRowsLoading, setFitnessRowsLoading] = useState(false);
   const [fitnessDialogOpen, setFitnessDialogOpen] = useState(false);
   const [fitnessDialogMode, setFitnessDialogMode] = useState('create');
-  const [pucForm, setPucForm] = useState({
-    companyId: '',
-    companyVehicleId: '',
-    certificateNumber: '',
-    issuingCenter: '',
-    issueDate: '',
-    expiryDate: '',
-    coEmissionPercent: '',
-    hcEmissionPpm: '',
-    testResult: 'Pass',
-    pucStatus: 'Valid',
-    renewalReminderDays: '15',
-    isCurrent: 'true',
-  });
-  const [pucSaving, setPucSaving] = useState(false);
+  const [pucForm, setPucForm] = useState(emptyPuc);
   const [pucError, setPucError] = useState('');
   const [pucSuccess, setPucSuccess] = useState('');
   const [pucRecordId, setPucRecordId] = useState('');
-  const [pucEditMode, setPucEditMode] = useState(true);
-  const [pucRows, setPucRows] = useState([]);
-  const [pucRowsLoading, setPucRowsLoading] = useState(false);
   const [pucDialogOpen, setPucDialogOpen] = useState(false);
   const [pucDialogMode, setPucDialogMode] = useState('create');
 
+  const writeLock = useRef(false);
+  const lookup = useRef(0);
+  const [saving, setSaving] = useState(false);
+  const [prefilling, setPrefilling] = useState(false);
+  const busy = saving || prefilling;
   useEffect(() => {
+    lookup.current += 1;
+    setPrefilling(false);
+    setRegistrationDialogOpen(false);
+    setRegistrationError('');
+    setRegistrationSuccess('');
+    setInsuranceDialogOpen(false);
+    setInsuranceError('');
+    setInsuranceSuccess('');
+    setFitnessDialogOpen(false);
+    setFitnessError('');
+    setFitnessSuccess('');
+    setPucDialogOpen(false);
+    setPucError('');
+    setPucSuccess('');
+  }, [token, activeTab, profileInnerTab, profileCompanyId, profileVehicleId]);
+
+  async function writeCompliance(write, history, setError, setSuccess, close, message) {
+    if (!token || writeLock.current || prefilling) return;
+    writeLock.current = true;
+    setSaving(true);
+    setError('');
+    setSuccess('');
+    const request = ++lookup.current;
+    try {
+      await write();
+      history.reload();
+      if (request === lookup.current) {
+        close(false);
+        setSuccess(message);
+      }
+    } catch (error) {
+      if (request === lookup.current) setError(error?.message || 'Could not complete this change.');
+    } finally {
+      writeLock.current = false;
+      setSaving(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!token) return;
+    let ignore = false;
+    organizationService.listCompanies(token, { activeOnly: false }).then((data) => {
+      if (ignore) return;
+      setCompanies(rowsFrom(data).map((c) => ({
+        id: c.companyId || c.company_id || c.id,
+        code: c.companyCode || c.company_code || c.code,
+        name: c.companyName || c.company_name || c.name,
+      })).filter((c) => c.id));
+    }).catch(() => {
+      if (!ignore) setCompanies([]);
+    }).finally(() => {
+      if (!ignore) setCompaniesReady(true);
+    });
+    return () => { ignore = true; };
+  }, [token]);
+
+  const companyCode = String(auth?.companyCode ?? '').trim();
+  const own = useMemo(() => {
+    const id = String(auth?.companyId ?? auth?.company_id ?? '').trim();
+    if (id) return { companyId: id, companyCode: companies.find(c => String(c.id) === id)?.code };
+    if (!companyCode) return null;
+    const matches = companies.filter(c => String(c.code ?? '').trim().toLowerCase() === companyCode.toLowerCase());
+    return matches.length === 1 ? { companyId: String(matches[0].id), companyCode: matches[0].code } : null;
+  }, [auth?.companyId, auth?.company_id, companyCode, companies]);
+  const unresolvedCompany = Boolean(companyCode && !own);
+  const needsLookups = activeTab !== 0 && !unresolvedCompany;
+  useEffect(() => {
+    if (!token || !needsLookups) return;
+    let ignore = false;
     (async () => {
-      if (!token) return;
       const settled = await Promise.allSettled([
-        organizationService.listCompanies(token, { activeOnly: false }),
         organizationService.listDepartments(token, { activeOnly: false }),
         vehicleCategoryService.list(token, { sortBy: 'categoryName', sortDir: 'asc' }),
         vehicleManufacturerService.list(token, { sortBy: 'manufacturerName', sortDir: 'asc' }),
@@ -220,45 +353,41 @@ export default function CompanyVehiclePage() {
         vehicleService.list(token, {}),
         companyVehicleService.list(token, {}),
         distributorService.list(token, { sortBy: 'distributorName', sortDir: 'asc' }),
-      companyVehicleService.ownershipTypeOptions(token),
-      organizationService.enumValues('operational_status', { locale: 'en-US', activeOnly: true }),
-      organizationService.enumValues('number_plate_type', { locale: 'en-US', activeOnly: true }),
-      organizationService.enumValues('insurance_type', { locale: 'en-US', activeOnly: true }),
+        companyVehicleService.ownershipTypeOptions(token),
+        organizationService.enumValues('operational_status', { locale: 'en-US', activeOnly: true }),
+        organizationService.enumValues('number_plate_type', { locale: 'en-US', activeOnly: true }),
+        organizationService.enumValues('insurance_type', { locale: 'en-US', activeOnly: true }),
       ]);
 
+      if (ignore) return;
       const value = (idx) => (settled[idx]?.status === 'fulfilled' ? settled[idx].value : null);
 
-      setCompanies(rowsFrom(value(0)).map((c) => ({
-        id: c.companyId || c.company_id || c.id,
-        code: c.companyCode || c.company_code || c.code,
-        name: c.companyName || c.company_name || c.name,
-      })).filter((c) => c.id));
-      setDepartments(rowsFrom(value(1)).map((d) => ({
+      setDepartments(rowsFrom(value(0)).map((d) => ({
         ...d,
         departmentId: d.departmentId || d.department_id || d.id,
         companyId: d.companyId || d.company_id,
         departmentName: d.departmentName || d.department_name || d.name,
         departmentCode: d.departmentCode || d.department_code || d.code,
       })).filter((d) => d.departmentId));
-      setCategories(rowsFrom(value(2)));
-      setManufacturers(rowsFrom(value(3)));
-      setVehicleModels(rowsFrom(value(4)));
-      setVehicleTypes(rowsFrom(value(5)));
-      setVehicles(rowsFrom(value(6)));
-      setCompanyVehicleRows(rowsFrom(value(7)));
-      setDistributors(rowsFrom(value(8)));
-      setOwnershipTypes(rowsFrom(value(9)).map((x) => ({
+      setCategories(rowsFrom(value(1)));
+      setManufacturers(rowsFrom(value(2)));
+      setVehicleModels(rowsFrom(value(3)));
+      setVehicleTypes(rowsFrom(value(4)));
+      setVehicles(rowsFrom(value(5)));
+      setCompanyVehicleRows(rowsFrom(value(6)));
+      setDistributors(rowsFrom(value(7)));
+      setOwnershipTypes(rowsFrom(value(8)).map((x) => ({
         id: x.id ?? x.typeId ?? x.type_id,
         code: x.code ?? x.typeCode ?? x.type_code,
         name: x.name ?? x.typeName ?? x.type_name,
       })).filter((x) => x.id != null));
-      setOperationalStatuses(rowsFrom(value(10)));
-      setNumberPlateTypes(rowsFrom(value(11)));
-      setInsuranceTypes(rowsFrom(value(12)));
+      setOperationalStatuses(rowsFrom(value(9)));
+      setNumberPlateTypes(rowsFrom(value(10)));
+      setInsuranceTypes(rowsFrom(value(11)));
     })();
-  }, [token]);
+    return () => { ignore = true; };
+  }, [token, needsLookups]);
 
-  const own = useMemo(() => getOwnCompanyPrefill(auth, companies), [auth, companies]);
   const insuranceCompanySelectOptions = useMemo(() => {
     const base = insuranceCompanyOptions.map((x) => ({
       value: x.name || '',
@@ -277,7 +406,7 @@ export default function CompanyVehiclePage() {
   useEffect(() => {
     let ignore = false;
     (async () => {
-      if (!token) return;
+      if (!token || !insuranceDialogOpen) return;
       try {
         const companyId = String(insuranceForm.companyId || profileCompanyId || '');
         let rows = rowsFrom(await vehicleInsuranceService.supplierOptions(
@@ -299,23 +428,14 @@ export default function CompanyVehiclePage() {
       }
     })();
     return () => { ignore = true; };
-  }, [token, insuranceForm.companyId, profileCompanyId]);
+  }, [token, insuranceDialogOpen, insuranceForm.companyId, profileCompanyId]);
 
   useEffect(() => {
     let ignore = false;
     (async () => {
-      if (!token || activeTab !== 2) return;
-      if (profileVehicleId) return;
+      if (!token || !companiesReady || unresolvedCompany || activeTab !== 2 || profileVehicleId || profileCompanyId || own?.companyId) return;
       try {
-        let first = null;
-        if (own?.companyId) {
-          try {
-            first = await companyVehicleService.first(token, own.companyId);
-          } catch {
-            first = null;
-          }
-        }
-        if (!first) first = await companyVehicleService.first(token, null);
+        const first = await companyVehicleService.first(token, null);
         if (!ignore && first) {
           const cid = String(first.companyId || first.company_id || '');
           const vid = String(first.companyVehicleId || first.companyvehicleId || first.companyvehicle_id || '');
@@ -329,19 +449,16 @@ export default function CompanyVehiclePage() {
       }
     })();
     return () => { ignore = true; };
-  }, [token, activeTab, own?.companyId, profileVehicleId]);
+  }, [token, activeTab, companiesReady, unresolvedCompany, own?.companyId, profileCompanyId, profileVehicleId]);
 
   const getCompanyVehicleRecordId = (row) => String(
-    row?.companyVehicleId
-    || row?.companyvehicleId
-    || row?.companyvehicle_id
-    || row?.id
-    || ''
+    row?.companyVehicleId ?? row?.companyvehicleId ?? row?.companyvehicle_id ?? row?.company_vehicle_id ?? row?.id ?? ''
   );
 
   useEffect(() => {
     let ignore = false;
     (async () => {
+      if (activeTab !== 2) return;
       if (!token || !profileCompanyId) {
         setProfileRows([]);
         setProfileVehicleId('');
@@ -372,7 +489,7 @@ export default function CompanyVehiclePage() {
       }
     })();
     return () => { ignore = true; };
-  }, [token, profileCompanyId, profileReloadSeed]);
+  }, [token, activeTab, profileCompanyId, profileReloadSeed]);
 
   useEffect(() => {
     let ignore = false;
@@ -380,10 +497,6 @@ export default function CompanyVehiclePage() {
       if (!token || !profileVehicleId) {
         setProfileData(null);
         setProfileError('');
-        setProfileRegistrationData(null);
-        setProfileInsuranceData(null);
-        setProfileFitnessData(null);
-        setProfilePucData(null);
         return;
       }
       setProfileLoading(true);
@@ -406,83 +519,7 @@ export default function CompanyVehiclePage() {
   useEffect(() => {
     let ignore = false;
     (async () => {
-      if (!token || !profileVehicleId) {
-        setProfileRegistrationData(null);
-        return;
-      }
-      setProfileRegistrationLoading(true);
-      try {
-        const rows = rowsFrom(await vehicleRegistrationService.list(token, { companyVehicleId: profileVehicleId }));
-        if (!ignore) setProfileRegistrationData(rows[0] || null);
-      } catch {
-        if (!ignore) setProfileRegistrationData(null);
-      } finally {
-        if (!ignore) setProfileRegistrationLoading(false);
-      }
-    })();
-    return () => { ignore = true; };
-  }, [token, profileVehicleId, profileReloadSeed]);
-  useEffect(() => {
-    let ignore = false;
-    (async () => {
-      if (!token || !profileVehicleId) {
-        setProfileInsuranceData(null);
-        return;
-      }
-      setProfileInsuranceLoading(true);
-      try {
-        const rows = rowsFrom(await vehicleInsuranceService.list(token, { companyVehicleId: profileVehicleId }));
-        if (!ignore) setProfileInsuranceData(rows[0] || null);
-      } catch {
-        if (!ignore) setProfileInsuranceData(null);
-      } finally {
-        if (!ignore) setProfileInsuranceLoading(false);
-      }
-    })();
-    return () => { ignore = true; };
-  }, [token, profileVehicleId, profileReloadSeed]);
-  useEffect(() => {
-    let ignore = false;
-    (async () => {
-      if (!token || !profileVehicleId) {
-        setProfileFitnessData(null);
-        return;
-      }
-      setProfileFitnessLoading(true);
-      try {
-        const rows = rowsFrom(await vehicleFitnessCertificateService.list(token, { companyVehicleId: profileVehicleId }));
-        if (!ignore) setProfileFitnessData(rows[0] || null);
-      } catch {
-        if (!ignore) setProfileFitnessData(null);
-      } finally {
-        if (!ignore) setProfileFitnessLoading(false);
-      }
-    })();
-    return () => { ignore = true; };
-  }, [token, profileVehicleId, profileReloadSeed]);
-  useEffect(() => {
-    let ignore = false;
-    (async () => {
-      if (!token || !profileVehicleId) {
-        setProfilePucData(null);
-        return;
-      }
-      setProfilePucLoading(true);
-      try {
-        const rows = rowsFrom(await vehiclePucService.list(token, { companyVehicleId: profileVehicleId }));
-        if (!ignore) setProfilePucData(rows[0] || null);
-      } catch {
-        if (!ignore) setProfilePucData(null);
-      } finally {
-        if (!ignore) setProfilePucLoading(false);
-      }
-    })();
-    return () => { ignore = true; };
-  }, [token, profileVehicleId, profileReloadSeed]);
-  useEffect(() => {
-    let ignore = false;
-    (async () => {
-      if (!token) return;
+      if (!token || !companiesReady || unresolvedCompany || activeTab !== 0) return;
       setOverviewLoading(true);
       try {
         const res = await companyVehicleService.overview(token, own?.companyId || null);
@@ -500,13 +537,16 @@ export default function CompanyVehiclePage() {
           });
         }
       } catch {
+        if (ignore) return;
         try {
-          const params = own?.companyId ? { companyId: own.companyId } : {};
-          const [rows, insuranceRows, fitnessRows, pucRows] = await Promise.all([
+          const companyId = own?.companyId;
+          const params = companyId ? { companyId } : {};
+          const [rows, insuranceRows, fitnessRows, pucRows, types] = await Promise.all([
             companyVehicleService.list(token, params),
             vehicleInsuranceService.list(token, params),
             vehicleFitnessCertificateService.list(token, params),
             vehiclePucService.list(token, params),
+            vehicleTypeService.list(token, {}).catch(() => []),
           ].map(async (p) => rowsFrom(await p)));
           const totalVehicles = rows.length;
           const activeVehicles = rows.filter((r) => r?.isActive === true).length;
@@ -519,7 +559,7 @@ export default function CompanyVehiclePage() {
           });
           const vehicleTypeCounts = Array.from(typeCounts.entries())
             .map(([typeId, count]) => {
-              const t = vehicleTypes.find((x) => String(x.typeId) === String(typeId));
+              const t = types.find((x) => String(x.typeId) === String(typeId));
               return {
                 typeId,
                 typeName: t?.typeName || t?.typeCode || 'Unknown',
@@ -560,7 +600,7 @@ export default function CompanyVehiclePage() {
       }
     })();
     return () => { ignore = true; };
-  }, [token, own?.companyId, vehicleTypes]);
+  }, [token, activeTab, companiesReady, unresolvedCompany, own?.companyId]);
 
   useEffect(() => {
     if (!own?.companyId) return;
@@ -569,26 +609,6 @@ export default function CompanyVehiclePage() {
       companyId: prev.companyId || String(own.companyId),
     }));
   }, [own?.companyId]);
-
-  useEffect(() => {
-    let ignore = false;
-    (async () => {
-      if (!token || activeTab !== 2 || profileInnerTab !== 1 || !profileVehicleId) {
-        if (!ignore) setRegistrationRows([]);
-        return;
-      }
-      setRegistrationRowsLoading(true);
-      try {
-        const rows = rowsFrom(await vehicleRegistrationService.list(token, { companyVehicleId: profileVehicleId }));
-        if (!ignore) setRegistrationRows(rows);
-      } catch {
-        if (!ignore) setRegistrationRows([]);
-      } finally {
-        if (!ignore) setRegistrationRowsLoading(false);
-      }
-    })();
-    return () => { ignore = true; };
-  }, [token, activeTab, profileInnerTab, profileVehicleId, profileReloadSeed]);
 
   const companyById = useMemo(() => Object.fromEntries(companies.map((c) => [String(c.id), c])), [companies]);
   const departmentById = useMemo(() => Object.fromEntries(departments.map((d) => [String(d.departmentId), d])), [departments]);
@@ -608,7 +628,7 @@ export default function CompanyVehiclePage() {
   const isLeasedCode = (code) => normalizeOwnershipCode(code) === 'LEASED';
   const operationalById = useMemo(() => Object.fromEntries(operationalStatuses.map((x) => [String(x.id), x.name])), [operationalStatuses]);
   const numberPlateTypeById = useMemo(() => Object.fromEntries(numberPlateTypes.map((x) => [String(x.id), x.name])), [numberPlateTypes]);
-  const companyVehicleById = useMemo(() => Object.fromEntries(companyVehicleRows.map((r) => [String(r.companyVehicleId || r.companyvehicleId || r.companyvehicle_id || r.id), r])), [companyVehicleRows]);
+  const companyVehicleById = useMemo(() => Object.fromEntries(companyVehicleRows.map((r) => [getCompanyVehicleRecordId(r), r])), [companyVehicleRows]);
   const isRegistrationExpired = (expiry) => {
     if (!expiry) return false;
     const today = new Date();
@@ -631,9 +651,9 @@ export default function CompanyVehiclePage() {
     return Number(days) <= 30 ? 'error.main' : 'info.main';
   };
   const normalizeRegistrationRow = (row) => ({
-    id: String(row?.registrationId || row?.registration_id || row?.id || ''),
+    id: complianceId(row, 'registration'),
     companyId: String(row?.companyId || row?.company_id || ''),
-    companyVehicleId: String(row?.companyVehicleId || row?.companyvehicleId || row?.companyvehicle_id || ''),
+    companyVehicleId: String(row?.companyVehicleId ?? row?.companyvehicleId ?? row?.companyvehicle_id ?? row?.company_vehicle_id ?? ''),
     registrationNumber: row?.registrationNumber || row?.registration_number || '',
     registrationDate: row?.registrationDate || row?.registration_date || '',
     registrationExpiry: row?.registrationExpiry || row?.registration_expiry || '',
@@ -647,23 +667,31 @@ export default function CompanyVehiclePage() {
     notes: row?.notes || '',
     isCurrent: (row?.isCurrent ?? row?.is_current ?? false) ? 'true' : 'false',
   });
-  const openRegistrationDialog = async (mode, row = null) => {
+  const openRegistrationDialog = async (mode, row = null, vehicleId = profileVehicleId, companyId = profileCompanyId) => {
+    if (writeLock.current) return;
+    const request = ++lookup.current;
+    if (mode === 'edit' && !complianceId(row, 'registration')) {
+      setRegistrationError('Cannot edit a record without a valid ID.');
+      return;
+    }
     setRegistrationError('');
     setRegistrationSuccess('');
     let resolvedMode = mode;
     if (mode === 'create') {
-      const selected = companyVehicleById[String(profileVehicleId)] || {};
-      const companyVehicleId = String(profileVehicleId || '');
+      const selected = companyVehicleById[String(vehicleId)] || {};
+      const companyVehicleId = String(vehicleId ?? '');
+      setPrefilling(true);
       let prefill = null;
       try {
         if (companyVehicleId) prefill = await vehicleRegistrationService.prefillByCompanyVehicle(token, companyVehicleId);
       } catch {
         prefill = null;
       }
+      if (request !== lookup.current) return;
+      setPrefilling(false);
       setRegistrationRecordId('');
-      setRegistrationEditMode(true);
       setRegistrationForm({
-        companyId: String(prefill?.companyId || selected?.companyId || profileCompanyId || ''),
+        companyId: String(selected?.companyId ?? companyId ?? ''),
         companyVehicleId,
         registrationNumber: prefill?.registrationNumber || selected?.registrationNumber || selected?.registration_number || '',
         registrationDate: prefill?.registrationDate || '',
@@ -683,7 +711,6 @@ export default function CompanyVehiclePage() {
       const expired = isRegistrationExpired(mapped.registrationExpiry);
       if (mode === 'edit' && expired) resolvedMode = 'view';
       setRegistrationRecordId(mapped.id);
-      setRegistrationEditMode(resolvedMode === 'edit');
       setRegistrationForm({
         companyId: mapped.companyId || profileCompanyId || '',
         companyVehicleId: mapped.companyVehicleId || String(profileVehicleId || ''),
@@ -705,63 +732,69 @@ export default function CompanyVehiclePage() {
     setRegistrationDialogOpen(true);
   };
   const closeRegistrationDialog = () => {
+    if (writeLock.current) return;
+    lookup.current += 1;
+    setPrefilling(false);
+    setRegistrationError('');
     setRegistrationDialogOpen(false);
-    setRegistrationDialogMode('create');
   };
   const deleteRegistrationRecord = async (row) => {
-    const registrationId = String(row?.registrationId || row?.registration_id || row?.id || '');
-    if (!token || !registrationId) return;
+    const registrationId = complianceId(row, 'registration');
+    if (!token || writeLock.current || prefilling) return;
+    if (!registrationId) return setRegistrationError('Cannot delete a record without a valid ID.');
     if (isRegistrationExpired(row?.registrationExpiry || row?.registration_expiry)) {
       setRegistrationError('Expired vehicle registration is view-only.');
       return;
     }
     const ok = window.confirm(`Delete registration "${row?.registrationNumber || registrationId}"?`);
     if (!ok) return;
-    try {
-      await vehicleRegistrationService.delete(token, registrationId);
-      setRegistrationSuccess('Vehicle registration deleted successfully.');
-      const rows = rowsFrom(await vehicleRegistrationService.list(token, { companyVehicleId: profileVehicleId }));
-      setRegistrationRows(rows);
-      if (registrationRecordId === registrationId) closeRegistrationDialog();
-    } catch (e) {
-      setRegistrationError(e?.message || 'Failed to delete vehicle registration');
-    }
+    await writeCompliance(
+      () => vehicleRegistrationService.delete(token, registrationId), registrationHistory,
+      setRegistrationError, setRegistrationSuccess, setRegistrationDialogOpen, 'Vehicle registration deleted successfully.',
+    );
   };
   const isExpiredDateText = (v) => isRegistrationExpired(v);
-  const openInsuranceDialog = async (mode, row = null) => {
+  const openInsuranceDialog = async (mode, row = null, vehicleId = profileVehicleId, companyId = profileCompanyId) => {
+    if (writeLock.current) return;
+    const request = ++lookup.current;
+    if (mode === 'edit' && !complianceId(row, 'insurance')) {
+      setInsuranceError('Cannot edit a record without a valid ID.');
+      return;
+    }
     setInsuranceError('');
     setInsuranceSuccess('');
     let resolvedMode = mode;
     if (mode === 'create') {
-      const selected = companyVehicleById[String(profileVehicleId)] || {};
-      const companyVehicleId = String(profileVehicleId || '');
+      const selected = companyVehicleById[String(vehicleId)] || {};
+      const companyVehicleId = String(vehicleId ?? '');
+      setPrefilling(true);
       let prefill = null;
       try {
         if (companyVehicleId) prefill = await vehicleInsuranceService.prefillByCompanyVehicle(token, companyVehicleId);
       } catch {
         prefill = null;
       }
+      if (request !== lookup.current) return;
+      setPrefilling(false);
       setInsuranceRecordId('');
-      setInsuranceEditMode(true);
-      setInsuranceForm((prev) => ({
-        ...prev,
-        companyId: String(prefill?.companyId || selected?.companyId || profileCompanyId || prev.companyId || ''),
+      setInsuranceForm({
+        ...emptyInsurance,
+        companyId: String(selected?.companyId ?? companyId ?? ''),
         companyVehicleId,
         insuranceCompany: prefill?.insuranceCompany || '',
         policyNumber: prefill?.policyNumber || '',
         insuranceTypeId: prefill?.insuranceTypeId != null ? String(prefill.insuranceTypeId) : '',
         policyStartDate: prefill?.policyStartDate || '',
         policyExpiryDate: prefill?.policyExpiryDate || '',
-      }));
+      });
     } else if (row) {
       const expired = isRegistrationExpired(row?.policyExpiryDate || row?.policy_expiry_date);
       if (mode === 'edit' && expired) resolvedMode = 'view';
-      setInsuranceRecordId(String(row?.insuranceId || row?.insurance_id || row?.id || ''));
-      setInsuranceEditMode(resolvedMode === 'edit');
+      setInsuranceRecordId(complianceId(row, 'insurance'));
       setInsuranceForm((prev) => ({
         ...prev,
         companyId: String(row?.companyId || row?.company_id || profileCompanyId || prev.companyId || ''),
-        companyVehicleId: String(row?.companyVehicleId || row?.companyvehicleId || row?.companyvehicle_id || profileVehicleId || ''),
+        companyVehicleId: String(row?.companyVehicleId ?? row?.companyvehicleId ?? row?.companyvehicle_id ?? row?.company_vehicle_id ?? profileVehicleId ?? ''),
         insuranceCompany: row?.insuranceCompany || row?.insurance_company || '',
         policyNumber: row?.policyNumber || row?.policy_number || '',
         insuranceTypeId: row?.insuranceTypeId != null ? String(row.insuranceTypeId) : (row?.insurance_type_id != null ? String(row.insurance_type_id) : ''),
@@ -789,51 +822,60 @@ export default function CompanyVehiclePage() {
     setInsuranceDialogMode(resolvedMode);
     setInsuranceDialogOpen(true);
   };
-  const closeInsuranceDialog = () => setInsuranceDialogOpen(false);
+  const closeInsuranceDialog = () => {
+    if (writeLock.current) return;
+    lookup.current += 1;
+    setPrefilling(false);
+    setInsuranceError('');
+    setInsuranceDialogOpen(false);
+  };
   const deleteInsuranceRecord = async (row) => {
-    const id = String(row?.insuranceId || row?.insurance_id || row?.id || '');
-    if (!token || !id) return;
+    const id = complianceId(row, 'insurance');
+    if (!token || writeLock.current || prefilling) return;
+    if (!id) return setInsuranceError('Cannot delete a record without a valid ID.');
     if (isRegistrationExpired(row?.policyExpiryDate || row?.policy_expiry_date)) {
       setInsuranceError('Expired vehicle insurance is view-only.');
       return;
     }
     if (!window.confirm(`Delete insurance "${row?.policyNumber || id}"?`)) return;
-    try {
-      await vehicleInsuranceService.delete(token, id);
-      setInsuranceSuccess('Vehicle insurance deleted successfully.');
-      const rows = rowsFrom(await vehicleInsuranceService.list(token, { companyVehicleId: profileVehicleId }));
-      setInsuranceRows(rows);
-      if (insuranceRecordId === id) closeInsuranceDialog();
-    } catch (e) {
-      setInsuranceError(e?.message || 'Failed to delete vehicle insurance');
-    }
+    await writeCompliance(
+      () => vehicleInsuranceService.delete(token, id), insuranceHistory,
+      setInsuranceError, setInsuranceSuccess, setInsuranceDialogOpen, 'Vehicle insurance deleted successfully.',
+    );
   };
 
-  const openFitnessDialog = async (mode, row = null) => {
+  const openFitnessDialog = async (mode, row = null, vehicleId = profileVehicleId, companyId = profileCompanyId) => {
+    if (writeLock.current) return;
+    const request = ++lookup.current;
+    if (mode === 'edit' && !complianceId(row, 'fitness')) {
+      setFitnessError('Cannot edit a record without a valid ID.');
+      return;
+    }
     setFitnessError('');
     setFitnessSuccess('');
     if (mode === 'create') {
-      const selected = companyVehicleById[String(profileVehicleId)] || {};
-      const companyVehicleId = String(profileVehicleId || '');
+      const selected = companyVehicleById[String(vehicleId)] || {};
+      const companyVehicleId = String(vehicleId ?? '');
+      setPrefilling(true);
       let prefill = null;
       try { if (companyVehicleId) prefill = await vehicleFitnessCertificateService.prefillByCompanyVehicle(token, companyVehicleId); } catch { prefill = null; }
+      if (request !== lookup.current) return;
+      setPrefilling(false);
       setFitnessRecordId('');
-      setFitnessEditMode(true);
-      setFitnessForm((prev) => ({
-        ...prev,
-        companyId: String(prefill?.companyId || selected?.companyId || profileCompanyId || prev.companyId || ''),
+      setFitnessForm({
+        ...emptyFitness,
+        companyId: String(selected?.companyId ?? companyId ?? ''),
         companyVehicleId,
         certificateNumber: prefill?.certificateNumber || '',
         issueDate: prefill?.issueDate || '',
         expiryDate: prefill?.expiryDate || '',
-      }));
+      });
     } else if (row) {
-      setFitnessRecordId(String(row?.fitnessId || row?.fitness_id || row?.id || ''));
-      setFitnessEditMode(mode === 'edit');
+      setFitnessRecordId(complianceId(row, 'fitness'));
       setFitnessForm((prev) => ({
         ...prev,
         companyId: String(row?.companyId || row?.company_id || profileCompanyId || prev.companyId || ''),
-        companyVehicleId: String(row?.companyVehicleId || row?.companyvehicleId || row?.companyvehicle_id || profileVehicleId || ''),
+        companyVehicleId: String(row?.companyVehicleId ?? row?.companyvehicleId ?? row?.companyvehicle_id ?? row?.company_vehicle_id ?? profileVehicleId ?? ''),
         certificateNumber: row?.certificateNumber || row?.certificate_number || '',
         issuingAuthority: row?.issuingAuthority || row?.issuing_authority || '',
         inspectionCenter: row?.inspectionCenter || row?.inspection_center || '',
@@ -852,47 +894,56 @@ export default function CompanyVehiclePage() {
     setFitnessDialogMode(mode);
     setFitnessDialogOpen(true);
   };
-  const closeFitnessDialog = () => setFitnessDialogOpen(false);
+  const closeFitnessDialog = () => {
+    if (writeLock.current) return;
+    lookup.current += 1;
+    setPrefilling(false);
+    setFitnessError('');
+    setFitnessDialogOpen(false);
+  };
   const deleteFitnessRecord = async (row) => {
-    const id = String(row?.fitnessId || row?.fitness_id || row?.id || '');
-    if (!token || !id) return;
+    const id = complianceId(row, 'fitness');
+    if (!token || writeLock.current || prefilling) return;
+    if (!id) return setFitnessError('Cannot delete a record without a valid ID.');
     if (!window.confirm(`Delete fitness certificate "${row?.certificateNumber || id}"?`)) return;
-    try {
-      await vehicleFitnessCertificateService.delete(token, id);
-      setFitnessSuccess('Vehicle fitness certificate deleted successfully.');
-      const rows = rowsFrom(await vehicleFitnessCertificateService.list(token, { companyVehicleId: profileVehicleId }));
-      setFitnessRows(rows);
-      if (fitnessRecordId === id) closeFitnessDialog();
-    } catch (e) {
-      setFitnessError(e?.message || 'Failed to delete vehicle fitness certificate');
-    }
+    await writeCompliance(
+      () => vehicleFitnessCertificateService.delete(token, id), fitnessHistory,
+      setFitnessError, setFitnessSuccess, setFitnessDialogOpen, 'Vehicle fitness certificate deleted successfully.',
+    );
   };
 
-  const openPucDialog = async (mode, row = null) => {
+  const openPucDialog = async (mode, row = null, vehicleId = profileVehicleId, companyId = profileCompanyId) => {
+    if (writeLock.current) return;
+    const request = ++lookup.current;
+    if (mode === 'edit' && !complianceId(row, 'puc')) {
+      setPucError('Cannot edit a record without a valid ID.');
+      return;
+    }
     setPucError('');
     setPucSuccess('');
     if (mode === 'create') {
-      const selected = companyVehicleById[String(profileVehicleId)] || {};
-      const companyVehicleId = String(profileVehicleId || '');
+      const selected = companyVehicleById[String(vehicleId)] || {};
+      const companyVehicleId = String(vehicleId ?? '');
+      setPrefilling(true);
       let prefill = null;
       try { if (companyVehicleId) prefill = await vehiclePucService.prefillByCompanyVehicle(token, companyVehicleId); } catch { prefill = null; }
+      if (request !== lookup.current) return;
+      setPrefilling(false);
       setPucRecordId('');
-      setPucEditMode(true);
-      setPucForm((prev) => ({
-        ...prev,
-        companyId: String(prefill?.companyId || selected?.companyId || profileCompanyId || prev.companyId || ''),
+      setPucForm({
+        ...emptyPuc,
+        companyId: String(selected?.companyId ?? companyId ?? ''),
         companyVehicleId,
         certificateNumber: prefill?.certificateNumber || '',
         issueDate: prefill?.issueDate || '',
         expiryDate: prefill?.expiryDate || '',
-      }));
+      });
     } else if (row) {
-      setPucRecordId(String(row?.pucId || row?.puc_id || row?.id || ''));
-      setPucEditMode(mode === 'edit');
+      setPucRecordId(complianceId(row, 'puc'));
       setPucForm((prev) => ({
         ...prev,
         companyId: String(row?.companyId || row?.company_id || profileCompanyId || prev.companyId || ''),
-        companyVehicleId: String(row?.companyVehicleId || row?.companyvehicleId || row?.companyvehicle_id || profileVehicleId || ''),
+        companyVehicleId: String(row?.companyVehicleId ?? row?.companyvehicleId ?? row?.companyvehicle_id ?? row?.company_vehicle_id ?? profileVehicleId ?? ''),
         certificateNumber: row?.certificateNumber || row?.certificate_number || '',
         issuingCenter: row?.issuingCenter || row?.issuing_center || '',
         issueDate: row?.issueDate || row?.issue_date || '',
@@ -908,20 +959,22 @@ export default function CompanyVehiclePage() {
     setPucDialogMode(mode);
     setPucDialogOpen(true);
   };
-  const closePucDialog = () => setPucDialogOpen(false);
+  const closePucDialog = () => {
+    if (writeLock.current) return;
+    lookup.current += 1;
+    setPrefilling(false);
+    setPucError('');
+    setPucDialogOpen(false);
+  };
   const deletePucRecord = async (row) => {
-    const id = String(row?.pucId || row?.puc_id || row?.id || '');
-    if (!token || !id) return;
+    const id = complianceId(row, 'puc');
+    if (!token || writeLock.current || prefilling) return;
+    if (!id) return setPucError('Cannot delete a record without a valid ID.');
     if (!window.confirm(`Delete emission test "${row?.certificateNumber || id}"?`)) return;
-    try {
-      await vehiclePucService.delete(token, id);
-      setPucSuccess('Vehicle PUC deleted successfully.');
-      const rows = rowsFrom(await vehiclePucService.list(token, { companyVehicleId: profileVehicleId }));
-      setPucRows(rows);
-      if (pucRecordId === id) closePucDialog();
-    } catch (e) {
-      setPucError(e?.message || 'Failed to delete vehicle PUC');
-    }
+    await writeCompliance(
+      () => vehiclePucService.delete(token, id), pucHistory,
+      setPucError, setPucSuccess, setPucDialogOpen, 'Vehicle PUC deleted successfully.',
+    );
   };
 
   const fetchNextIdentificationCode = async (companyId, typeId, fallback = '') => {
@@ -1017,198 +1070,77 @@ export default function CompanyVehiclePage() {
     return contains?.id != null ? String(contains.id) : '';
   }, [numberPlateTypes]);
   useEffect(() => {
-    if (!registrationDefaultNumberPlateTypeId) return;
+    if (!registrationDefaultNumberPlateTypeId || registrationDialogMode !== 'create') return;
     setRegistrationForm((prev) => (
       prev.numberPlateTypeId
         ? prev
         : { ...prev, numberPlateTypeId: registrationDefaultNumberPlateTypeId }
     ));
-  }, [registrationDefaultNumberPlateTypeId]);
+  }, [registrationDefaultNumberPlateTypeId, registrationDialogMode]);
   const companyVehicleOptionsByCompany = useMemo(() => {
     const map = {};
     companyVehicleRows.forEach((r) => {
       const cid = String(r.companyId || r.company_id || '');
-      const id = String(r.companyVehicleId || r.companyvehicleId || r.companyvehicle_id || r.id || '');
+      const id = getCompanyVehicleRecordId(r);
       if (!cid || !id) return;
       const label = `${r.keyNumber || r.key_number || '-'} | ${r.registrationNumber || r.registration_number || '-'} | ${r.chassisNumber || r.chassis_number || '-'}`;
       (map[cid] ??= []).push({ value: id, label });
     });
     return map;
   }, [companyVehicleRows]);
-  const registrationVehicleOptions = useMemo(
-    () => companyVehicleOptionsByCompany[String(registrationForm.companyId || '')] || [],
-    [companyVehicleOptionsByCompany, registrationForm.companyId]
-  );
   const profileDropdownMenuProps = useMemo(() => ({
     PaperProps: {
       sx: {
         maxHeight: 460,
-        minWidth: 460,
+        minWidth: 'min(460px, calc(100vw - 32px))',
       }
     }
   }), []);
-  const handleRegistrationChange = async (key, value) => {
+  const handleRegistrationChange = (key, value) => {
+    if (busy) return;
     setRegistrationError('');
-    setRegistrationSuccess('');
-    if (key === 'companyId') {
-      setRegistrationAutoLoadBlockedVehicleId('');
-      setRegistrationRecordId('');
-      setRegistrationEditMode(true);
-      setRegistrationForm((prev) => ({
-        ...prev,
-        companyId: String(value || ''),
-        companyVehicleId: '',
-        registrationNumber: '',
-        registrationDate: '',
-        registrationExpiry: '',
-        registeringAuthority: '',
-        registrationState: '',
-        registrationCity: '',
-        rcBookNumber: '',
-        rcStatus: registrationDefaultRcStatus,
-        numberPlateTypeId: registrationDefaultNumberPlateTypeId || '',
-        renewalReminderDays: '',
-        isCurrent: registrationDefaultIsCurrent,
-        notes: '',
-      }));
-      return;
-    }
-    if (key === 'companyVehicleId') {
-      setRegistrationAutoLoadBlockedVehicleId('');
-      const selected = companyVehicleById[String(value || '')];
-      const selectedVehicleId = String(value || '');
-      if (!selectedVehicleId) {
-        setRegistrationRecordId('');
-        setRegistrationEditMode(true);
-        setRegistrationForm((prev) => ({
-          ...prev,
-          companyVehicleId: '',
-          registrationNumber: '',
-          registrationDate: '',
-          registrationExpiry: '',
-          registeringAuthority: '',
-          registrationState: '',
-          registrationCity: '',
-          rcBookNumber: '',
-          rcStatus: registrationDefaultRcStatus,
-          numberPlateTypeId: registrationDefaultNumberPlateTypeId || '',
-          renewalReminderDays: '',
-          isCurrent: registrationDefaultIsCurrent,
-          notes: '',
-        }));
-        return;
-      }
-      try {
-        const rows = rowsFrom(await vehicleRegistrationService.list(token, { companyVehicleId: selectedVehicleId }));
-        const latest = rows[0] || null;
-        if (latest) {
-          setRegistrationRecordId(String(latest?.registrationId || latest?.registration_id || latest?.id || ''));
-          setRegistrationEditMode(false);
-          setRegistrationForm((prev) => ({
-            ...prev,
-            companyId: String(latest?.companyId || latest?.company_id || selected?.companyId || prev.companyId || ''),
-            companyVehicleId: selectedVehicleId,
-            registrationNumber: latest?.registrationNumber || latest?.registration_number || selected?.registrationNumber || selected?.registration_number || prev.registrationNumber || '',
-            registrationDate: latest?.registrationDate || latest?.registration_date || '',
-            registrationExpiry: latest?.registrationExpiry || latest?.registration_expiry || '',
-            registeringAuthority: latest?.registeringAuthority || latest?.registering_authority || '',
-            registrationState: latest?.registrationState || latest?.registration_state || '',
-            registrationCity: latest?.registrationCity || latest?.registration_city || '',
-            rcBookNumber: latest?.rcBookNumber || latest?.rc_book_number || '',
-            rcStatus: latest?.rcStatus || latest?.rc_status || 'Valid',
-            numberPlateTypeId: latest?.numberPlateTypeId != null
-              ? String(latest.numberPlateTypeId)
-              : (latest?.number_plate_type_id != null ? String(latest.number_plate_type_id) : ''),
-            renewalReminderDays: latest?.renewalReminderDays != null
-              ? String(latest.renewalReminderDays)
-              : (latest?.renewal_reminder_days != null ? String(latest.renewal_reminder_days) : '30'),
-            isCurrent: (latest?.isCurrent ?? latest?.is_current ?? true) ? 'true' : 'false',
-            notes: latest?.notes || '',
-          }));
-          return;
-        }
-        setRegistrationRecordId('');
-        setRegistrationEditMode(true);
-        const prefill = await vehicleRegistrationService.prefillByCompanyVehicle(token, selectedVehicleId);
-        setRegistrationForm((prev) => ({
-          ...prev,
-          companyId: String(prefill?.companyId || selected?.companyId || prev.companyId || ''),
-          companyVehicleId: selectedVehicleId,
-          registrationNumber: prefill?.registrationNumber || selected?.registrationNumber || selected?.registration_number || '',
-          registrationDate: prefill?.registrationDate || '',
-          registrationExpiry: prefill?.registrationExpiry || '',
-          registeringAuthority: prefill?.registeringAuthority || '',
-          registrationState: prefill?.registrationState || '',
-          registrationCity: prefill?.registrationCity || '',
-          rcBookNumber: prefill?.rcBookNumber || '',
-          rcStatus: prefill?.rcStatus || registrationDefaultRcStatus,
-          numberPlateTypeId: prefill?.numberPlateTypeId != null ? String(prefill.numberPlateTypeId) : (registrationDefaultNumberPlateTypeId || ''),
-          renewalReminderDays: prefill?.renewalReminderDays != null ? String(prefill.renewalReminderDays) : '',
-          isCurrent: prefill?.isCurrent == null ? registrationDefaultIsCurrent : (prefill.isCurrent ? 'true' : 'false'),
-          notes: prefill?.notes || '',
-        }));
-      } catch {
-        setRegistrationRecordId('');
-        setRegistrationEditMode(true);
-        setRegistrationForm((prev) => ({
-          ...prev,
-          companyVehicleId: selectedVehicleId,
-          registrationNumber: selected?.registrationNumber || selected?.registration_number || '',
-          registrationDate: '',
-          registrationExpiry: '',
-          registeringAuthority: '',
-          registrationState: '',
-          registrationCity: '',
-          rcBookNumber: '',
-          rcStatus: registrationDefaultRcStatus,
-          numberPlateTypeId: registrationDefaultNumberPlateTypeId || '',
-          renewalReminderDays: '',
-          isCurrent: registrationDefaultIsCurrent,
-          notes: '',
-        }));
-      }
+    if (key === 'companyId' || key === 'companyVehicleId') {
+      if (registrationDialogMode !== 'create') return;
+      const company = key === 'companyId' ? value : registrationForm.companyId;
+      void openRegistrationDialog('create', null, key === 'companyId' ? '' : value, company);
       return;
     }
     setRegistrationForm((prev) => ({ ...prev, [key]: value }));
   };
+
   const submitRegistrationForm = async () => {
-    if (!token) return;
+    if (!token || busy || registrationDialogMode === 'view') return;
+    const editing = registrationDialogMode === 'edit';
+    if (editing && !registrationRecordId) return setRegistrationError('Missing record ID.');
+    const error = validateCompliance(registrationForm);
+    if (error) return setRegistrationError(error);
     setRegistrationError('');
     setRegistrationSuccess('');
     if (registrationRecordId && isRegistrationExpired(registrationForm.registrationExpiry)) {
       setRegistrationError('Expired vehicle registration is view-only.');
       return;
     }
-    try {
-      setRegistrationSaving(true);
-      const payload = {
-        companyId: req(registrationForm.companyId),
-        companyVehicleId: req(registrationForm.companyVehicleId),
-        registrationNumber: req(registrationForm.registrationNumber),
-        registrationDate: opt(registrationForm.registrationDate),
-        registrationExpiry: opt(registrationForm.registrationExpiry),
-        registeringAuthority: opt(registrationForm.registeringAuthority),
-        registrationState: opt(registrationForm.registrationState),
-        registrationCity: opt(registrationForm.registrationCity),
-        rcBookNumber: opt(registrationForm.rcBookNumber),
-        rcStatus: opt(registrationForm.rcStatus) || 'Valid',
-        numberPlateTypeId: toInt(registrationForm.numberPlateTypeId),
-        renewalReminderDays: toInt(registrationForm.renewalReminderDays) ?? 30,
-        isCurrent: toBool(registrationForm.isCurrent),
-        notes: opt(registrationForm.notes),
-      };
-      const saved = registrationRecordId
-        ? await vehicleRegistrationService.update(token, registrationRecordId, payload)
-        : await vehicleRegistrationService.create(token, payload);
-      setRegistrationSuccess(registrationRecordId ? 'Vehicle registration updated successfully.' : 'Vehicle registration saved successfully.');
-      setRegistrationRecordId(String(saved?.registrationId || saved?.registration_id || saved?.id || registrationRecordId || ''));
-      setRegistrationEditMode(false);
-      const updatedCompanyVehicleId = String(saved?.companyVehicleId || saved?.companyvehicleId || saved?.companyvehicle_id || registrationForm.companyVehicleId || '');
-      if (updatedCompanyVehicleId) {
-        const rows = rowsFrom(await vehicleRegistrationService.list(token, { companyVehicleId: updatedCompanyVehicleId }));
-        setRegistrationRows(rows);
-      }
-      closeRegistrationDialog();
+    const payload = {
+      companyId: req(registrationForm.companyId),
+      companyVehicleId: req(registrationForm.companyVehicleId),
+      registrationNumber: req(registrationForm.registrationNumber),
+      registrationDate: opt(registrationForm.registrationDate),
+      registrationExpiry: opt(registrationForm.registrationExpiry),
+      registeringAuthority: opt(registrationForm.registeringAuthority),
+      registrationState: opt(registrationForm.registrationState),
+      registrationCity: opt(registrationForm.registrationCity),
+      rcBookNumber: opt(registrationForm.rcBookNumber),
+      rcStatus: opt(registrationForm.rcStatus) || 'Valid',
+      numberPlateTypeId: toInt(registrationForm.numberPlateTypeId),
+      renewalReminderDays: toInt(registrationForm.renewalReminderDays) ?? 30,
+      isCurrent: toBool(registrationForm.isCurrent),
+      notes: opt(registrationForm.notes),
+    };
+    const write = () => editing
+      ? vehicleRegistrationService.update(token, registrationRecordId, payload)
+      : vehicleRegistrationService.create(token, payload);
+    const saveRegistration = async () => {
+      const saved = await write();
       const savedCompanyVehicleId = String(saved?.companyVehicleId || saved?.companyvehicleId || saved?.companyvehicle_id || registrationForm.companyVehicleId || '');
       const savedRegistrationNumber = saved?.registrationNumber || saved?.registration_number || registrationForm.registrationNumber || '';
       if (savedCompanyVehicleId) {
@@ -1222,396 +1154,161 @@ export default function CompanyVehiclePage() {
           };
         }));
       }
-    } catch (e) {
-      setRegistrationError(e?.message || 'Failed to save vehicle registration');
-    } finally {
-      setRegistrationSaving(false);
-    }
+    };
+    await writeCompliance(
+      saveRegistration, registrationHistory, setRegistrationError, setRegistrationSuccess, setRegistrationDialogOpen,
+      editing ? 'Vehicle registration updated successfully.' : 'Vehicle registration saved successfully.',
+    );
   };
-  useEffect(() => {
-    let ignore = false;
-    (async () => {
-      if (!token || activeTab !== 2 || profileInnerTab !== 2 || !profileVehicleId) {
-        if (!ignore) setInsuranceRows([]);
-        return;
-      }
-      setInsuranceRowsLoading(true);
-      try {
-        const rows = rowsFrom(await vehicleInsuranceService.list(token, { companyVehicleId: profileVehicleId }));
-        if (!ignore) setInsuranceRows(rows);
-      } catch {
-        if (!ignore) setInsuranceRows([]);
-      } finally {
-        if (!ignore) setInsuranceRowsLoading(false);
-      }
-    })();
-    return () => { ignore = true; };
-  }, [token, activeTab, profileInnerTab, profileVehicleId, profileReloadSeed]);
 
-  const handleInsuranceChange = async (key, value) => {
+  const handleInsuranceChange = (key, value) => {
+    if (busy) return;
     setInsuranceError('');
-    setInsuranceSuccess('');
-    if (key === 'companyId') {
-      setInsuranceRecordId('');
-      setInsuranceEditMode(true);
-      setInsuranceForm((prev) => ({
-        ...prev,
-        companyId: String(value || ''),
-        companyVehicleId: '',
-        insuranceCompany: '',
-        policyNumber: '',
-        insuranceTypeId: '',
-        policyStartDate: '',
-        policyExpiryDate: '',
-        idvAmount: '',
-        premiumAmount: '',
-        paymentMode: '',
-        paymentDate: '',
-        agentName: '',
-        agentContact: '',
-        agentEmail: '',
-        nomineeName: '',
-        addOnCovers: '',
-        ncbPercent: '',
-        claimCount: '',
-        lastClaimDate: '',
-        lastClaimAmount: '',
-        renewalReminderDays: '30',
-        insuranceStatus: 'Active',
-        notes: '',
-        isCurrent: 'true',
-      }));
-      return;
-    }
-    if (key === 'companyVehicleId') {
-      const selectedVehicleId = String(value || '');
-      if (!selectedVehicleId) {
-        setInsuranceRecordId('');
-        setInsuranceEditMode(true);
-        setInsuranceForm((prev) => ({
-          ...prev,
-          companyVehicleId: '',
-          insuranceCompany: '',
-          policyNumber: '',
-          insuranceTypeId: '',
-          policyStartDate: '',
-          policyExpiryDate: '',
-          idvAmount: '',
-          premiumAmount: '',
-          paymentMode: '',
-          paymentDate: '',
-          agentName: '',
-          agentContact: '',
-          agentEmail: '',
-          nomineeName: '',
-          addOnCovers: '',
-          ncbPercent: '',
-          claimCount: '',
-          lastClaimDate: '',
-          lastClaimAmount: '',
-          renewalReminderDays: '30',
-          insuranceStatus: 'Active',
-          notes: '',
-          isCurrent: 'true',
-        }));
-        return;
-      }
-      try {
-        const rows = rowsFrom(await vehicleInsuranceService.list(token, { companyVehicleId: selectedVehicleId }));
-        const latest = rows[0] || null;
-        if (latest) {
-          setInsuranceRecordId(String(latest?.insuranceId || latest?.insurance_id || latest?.id || ''));
-          setInsuranceEditMode(false);
-          setInsuranceForm((prev) => ({
-            ...prev,
-            companyVehicleId: selectedVehicleId,
-            insuranceCompany: latest?.insuranceCompany || latest?.insurance_company || '',
-            policyNumber: latest?.policyNumber || latest?.policy_number || '',
-            insuranceTypeId: latest?.insuranceTypeId != null ? String(latest.insuranceTypeId) : (latest?.insurance_type_id != null ? String(latest.insurance_type_id) : ''),
-            policyStartDate: latest?.policyStartDate || latest?.policy_start_date || '',
-            policyExpiryDate: latest?.policyExpiryDate || latest?.policy_expiry_date || '',
-            idvAmount: latest?.idvAmount != null ? String(latest.idvAmount) : (latest?.idv_amount != null ? String(latest.idv_amount) : ''),
-            premiumAmount: latest?.premiumAmount != null ? String(latest.premiumAmount) : (latest?.premium_amount != null ? String(latest.premium_amount) : ''),
-            paymentMode: latest?.paymentMode || latest?.payment_mode || '',
-            paymentDate: latest?.paymentDate || latest?.payment_date || '',
-            agentName: latest?.agentName || latest?.agent_name || '',
-            agentContact: latest?.agentContact || latest?.agent_contact || '',
-            agentEmail: latest?.agentEmail || latest?.agent_email || '',
-            nomineeName: latest?.nomineeName || latest?.nominee_name || '',
-            addOnCovers: latest?.addOnCovers || latest?.add_on_covers || '',
-            ncbPercent: latest?.ncbPercent != null ? String(latest.ncbPercent) : (latest?.ncb_percent != null ? String(latest.ncb_percent) : ''),
-            claimCount: latest?.claimCount != null ? String(latest.claimCount) : (latest?.claim_count != null ? String(latest.claim_count) : ''),
-            lastClaimDate: latest?.lastClaimDate || latest?.last_claim_date || '',
-            lastClaimAmount: latest?.lastClaimAmount != null ? String(latest.lastClaimAmount) : (latest?.last_claim_amount != null ? String(latest.last_claim_amount) : ''),
-            renewalReminderDays: latest?.renewalReminderDays != null ? String(latest.renewalReminderDays) : (latest?.renewal_reminder_days != null ? String(latest.renewal_reminder_days) : '30'),
-            insuranceStatus: latest?.insuranceStatus || latest?.insurance_status || 'Active',
-            notes: latest?.notes || '',
-            isCurrent: (latest?.isCurrent ?? latest?.is_current ?? true) ? 'true' : 'false',
-          }));
-          return;
-        }
-        const prefill = await vehicleInsuranceService.prefillByCompanyVehicle(token, selectedVehicleId);
-        setInsuranceRecordId('');
-        setInsuranceEditMode(true);
-        setInsuranceForm((prev) => ({
-          ...prev,
-          companyVehicleId: selectedVehicleId,
-          insuranceCompany: prefill?.insuranceCompany || '',
-          policyNumber: prefill?.policyNumber || '',
-          insuranceTypeId: prefill?.insuranceTypeId != null ? String(prefill.insuranceTypeId) : '',
-          policyStartDate: prefill?.policyStartDate || '',
-          policyExpiryDate: prefill?.policyExpiryDate || '',
-          idvAmount: prefill?.idvAmount != null ? String(prefill.idvAmount) : '',
-          premiumAmount: prefill?.premiumAmount != null ? String(prefill.premiumAmount) : '',
-          paymentMode: prefill?.paymentMode || '',
-          paymentDate: prefill?.paymentDate || '',
-          agentName: prefill?.agentName || '',
-          agentContact: prefill?.agentContact || '',
-          agentEmail: prefill?.agentEmail || '',
-          nomineeName: prefill?.nomineeName || '',
-          addOnCovers: prefill?.addOnCovers || '',
-          ncbPercent: prefill?.ncbPercent != null ? String(prefill.ncbPercent) : '',
-          claimCount: prefill?.claimCount != null ? String(prefill.claimCount) : '',
-          lastClaimDate: prefill?.lastClaimDate || '',
-          lastClaimAmount: prefill?.lastClaimAmount != null ? String(prefill.lastClaimAmount) : '',
-          renewalReminderDays: prefill?.renewalReminderDays != null ? String(prefill.renewalReminderDays) : '30',
-          insuranceStatus: prefill?.insuranceStatus || 'Active',
-          notes: prefill?.notes || '',
-          isCurrent: prefill?.isCurrent == null ? 'true' : (prefill.isCurrent ? 'true' : 'false'),
-        }));
-      } catch {
-        setInsuranceRecordId('');
-        setInsuranceEditMode(true);
-      }
+    if (key === 'companyId' || key === 'companyVehicleId') {
+      if (insuranceDialogMode !== 'create') return;
+      const company = key === 'companyId' ? value : insuranceForm.companyId;
+      void openInsuranceDialog('create', null, key === 'companyId' ? '' : value, company);
       return;
     }
     setInsuranceForm((prev) => ({ ...prev, [key]: value }));
   };
 
   const submitInsuranceForm = async () => {
-    if (!token) return;
+    if (!token || busy || insuranceDialogMode === 'view') return;
+    const editing = insuranceDialogMode === 'edit';
+    if (editing && !insuranceRecordId) return setInsuranceError('Missing record ID.');
+    const error = validateCompliance(insuranceForm);
+    if (error) return setInsuranceError(error);
     setInsuranceError('');
     setInsuranceSuccess('');
     if (insuranceRecordId && isRegistrationExpired(insuranceForm.policyExpiryDate)) {
       setInsuranceError('Expired vehicle insurance is view-only.');
       return;
     }
-    try {
-      setInsuranceSaving(true);
-      const payload = {
-        companyId: req(insuranceForm.companyId),
-        companyVehicleId: req(insuranceForm.companyVehicleId),
-        insuranceCompany: req(insuranceForm.insuranceCompany),
-        policyNumber: req(insuranceForm.policyNumber),
-        insuranceTypeId: toInt(insuranceForm.insuranceTypeId),
-        policyStartDate: req(insuranceForm.policyStartDate),
-        policyExpiryDate: req(insuranceForm.policyExpiryDate),
-        idvAmount: toDecimal(insuranceForm.idvAmount),
-        premiumAmount: toDecimal(insuranceForm.premiumAmount),
-        paymentMode: opt(insuranceForm.paymentMode),
-        paymentDate: opt(insuranceForm.paymentDate),
-        agentName: opt(insuranceForm.agentName),
-        agentContact: opt(insuranceForm.agentContact),
-        agentEmail: opt(insuranceForm.agentEmail),
-        nomineeName: opt(insuranceForm.nomineeName),
-        addOnCovers: opt(insuranceForm.addOnCovers),
-        ncbPercent: toDecimal(insuranceForm.ncbPercent),
-        claimCount: toInt(insuranceForm.claimCount),
-        lastClaimDate: opt(insuranceForm.lastClaimDate),
-        lastClaimAmount: toDecimal(insuranceForm.lastClaimAmount),
-        renewalReminderDays: toInt(insuranceForm.renewalReminderDays) ?? 30,
-        insuranceStatus: opt(insuranceForm.insuranceStatus) || 'Active',
-        notes: opt(insuranceForm.notes),
-        isCurrent: toBool(insuranceForm.isCurrent),
-      };
-      const saved = insuranceRecordId
-        ? await vehicleInsuranceService.update(token, insuranceRecordId, payload)
-        : await vehicleInsuranceService.create(token, payload);
-      setInsuranceSuccess(insuranceRecordId ? 'Vehicle insurance updated successfully.' : 'Vehicle insurance saved successfully.');
-      setInsuranceRecordId(String(saved?.insuranceId || saved?.insurance_id || saved?.id || insuranceRecordId || ''));
-      setInsuranceEditMode(false);
-      const vehicleId = String(saved?.companyVehicleId || saved?.companyvehicleId || saved?.companyvehicle_id || insuranceForm.companyVehicleId || '');
-      if (vehicleId) {
-        const rows = rowsFrom(await vehicleInsuranceService.list(token, { companyVehicleId: vehicleId }));
-        setInsuranceRows(rows);
-      }
-      closeInsuranceDialog();
-    } catch (e) {
-      setInsuranceError(e?.message || 'Failed to save vehicle insurance');
-    } finally {
-      setInsuranceSaving(false);
-    }
+    const payload = {
+      companyId: req(insuranceForm.companyId),
+      companyVehicleId: req(insuranceForm.companyVehicleId),
+      insuranceCompany: req(insuranceForm.insuranceCompany),
+      policyNumber: req(insuranceForm.policyNumber),
+      insuranceTypeId: toInt(insuranceForm.insuranceTypeId),
+      policyStartDate: req(insuranceForm.policyStartDate),
+      policyExpiryDate: req(insuranceForm.policyExpiryDate),
+      idvAmount: toDecimal(insuranceForm.idvAmount),
+      premiumAmount: toDecimal(insuranceForm.premiumAmount),
+      paymentMode: opt(insuranceForm.paymentMode),
+      paymentDate: opt(insuranceForm.paymentDate),
+      agentName: opt(insuranceForm.agentName),
+      agentContact: opt(insuranceForm.agentContact),
+      agentEmail: opt(insuranceForm.agentEmail),
+      nomineeName: opt(insuranceForm.nomineeName),
+      addOnCovers: opt(insuranceForm.addOnCovers),
+      ncbPercent: toDecimal(insuranceForm.ncbPercent),
+      claimCount: toInt(insuranceForm.claimCount),
+      lastClaimDate: opt(insuranceForm.lastClaimDate),
+      lastClaimAmount: toDecimal(insuranceForm.lastClaimAmount),
+      renewalReminderDays: toInt(insuranceForm.renewalReminderDays) ?? 30,
+      insuranceStatus: opt(insuranceForm.insuranceStatus) || 'Active',
+      notes: opt(insuranceForm.notes),
+      isCurrent: toBool(insuranceForm.isCurrent),
+    };
+    const write = () => editing
+      ? vehicleInsuranceService.update(token, insuranceRecordId, payload)
+      : vehicleInsuranceService.create(token, payload);
+    await writeCompliance(
+      write, insuranceHistory, setInsuranceError, setInsuranceSuccess, setInsuranceDialogOpen,
+      editing ? 'Vehicle insurance updated successfully.' : 'Vehicle insurance saved successfully.',
+    );
   };
 
-  useEffect(() => {
-    let ignore = false;
-    (async () => {
-      if (!token || activeTab !== 2 || profileInnerTab !== 3 || !profileVehicleId) {
-        if (!ignore) setFitnessRows([]);
-        return;
-      }
-      setFitnessRowsLoading(true);
-      try {
-        const rows = rowsFrom(await vehicleFitnessCertificateService.list(token, { companyVehicleId: profileVehicleId }));
-        if (!ignore) setFitnessRows(rows);
-      } catch {
-        if (!ignore) setFitnessRows([]);
-      } finally {
-        if (!ignore) setFitnessRowsLoading(false);
-      }
-    })();
-    return () => { ignore = true; };
-  }, [token, activeTab, profileInnerTab, profileVehicleId, profileReloadSeed]);
 
   const handleFitnessChange = (key, value) => {
+    if (busy) return;
     setFitnessError('');
-    setFitnessSuccess('');
-    if (key === 'companyId') {
-      setFitnessRecordId('');
-      setFitnessEditMode(true);
-      setFitnessForm((prev) => ({
-        ...prev,
-        companyId: String(value || ''),
-        companyVehicleId: '',
-      }));
-      return;
-    }
-    if (key === 'companyVehicleId') {
-      setFitnessRecordId('');
-      setFitnessEditMode(true);
-      setFitnessForm((prev) => ({
-        ...prev,
-        companyVehicleId: String(value || ''),
-      }));
+    if (key === 'companyId' || key === 'companyVehicleId') {
+      if (fitnessDialogMode !== 'create') return;
+      const company = key === 'companyId' ? value : fitnessForm.companyId;
+      void openFitnessDialog('create', null, key === 'companyId' ? '' : value, company);
       return;
     }
     setFitnessForm((prev) => ({ ...prev, [key]: value }));
   };
 
   const submitFitnessForm = async () => {
-    if (!token) return;
+    if (!token || busy || fitnessDialogMode === 'view') return;
+    const editing = fitnessDialogMode === 'edit';
+    if (editing && !fitnessRecordId) return setFitnessError('Missing record ID.');
+    const error = validateCompliance(fitnessForm);
+    if (error) return setFitnessError(error);
     setFitnessError('');
     setFitnessSuccess('');
-    try {
-      setFitnessSaving(true);
-      const payload = {
-        companyId: req(fitnessForm.companyId),
-        companyVehicleId: req(fitnessForm.companyVehicleId),
-        certificateNumber: req(fitnessForm.certificateNumber),
-        issuingAuthority: opt(fitnessForm.issuingAuthority),
-        inspectionCenter: opt(fitnessForm.inspectionCenter),
-        inspectorId: opt(fitnessForm.inspectorId),
-        inspectorName: opt(fitnessForm.inspectorName),
-        issueDate: req(fitnessForm.issueDate),
-        expiryDate: req(fitnessForm.expiryDate),
-        validityDurationYears: toInt(fitnessForm.validityDurationYears),
-        inspectionResultId: toInt(fitnessForm.inspectionResultId),
-        remarks: opt(fitnessForm.remarks),
-        renewalReminderDays: toInt(fitnessForm.renewalReminderDays) ?? 30,
-        fitnessStatus: opt(fitnessForm.fitnessStatus) || 'Valid',
-        isCurrent: toBool(fitnessForm.isCurrent),
-      };
-      const saved = fitnessRecordId
-        ? await vehicleFitnessCertificateService.update(token, fitnessRecordId, payload)
-        : await vehicleFitnessCertificateService.create(token, payload);
-      setFitnessSuccess(fitnessRecordId ? 'Vehicle fitness certificate updated successfully.' : 'Vehicle fitness certificate saved successfully.');
-      setFitnessRecordId(String(saved?.fitnessId || saved?.fitness_id || saved?.id || fitnessRecordId || ''));
-      setFitnessEditMode(false);
-      const vehicleId = String(saved?.companyVehicleId || saved?.companyvehicleId || saved?.companyvehicle_id || fitnessForm.companyVehicleId || '');
-      if (vehicleId) {
-        const rows = rowsFrom(await vehicleFitnessCertificateService.list(token, { companyVehicleId: vehicleId }));
-        setFitnessRows(rows);
-      }
-      closeFitnessDialog();
-    } catch (e) {
-      setFitnessError(e?.message || 'Failed to save vehicle fitness certificate');
-    } finally {
-      setFitnessSaving(false);
-    }
+    const payload = {
+      companyId: req(fitnessForm.companyId),
+      companyVehicleId: req(fitnessForm.companyVehicleId),
+      certificateNumber: req(fitnessForm.certificateNumber),
+      issuingAuthority: opt(fitnessForm.issuingAuthority),
+      inspectionCenter: opt(fitnessForm.inspectionCenter),
+      inspectorId: opt(fitnessForm.inspectorId),
+      inspectorName: opt(fitnessForm.inspectorName),
+      issueDate: req(fitnessForm.issueDate),
+      expiryDate: req(fitnessForm.expiryDate),
+      validityDurationYears: toInt(fitnessForm.validityDurationYears),
+      inspectionResultId: toInt(fitnessForm.inspectionResultId),
+      remarks: opt(fitnessForm.remarks),
+      renewalReminderDays: toInt(fitnessForm.renewalReminderDays) ?? 30,
+      fitnessStatus: opt(fitnessForm.fitnessStatus) || 'Valid',
+      isCurrent: toBool(fitnessForm.isCurrent),
+    };
+    const write = () => editing
+      ? vehicleFitnessCertificateService.update(token, fitnessRecordId, payload)
+      : vehicleFitnessCertificateService.create(token, payload);
+    await writeCompliance(
+      write, fitnessHistory, setFitnessError, setFitnessSuccess, setFitnessDialogOpen,
+      editing ? 'Vehicle fitness certificate updated successfully.' : 'Vehicle fitness certificate saved successfully.',
+    );
   };
 
-  useEffect(() => {
-    let ignore = false;
-    (async () => {
-      if (!token || activeTab !== 2 || profileInnerTab !== 4 || !profileVehicleId) {
-        if (!ignore) setPucRows([]);
-        return;
-      }
-      setPucRowsLoading(true);
-      try {
-        const rows = rowsFrom(await vehiclePucService.list(token, { companyVehicleId: profileVehicleId }));
-        if (!ignore) setPucRows(rows);
-      } catch {
-        if (!ignore) setPucRows([]);
-      } finally {
-        if (!ignore) setPucRowsLoading(false);
-      }
-    })();
-    return () => { ignore = true; };
-  }, [token, activeTab, profileInnerTab, profileVehicleId, profileReloadSeed]);
 
   const handlePucChange = (key, value) => {
+    if (busy) return;
     setPucError('');
-    setPucSuccess('');
-    if (key === 'companyId') {
-      setPucRecordId('');
-      setPucEditMode(true);
-      setPucForm((prev) => ({
-        ...prev,
-        companyId: String(value || ''),
-        companyVehicleId: '',
-      }));
-      return;
-    }
-    if (key === 'companyVehicleId') {
-      setPucRecordId('');
-      setPucEditMode(true);
-      setPucForm((prev) => ({
-        ...prev,
-        companyVehicleId: String(value || ''),
-      }));
+    if (key === 'companyId' || key === 'companyVehicleId') {
+      if (pucDialogMode !== 'create') return;
+      const company = key === 'companyId' ? value : pucForm.companyId;
+      void openPucDialog('create', null, key === 'companyId' ? '' : value, company);
       return;
     }
     setPucForm((prev) => ({ ...prev, [key]: value }));
   };
 
   const submitPucForm = async () => {
-    if (!token) return;
+    if (!token || busy || pucDialogMode === 'view') return;
+    const editing = pucDialogMode === 'edit';
+    if (editing && !pucRecordId) return setPucError('Missing record ID.');
+    const error = validateCompliance(pucForm);
+    if (error) return setPucError(error);
     setPucError('');
     setPucSuccess('');
-    try {
-      setPucSaving(true);
-      const payload = {
-        companyId: req(pucForm.companyId),
-        companyVehicleId: req(pucForm.companyVehicleId),
-        certificateNumber: req(pucForm.certificateNumber),
-        issuingCenter: opt(pucForm.issuingCenter),
-        issueDate: req(pucForm.issueDate),
-        expiryDate: req(pucForm.expiryDate),
-        coEmissionPercent: toDecimal(pucForm.coEmissionPercent),
-        hcEmissionPpm: toDecimal(pucForm.hcEmissionPpm),
-        testResult: opt(pucForm.testResult) || 'Pass',
-        pucStatus: opt(pucForm.pucStatus) || 'Valid',
-        renewalReminderDays: toInt(pucForm.renewalReminderDays) ?? 15,
-        isCurrent: toBool(pucForm.isCurrent),
-      };
-      const saved = pucRecordId
-        ? await vehiclePucService.update(token, pucRecordId, payload)
-        : await vehiclePucService.create(token, payload);
-      setPucSuccess(pucRecordId ? 'Vehicle PUC updated successfully.' : 'Vehicle PUC saved successfully.');
-      setPucRecordId(String(saved?.pucId || saved?.puc_id || saved?.id || pucRecordId || ''));
-      setPucEditMode(false);
-      const vehicleId = String(saved?.companyVehicleId || saved?.companyvehicleId || saved?.companyvehicle_id || pucForm.companyVehicleId || '');
-      if (vehicleId) {
-        const rows = rowsFrom(await vehiclePucService.list(token, { companyVehicleId: vehicleId }));
-        setPucRows(rows);
-      }
-      closePucDialog();
-    } catch (e) {
-      setPucError(e?.message || 'Failed to save vehicle PUC');
-    } finally {
-      setPucSaving(false);
-    }
+    const payload = {
+      companyId: req(pucForm.companyId),
+      companyVehicleId: req(pucForm.companyVehicleId),
+      certificateNumber: req(pucForm.certificateNumber),
+      issuingCenter: opt(pucForm.issuingCenter),
+      issueDate: req(pucForm.issueDate),
+      expiryDate: req(pucForm.expiryDate),
+      coEmissionPercent: toDecimal(pucForm.coEmissionPercent),
+      hcEmissionPpm: toDecimal(pucForm.hcEmissionPpm),
+      testResult: opt(pucForm.testResult) || 'Pass',
+      pucStatus: opt(pucForm.pucStatus) || 'Valid',
+      renewalReminderDays: toInt(pucForm.renewalReminderDays) ?? 15,
+      isCurrent: toBool(pucForm.isCurrent),
+    };
+    const write = () => editing
+      ? vehiclePucService.update(token, pucRecordId, payload)
+      : vehiclePucService.create(token, payload);
+    await writeCompliance(
+      write, pucHistory, setPucError, setPucSuccess, setPucDialogOpen,
+      editing ? 'Vehicle PUC updated successfully.' : 'Vehicle PUC saved successfully.',
+    );
   };
 
   const vehiclesByCompany = useMemo(() => {
@@ -1739,7 +1436,7 @@ export default function CompanyVehiclePage() {
       issuingCenter: getRecordValue(profilePucData, 'issuingCenter', 'issuing_center') || '-',
       issueDate: getRecordValue(profilePucData, 'issueDate', 'issue_date') || '-',
       expiryDate: getRecordValue(profilePucData, 'expiryDate', 'expiry_date') || '-',
-      testResult: getRecordValue(profilePucData, 'testResult') || '-',
+      testResult: getRecordValue(profilePucData, 'testResult', 'test_result') || '-',
       pucStatus: getRecordValue(profilePucData, 'pucStatus', 'puc_status') || '-',
       isCurrent: getRecordValue(profilePucData, 'isCurrent', 'is_current') === false ? 'No' : 'Yes',
     };
@@ -1830,39 +1527,52 @@ export default function CompanyVehiclePage() {
   };
   const openProfileQrView = async (companyVehicleId = profileVehicleId) => {
     if (!companyVehicleId || !token) return;
+    const request = ++qrRequest.current;
+    setProfileQrData(null);
     setProfileQrLoading(true);
     setProfileQrError('');
     try {
       const qr = await companyVehicleService.qrById(token, companyVehicleId);
+      if (request !== qrRequest.current) return;
+      if (qr?.payload && new TextEncoder().encode(qr.payload).length > 2953) {
+        throw Error('This payload is too large for a single QR code.');
+      }
       setProfileQrData(qr || null);
       setProfileQrDialogOpen(true);
     } catch (e) {
+      if (request !== qrRequest.current) return;
       setProfileQrError(e?.message || 'Failed to load QR data');
       setProfileQrDialogOpen(true);
     } finally {
-      setProfileQrLoading(false);
+      if (request === qrRequest.current) setProfileQrLoading(false);
     }
   };
   const printProfileQr = () => {
-    if (!profileQrData?.payload) return;
-    const payload = encodeURIComponent(profileQrData.payload);
-    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=320x320&data=${payload}`;
-    const reg = profileQrData?.registrationNumber || '-';
-    const identify = profileQrData?.identifyCode || '-';
-    const vehicleId = profileQrData?.companyVehicleId || '-';
+    const source = qrCanvas.current;
+    if (!source || !profileQrData?.payload) return;
     const w = window.open('', '_blank', 'width=900,height=900');
     if (!w) return;
-    w.document.write(`
-      <html>
-      <head><title>Vehicle QR - ${vehicleId}</title></head>
-      <body style="font-family:Arial,sans-serif;padding:24px;">
-        <h2 style="margin:0 0 8px;">Company Vehicle QR</h2>
-        <div style="margin:0 0 16px;">Vehicle ID: ${vehicleId}<br/>Identify Code: ${identify}<br/>Register No: ${reg}</div>
-        <img src="${qrUrl}" alt="Vehicle QR" style="border:1px solid #ddd;padding:8px;border-radius:8px;" />
-      </body>
-      </html>
-    `);
-    w.document.close();
+    const doc = w.document;
+    const id = profileQrData.companyVehicleId || '-';
+    doc.title = 'Vehicle QR - ' + id;
+    const title = doc.createElement('h2');
+    title.textContent = 'Company Vehicle QR';
+    doc.body.append(title);
+    for (const [label, value] of [
+      ['Vehicle ID', id],
+      ['Identify Code', profileQrData.identifyCode],
+      ['Register No', profileQrData.registrationNumber],
+    ]) {
+      const line = doc.createElement('div');
+      line.textContent = label + ': ' + (value || '-');
+      doc.body.append(line);
+    }
+    const copy = doc.createElement('canvas');
+    copy.width = source.width;
+    copy.height = source.height;
+    copy.style.width = '320px';
+    copy.getContext('2d').drawImage(source, 0, 0);
+    doc.body.append(copy);
     w.focus();
     w.print();
   };
@@ -1898,7 +1608,7 @@ export default function CompanyVehiclePage() {
       }
 
       const cid = String(row?.companyId || row?.company_id || '');
-      const cvid = String(row?.companyVehicleId || row?.companyvehicleId || row?.companyvehicle_id || '');
+      const cvid = String(row?.companyVehicleId ?? row?.companyvehicleId ?? row?.companyvehicle_id ?? row?.company_vehicle_id ?? '');
       if (cid) setProfileCompanyId(cid);
       if (cvid) setProfileVehicleId(cvid);
       setActiveTab(2);
@@ -2168,6 +1878,15 @@ export default function CompanyVehiclePage() {
       }, 1000);
     }, 120);
   };
+
+  if (unresolvedCompany) {
+    if (!companiesReady) return <CircularProgress aria-label="Loading company" />;
+    return (
+      <Alert severity="error" action={<Button onClick={() => window.location.reload()}>Retry company lookup</Button>}>
+        Could not verify your company. Vehicle data is unavailable.
+      </Alert>
+    );
+  }
 
   return (
     <Box>
@@ -2626,9 +2345,9 @@ export default function CompanyVehiclePage() {
           <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
             <Grid container spacing={2}>
               <Grid item xs={12} md={5}>
-                <FormControl fullWidth sx={{ minWidth: { xs: '100%', md: 320 } }}>
-                  <InputLabel>Company</InputLabel>
-                  <Select
+                <FormControl fullWidth sx={{ minWidth: 0 }}>
+                  <InputLabel id="profile-company-label">Company</InputLabel>
+                  <Select labelId="profile-company-label"
                     value={profileCompanyId}
                     label="Company"
                     MenuProps={profileDropdownMenuProps}
@@ -2644,10 +2363,10 @@ export default function CompanyVehiclePage() {
                 </FormControl>
               </Grid>
               <Grid item xs={12} md={7}>
-                <Stack direction="row" spacing={1} alignItems="center">
-                  <FormControl fullWidth disabled={!profileCompanyId} sx={{ minWidth: { xs: '100%', md: 390 } }}>
-                    <InputLabel>Company Vehicle</InputLabel>
-                    <Select
+                <Stack direction="row" useFlexGap flexWrap="wrap" gap={1} alignItems="center">
+                  <FormControl fullWidth disabled={!profileCompanyId} sx={{ minWidth: 0, flex: '1 1 290px' }}>
+                    <InputLabel id="profile-company-vehicle-label">Company Vehicle</InputLabel>
+                    <Select labelId="profile-company-vehicle-label"
                       value={profileVehicleId}
                       label="Company Vehicle"
                       MenuProps={profileDropdownMenuProps}
@@ -2668,7 +2387,8 @@ export default function CompanyVehiclePage() {
                     size="small"
                     variant="outlined"
                     startIcon={<PrintRoundedIcon />}
-                    disabled={!profileVehicleId || !!profileLoading || !profileData}
+                    disabled={!profileVehicleId || profileLoading || !profileData || saving
+                      || [registrationHistory, insuranceHistory, fitnessHistory, pucHistory].some((item) => item.loading || item.failed)}
                     onClick={openProfilePrintView}
                     sx={{ whiteSpace: 'nowrap' }}
                   >
@@ -2878,12 +2598,12 @@ export default function CompanyVehiclePage() {
                     <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>Vehicle Registration</Typography>
                   </Stack>
                   <Divider sx={{ mb: 2 }} />
-                  {profileRegistrationLoading ? (
+                  {registrationRowsLoading ? (
                     <Stack direction="row" spacing={1} alignItems="center">
                       <CircularProgress size={18} />
                       <Typography variant="body2">Loading registration details...</Typography>
                     </Stack>
-                  ) : !profileRegistrationView ? (
+                  ) : registrationHistory.failed ? <HistoryError history={registrationHistory} /> : !profileRegistrationView ? (
                     <Typography variant="body2" color="text.secondary">No registration data found.</Typography>
                   ) : (
                     <Grid container spacing={2}>
@@ -2916,12 +2636,12 @@ export default function CompanyVehiclePage() {
                     <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>Vehicle Insurance</Typography>
                   </Stack>
                   <Divider sx={{ mb: 2 }} />
-                  {profileInsuranceLoading ? (
+                  {insuranceRowsLoading ? (
                     <Stack direction="row" spacing={1} alignItems="center">
                       <CircularProgress size={18} />
                       <Typography variant="body2">Loading insurance details...</Typography>
                     </Stack>
-                  ) : !profileInsuranceView ? (
+                  ) : insuranceHistory.failed ? <HistoryError history={insuranceHistory} /> : !profileInsuranceView ? (
                     <Typography variant="body2" color="text.secondary">No insurance data found.</Typography>
                   ) : (
                     <Grid container spacing={2}>
@@ -2952,12 +2672,12 @@ export default function CompanyVehiclePage() {
                     <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>Vehicle Fitness Certificate</Typography>
                   </Stack>
                   <Divider sx={{ mb: 2 }} />
-                  {profileFitnessLoading ? (
+                  {fitnessRowsLoading ? (
                     <Stack direction="row" spacing={1} alignItems="center">
                       <CircularProgress size={18} />
                       <Typography variant="body2">Loading fitness details...</Typography>
                     </Stack>
-                  ) : !profileFitnessView ? (
+                  ) : fitnessHistory.failed ? <HistoryError history={fitnessHistory} /> : !profileFitnessView ? (
                     <Typography variant="body2" color="text.secondary">No fitness certificate data found.</Typography>
                   ) : (
                     <Grid container spacing={2}>
@@ -2987,12 +2707,12 @@ export default function CompanyVehiclePage() {
                     <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>Vehicle Emission Test</Typography>
                   </Stack>
                   <Divider sx={{ mb: 2 }} />
-                  {profilePucLoading ? (
+                  {pucRowsLoading ? (
                     <Stack direction="row" spacing={1} alignItems="center">
                       <CircularProgress size={18} />
                       <Typography variant="body2">Loading emission details...</Typography>
                     </Stack>
-                  ) : !profilePucView ? (
+                  ) : pucHistory.failed ? <HistoryError history={pucHistory} /> : !profilePucView ? (
                     <Typography variant="body2" color="text.secondary">No emission test data found.</Typography>
                   ) : (
                     <Grid container spacing={2}>
@@ -3220,11 +2940,14 @@ export default function CompanyVehiclePage() {
                 Identify Code: {profileQrData?.identifyCode || '-'} | Register No: {profileQrData?.registrationNumber || '-'}
               </Typography>
               {profileQrData?.payload ? (
-                <Box
-                  component="img"
-                  alt="Vehicle QR"
-                  src={`https://api.qrserver.com/v1/create-qr-code/?size=280x280&data=${encodeURIComponent(profileQrData.payload)}`}
-                  sx={{ width: 280, height: 280, border: '1px solid', borderColor: 'divider', borderRadius: 1.5, p: 1, bgcolor: '#fff' }}
+                <QRCodeCanvas
+                  ref={qrCanvas}
+                  role="img"
+                  aria-label="Vehicle QR"
+                  value={String(profileQrData.payload)}
+                  marginSize={4}
+                  size={320}
+                  style={{ width: 'min(280px, 100%)', height: 'auto' }}
                 />
               ) : (
                 <Typography variant="body2" color="text.secondary">QR payload unavailable.</Typography>
@@ -3291,14 +3014,14 @@ export default function CompanyVehiclePage() {
               <Typography variant="h6" sx={{ fontWeight: 800 }}>Vehicle Registration History</Typography>
               <Button
                 variant="contained"
-                disabled={!profileVehicleId}
+                disabled={!profileVehicleId || busy || registrationRowsLoading || registrationHistory.failed}
                 onClick={() => { void openRegistrationDialog('create'); }}
               >
                 Add Registration
               </Button>
             </Stack>
 
-            {registrationError ? <Alert severity="error" sx={{ mb: 2 }}>{registrationError}</Alert> : null}
+            {!registrationDialogOpen && registrationError ? <Alert severity="error" sx={{ mb: 2 }}>{registrationError}</Alert> : null}
             {registrationSuccess ? <Alert severity="success" sx={{ mb: 2 }}>{registrationSuccess}</Alert> : null}
 
             <TableContainer component={Paper} variant="outlined">
@@ -3324,6 +3047,8 @@ export default function CompanyVehiclePage() {
                         </Stack>
                       </TableCell>
                     </TableRow>
+                  ) : registrationHistory.failed ? (
+                    <TableRow><TableCell colSpan={7}><HistoryError history={registrationHistory} /></TableCell></TableRow>
                   ) : registrationRows.length === 0 ? (
                     <TableRow>
                       <TableCell colSpan={6} align="center" sx={{ py: 4, color: 'text.secondary' }}>
@@ -3353,9 +3078,9 @@ export default function CompanyVehiclePage() {
                         <TableCell>{row?.rcStatus || row?.rc_status || '-'}</TableCell>
                         <TableCell align="right">
                           <Stack direction="row" spacing={1} justifyContent="flex-end">
-                            <Button size="small" variant="outlined" onClick={() => { void openRegistrationDialog('view', row); }}>View</Button>
-                            <Button size="small" variant="outlined" disabled={isExpired} onClick={() => { void openRegistrationDialog('edit', row); }}>Edit</Button>
-                            <Button size="small" color="error" variant="outlined" disabled={isExpired} onClick={() => { void deleteRegistrationRecord(row); }}>Delete</Button>
+                            <Button size="small" variant="outlined" disabled={busy} onClick={() => { void openRegistrationDialog('view', row); }}>View</Button>
+                            <Button size="small" variant="outlined" disabled={busy || isExpired || !complianceId(row, 'registration')} onClick={() => { void openRegistrationDialog('edit', row); }}>Edit</Button>
+                            <Button size="small" color="error" variant="outlined" disabled={busy || isExpired || !complianceId(row, 'registration')} onClick={() => { void deleteRegistrationRecord(row); }}>Delete</Button>
                           </Stack>
                         </TableCell>
                       </TableRow>
@@ -3371,37 +3096,39 @@ export default function CompanyVehiclePage() {
               {registrationDialogMode === 'create' ? 'Add Registration' : (registrationDialogMode === 'edit' ? 'Edit Registration' : 'View Registration')}
             </DialogTitle>
             <DialogContent dividers>
+              {registrationError && <Alert severity="error">{registrationError}</Alert>}
+              {prefilling && <CircularProgress size={18} />}
               <Grid container spacing={2} sx={{ mt: 0.2 }}>
                 <Grid item xs={12} md={4}>
-                  <FormControl fullWidth size="small" disabled={!registrationEditMode}>
-                    <InputLabel>Company</InputLabel>
-                    <Select value={registrationForm.companyId} label="Company" onChange={(e) => { void handleRegistrationChange('companyId', e.target.value); }}>
+                  <FormControl fullWidth size="small" disabled={busy || registrationDialogMode !== 'create'}>
+                    <InputLabel id="registration-company-label">Company</InputLabel>
+                    <Select labelId="registration-company-label" value={registrationForm.companyId} label="Company" onChange={(e) => { void handleRegistrationChange('companyId', e.target.value); }}>
                       <MenuItem value=""><em>Select Company</em></MenuItem>
                       {companies.map((c) => <MenuItem key={String(c.id)} value={String(c.id)}>{c.name || c.code || c.id}</MenuItem>)}
                     </Select>
                   </FormControl>
                 </Grid>
                 <Grid item xs={12} md={4}>
-                  <FormControl fullWidth size="small" disabled={!registrationEditMode || !registrationForm.companyId}>
-                    <InputLabel>Company Vehicle</InputLabel>
-                    <Select value={registrationForm.companyVehicleId} label="Company Vehicle" onChange={(e) => { void handleRegistrationChange('companyVehicleId', e.target.value); }}>
+                  <FormControl fullWidth size="small" disabled={busy || registrationDialogMode !== 'create' || !registrationForm.companyId}>
+                    <InputLabel id="registration-company-vehicle-label">Company Vehicle</InputLabel>
+                    <Select labelId="registration-company-vehicle-label" value={registrationForm.companyVehicleId} label="Company Vehicle" onChange={(e) => { void handleRegistrationChange('companyVehicleId', e.target.value); }}>
                       <MenuItem value=""><em>Select Company Vehicle</em></MenuItem>
-                      {registrationVehicleOptions.map((o) => <MenuItem key={o.value} value={o.value}>{o.label}</MenuItem>)}
+                      {(companyVehicleOptionsByCompany[registrationForm.companyId] || []).map((o) => <MenuItem key={o.value} value={o.value}>{o.label}</MenuItem>)}
                     </Select>
                   </FormControl>
                 </Grid>
 
-                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Registration Number" disabled={!registrationEditMode} inputProps={{ maxLength: registrationFieldMaxLength }} value={registrationForm.registrationNumber} onChange={(e) => { void handleRegistrationChange('registrationNumber', e.target.value); }} /></Grid>
-                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Registration Date" type="date" disabled={!registrationEditMode} InputLabelProps={{ shrink: true }} value={registrationForm.registrationDate} onChange={(e) => { void handleRegistrationChange('registrationDate', e.target.value); }} /></Grid>
-                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Registration Expiry" type="date" disabled={!registrationEditMode} InputLabelProps={{ shrink: true }} value={registrationForm.registrationExpiry} onChange={(e) => { void handleRegistrationChange('registrationExpiry', e.target.value); }} /></Grid>
-                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Registering Authority" disabled={!registrationEditMode} inputProps={{ maxLength: registrationFieldMaxLength }} value={registrationForm.registeringAuthority} onChange={(e) => { void handleRegistrationChange('registeringAuthority', e.target.value); }} /></Grid>
-                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Registration State" disabled={!registrationEditMode} inputProps={{ maxLength: registrationFieldMaxLength }} value={registrationForm.registrationState} onChange={(e) => { void handleRegistrationChange('registrationState', e.target.value); }} /></Grid>
-                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Registration City" disabled={!registrationEditMode} inputProps={{ maxLength: registrationFieldMaxLength }} value={registrationForm.registrationCity} onChange={(e) => { void handleRegistrationChange('registrationCity', e.target.value); }} /></Grid>
-                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="RC Book Number" disabled={!registrationEditMode} inputProps={{ maxLength: registrationFieldMaxLength }} value={registrationForm.rcBookNumber} onChange={(e) => { void handleRegistrationChange('rcBookNumber', e.target.value); }} /></Grid>
+                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Registration Number" disabled={busy || registrationDialogMode === 'view'} inputProps={{ maxLength: registrationFieldMaxLength }} value={registrationForm.registrationNumber} onChange={(e) => { void handleRegistrationChange('registrationNumber', e.target.value); }} /></Grid>
+                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Registration Date" type="date" disabled={busy || registrationDialogMode === 'view'} InputLabelProps={{ shrink: true }} value={registrationForm.registrationDate} onChange={(e) => { void handleRegistrationChange('registrationDate', e.target.value); }} /></Grid>
+                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Registration Expiry" type="date" disabled={busy || registrationDialogMode === 'view'} InputLabelProps={{ shrink: true }} value={registrationForm.registrationExpiry} onChange={(e) => { void handleRegistrationChange('registrationExpiry', e.target.value); }} /></Grid>
+                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Registering Authority" disabled={busy || registrationDialogMode === 'view'} inputProps={{ maxLength: registrationFieldMaxLength }} value={registrationForm.registeringAuthority} onChange={(e) => { void handleRegistrationChange('registeringAuthority', e.target.value); }} /></Grid>
+                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Registration State" disabled={busy || registrationDialogMode === 'view'} inputProps={{ maxLength: registrationFieldMaxLength }} value={registrationForm.registrationState} onChange={(e) => { void handleRegistrationChange('registrationState', e.target.value); }} /></Grid>
+                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Registration City" disabled={busy || registrationDialogMode === 'view'} inputProps={{ maxLength: registrationFieldMaxLength }} value={registrationForm.registrationCity} onChange={(e) => { void handleRegistrationChange('registrationCity', e.target.value); }} /></Grid>
+                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="RC Book Number" disabled={busy || registrationDialogMode === 'view'} inputProps={{ maxLength: registrationFieldMaxLength }} value={registrationForm.rcBookNumber} onChange={(e) => { void handleRegistrationChange('rcBookNumber', e.target.value); }} /></Grid>
                 <Grid item xs={12} md={4}>
-                  <FormControl fullWidth size="small" disabled={!registrationEditMode}>
-                    <InputLabel>RC Status</InputLabel>
-                    <Select value={registrationForm.rcStatus} label="RC Status" onChange={(e) => { void handleRegistrationChange('rcStatus', e.target.value); }}>
+                  <FormControl fullWidth size="small" disabled={busy || registrationDialogMode === 'view'}>
+                    <InputLabel id="registration-rc-status-label">RC Status</InputLabel>
+                    <Select labelId="registration-rc-status-label" value={registrationForm.rcStatus} label="RC Status" onChange={(e) => { void handleRegistrationChange('rcStatus', e.target.value); }}>
                       <MenuItem value=""><em>Select RC Status</em></MenuItem>
                       <MenuItem value="Valid">Valid</MenuItem>
                       <MenuItem value="Expired">Expired</MenuItem>
@@ -3410,19 +3137,19 @@ export default function CompanyVehiclePage() {
                   </FormControl>
                 </Grid>
                 <Grid item xs={12} md={4}>
-                  <FormControl fullWidth size="small" disabled={!registrationEditMode}>
-                    <InputLabel>Number Plate Type</InputLabel>
-                    <Select value={registrationForm.numberPlateTypeId} label="Number Plate Type" onChange={(e) => { void handleRegistrationChange('numberPlateTypeId', e.target.value); }}>
+                  <FormControl fullWidth size="small" disabled={busy || registrationDialogMode === 'view'}>
+                    <InputLabel id="registration-number-plate-type-label">Number Plate Type</InputLabel>
+                    <Select labelId="registration-number-plate-type-label" value={registrationForm.numberPlateTypeId} label="Number Plate Type" onChange={(e) => { void handleRegistrationChange('numberPlateTypeId', e.target.value); }}>
                       <MenuItem value=""><em>Select Number Plate Type</em></MenuItem>
                       {numberPlateTypes.map((x) => <MenuItem key={String(x.id)} value={String(x.id)}>{x.name}</MenuItem>)}
                     </Select>
                   </FormControl>
                 </Grid>
-                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Renewal Reminder Days" type="number" disabled={!registrationEditMode} value={registrationForm.renewalReminderDays} onChange={(e) => { void handleRegistrationChange('renewalReminderDays', e.target.value); }} /></Grid>
+                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Renewal Reminder Days" type="number" disabled={busy || registrationDialogMode === 'view'} value={registrationForm.renewalReminderDays} onChange={(e) => { void handleRegistrationChange('renewalReminderDays', e.target.value); }} /></Grid>
                 <Grid item xs={12} md={4}>
-                  <FormControl fullWidth size="small" disabled={!registrationEditMode}>
-                    <InputLabel>Is Current</InputLabel>
-                    <Select value={registrationForm.isCurrent} label="Is Current" onChange={(e) => { void handleRegistrationChange('isCurrent', e.target.value); }}>
+                  <FormControl fullWidth size="small" disabled={busy || registrationDialogMode === 'view'}>
+                    <InputLabel id="registration-is-current-label">Is Current</InputLabel>
+                    <Select labelId="registration-is-current-label" value={registrationForm.isCurrent} label="Is Current" onChange={(e) => { void handleRegistrationChange('isCurrent', e.target.value); }}>
                       <MenuItem value=""><em>Select Current Status</em></MenuItem>
                       <MenuItem value="true">Yes</MenuItem>
                       <MenuItem value="false">No</MenuItem>
@@ -3430,23 +3157,23 @@ export default function CompanyVehiclePage() {
                   </FormControl>
                 </Grid>
                 <Grid item xs={12}>
-                  <TextField fullWidth size="small" label="Notes" disabled={!registrationEditMode} multiline minRows={3} inputProps={{ maxLength: registrationFieldMaxLength }} value={registrationForm.notes} onChange={(e) => { void handleRegistrationChange('notes', e.target.value); }} />
+                  <TextField fullWidth size="small" label="Notes" disabled={busy || registrationDialogMode === 'view'} multiline minRows={3} inputProps={{ maxLength: registrationFieldMaxLength }} value={registrationForm.notes} onChange={(e) => { void handleRegistrationChange('notes', e.target.value); }} />
                 </Grid>
               </Grid>
             </DialogContent>
             <DialogActions>
-              <Button onClick={closeRegistrationDialog}>Close</Button>
+              <Button disabled={saving} onClick={closeRegistrationDialog}>Close</Button>
               {registrationDialogMode === 'view' ? (
                 <>
-                  <Button onClick={() => { setRegistrationDialogMode('edit'); setRegistrationEditMode(true); }} variant="outlined" disabled={isRegistrationExpired(registrationForm.registrationExpiry)}>Edit</Button>
-                  <Button color="error" variant="outlined" disabled={isRegistrationExpired(registrationForm.registrationExpiry)} onClick={() => {
-                    const row = registrationRows.find((x) => String(x?.registrationId || x?.registration_id || x?.id || '') === String(registrationRecordId || ''));
+                  <Button onClick={() => setRegistrationDialogMode('edit')} variant="outlined" disabled={busy || !registrationRecordId || isRegistrationExpired(registrationForm.registrationExpiry)}>Edit</Button>
+                  <Button color="error" variant="outlined" disabled={busy || !registrationRecordId || isRegistrationExpired(registrationForm.registrationExpiry)} onClick={() => {
+                    const row = registrationRows.find((x) => complianceId(x, 'registration') === String(registrationRecordId || ''));
                     void deleteRegistrationRecord(row);
                   }}>Delete</Button>
                 </>
               ) : (
-                <Button variant="contained" onClick={submitRegistrationForm} disabled={registrationSaving || isRegistrationExpired(registrationForm.registrationExpiry)}>
-                  {registrationSaving ? 'Saving...' : (registrationRecordId ? 'Update Registration' : 'Save Registration')}
+                <Button variant="contained" onClick={submitRegistrationForm} disabled={busy || isRegistrationExpired(registrationForm.registrationExpiry)}>
+                  {saving ? 'Saving...' : (registrationRecordId ? 'Update Registration' : 'Save Registration')}
                 </Button>
               )}
             </DialogActions>
@@ -3459,12 +3186,12 @@ export default function CompanyVehiclePage() {
           <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 2 }}>
             <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
               <Typography variant="h6" sx={{ fontWeight: 800 }}>Vehicle Insurance History</Typography>
-              <Button variant="contained" disabled={!profileVehicleId} onClick={() => { void openInsuranceDialog('create'); }}>
+              <Button variant="contained" disabled={!profileVehicleId || busy || insuranceRowsLoading || insuranceHistory.failed} onClick={() => { void openInsuranceDialog('create'); }}>
                 Add Insurance
               </Button>
             </Stack>
 
-            {insuranceError ? <Alert severity="error" sx={{ mb: 2 }}>{insuranceError}</Alert> : null}
+            {!insuranceDialogOpen && insuranceError ? <Alert severity="error" sx={{ mb: 2 }}>{insuranceError}</Alert> : null}
             {insuranceSuccess ? <Alert severity="success" sx={{ mb: 2 }}>{insuranceSuccess}</Alert> : null}
 
             <TableContainer component={Paper} variant="outlined">
@@ -3483,6 +3210,8 @@ export default function CompanyVehiclePage() {
                 <TableBody>
                   {insuranceRowsLoading ? (
                     <TableRow><TableCell colSpan={7} align="center"><CircularProgress size={18} /></TableCell></TableRow>
+                  ) : insuranceHistory.failed ? (
+                    <TableRow><TableCell colSpan={7}><HistoryError history={insuranceHistory} /></TableCell></TableRow>
                   ) : insuranceRows.length === 0 ? (
                     <TableRow><TableCell colSpan={7} align="center" sx={{ py: 4, color: 'text.secondary' }}>No insurance records found.</TableCell></TableRow>
                   ) : insuranceRows.map((row, idx) => {
@@ -3505,9 +3234,9 @@ export default function CompanyVehiclePage() {
                       <TableCell>{row?.insuranceStatus || row?.insurance_status || '-'}</TableCell>
                       <TableCell align="right">
                         <Stack direction="row" spacing={1} justifyContent="flex-end">
-                          <Button size="small" variant="outlined" onClick={() => { void openInsuranceDialog('view', row); }}>View</Button>
-                          <Button size="small" variant="outlined" disabled={isExpired} onClick={() => { void openInsuranceDialog('edit', row); }}>Edit</Button>
-                          <Button size="small" color="error" variant="outlined" disabled={isExpired} onClick={() => { void deleteInsuranceRecord(row); }}>Delete</Button>
+                          <Button size="small" variant="outlined" disabled={busy} onClick={() => { void openInsuranceDialog('view', row); }}>View</Button>
+                          <Button size="small" variant="outlined" disabled={busy || isExpired || !complianceId(row, 'insurance')} onClick={() => { void openInsuranceDialog('edit', row); }}>Edit</Button>
+                          <Button size="small" color="error" variant="outlined" disabled={busy || isExpired || !complianceId(row, 'insurance')} onClick={() => { void deleteInsuranceRecord(row); }}>Delete</Button>
                         </Stack>
                       </TableCell>
                     </TableRow>
@@ -3520,44 +3249,46 @@ export default function CompanyVehiclePage() {
           <Dialog open={insuranceDialogOpen} onClose={closeInsuranceDialog} fullWidth maxWidth="lg">
             <DialogTitle>{insuranceDialogMode === 'create' ? 'Add Insurance' : (insuranceDialogMode === 'edit' ? 'Edit Insurance' : 'View Insurance')}</DialogTitle>
             <DialogContent dividers>
+              {insuranceError && <Alert severity="error">{insuranceError}</Alert>}
+              {prefilling && <CircularProgress size={18} />}
               <Grid container spacing={2} sx={{ mt: 0.2 }}>
                 <Grid item xs={12} md={4}>
-                  <FormControl fullWidth size="small" disabled={!insuranceEditMode}>
-                    <InputLabel>Company</InputLabel>
-                    <Select value={insuranceForm.companyId} label="Company" onChange={(e) => handleInsuranceChange('companyId', e.target.value)}>
+                  <FormControl fullWidth size="small" disabled={busy || insuranceDialogMode !== 'create'}>
+                    <InputLabel id="insurance-company-label">Company</InputLabel>
+                    <Select labelId="insurance-company-label" value={insuranceForm.companyId} label="Company" onChange={(e) => handleInsuranceChange('companyId', e.target.value)}>
                       <MenuItem value=""><em>Select Company</em></MenuItem>
                       {companies.map((c) => <MenuItem key={String(c.id)} value={String(c.id)}>{c.name || c.code || c.id}</MenuItem>)}
                     </Select>
                   </FormControl>
                 </Grid>
                 <Grid item xs={12} md={4}>
-                  <FormControl fullWidth size="small" disabled={!insuranceEditMode || !insuranceForm.companyId}>
-                    <InputLabel>Company Vehicle</InputLabel>
-                    <Select value={insuranceForm.companyVehicleId} label="Company Vehicle" onChange={(e) => handleInsuranceChange('companyVehicleId', e.target.value)}>
+                  <FormControl fullWidth size="small" disabled={busy || insuranceDialogMode !== 'create' || !insuranceForm.companyId}>
+                    <InputLabel id="insurance-company-vehicle-label">Company Vehicle</InputLabel>
+                    <Select labelId="insurance-company-vehicle-label" value={insuranceForm.companyVehicleId} label="Company Vehicle" onChange={(e) => handleInsuranceChange('companyVehicleId', e.target.value)}>
                       <MenuItem value=""><em>Select Company Vehicle</em></MenuItem>
-                      {registrationVehicleOptions.map((o) => <MenuItem key={o.value} value={o.value}>{o.label}</MenuItem>)}
+                      {(companyVehicleOptionsByCompany[insuranceForm.companyId] || []).map((o) => <MenuItem key={o.value} value={o.value}>{o.label}</MenuItem>)}
                     </Select>
                   </FormControl>
                 </Grid>
-                <Grid item xs={12} md={4}><FormControl fullWidth size="small" disabled={!insuranceEditMode}><InputLabel>Insurance Company</InputLabel><Select value={insuranceForm.insuranceCompany} label="Insurance Company" onChange={(e) => handleInsuranceChange('insuranceCompany', e.target.value)}><MenuItem value=""><em>Select Supplier</em></MenuItem>{insuranceCompanySelectOptions.map((o) => (<MenuItem key={`${o.value}`} value={o.value}>{o.label}</MenuItem>))}</Select></FormControl></Grid>
-                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Policy Number" disabled={!insuranceEditMode} value={insuranceForm.policyNumber} onChange={(e) => handleInsuranceChange('policyNumber', e.target.value)} /></Grid>
-                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Policy Start Date" type="date" disabled={!insuranceEditMode} InputLabelProps={{ shrink: true }} value={insuranceForm.policyStartDate} onChange={(e) => handleInsuranceChange('policyStartDate', e.target.value)} /></Grid>
-                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Policy Expiry Date" type="date" disabled={!insuranceEditMode} InputLabelProps={{ shrink: true }} value={insuranceForm.policyExpiryDate} onChange={(e) => handleInsuranceChange('policyExpiryDate', e.target.value)} /></Grid>
-                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Premium Amount" type="number" disabled={!insuranceEditMode} value={insuranceForm.premiumAmount} onChange={(e) => handleInsuranceChange('premiumAmount', e.target.value)} /></Grid>
-                <Grid item xs={12} md={4}><FormControl fullWidth size="small" disabled={!insuranceEditMode}><InputLabel>Insurance Status</InputLabel><Select value={insuranceForm.insuranceStatus} label="Insurance Status" onChange={(e) => handleInsuranceChange('insuranceStatus', e.target.value)}><MenuItem value="Active">Active</MenuItem><MenuItem value="Expired">Expired</MenuItem><MenuItem value="Cancelled">Cancelled</MenuItem></Select></FormControl></Grid>
-                <Grid item xs={12} md={4}><FormControl fullWidth size="small" disabled={!insuranceEditMode}><InputLabel>Is Current</InputLabel><Select value={insuranceForm.isCurrent} label="Is Current" onChange={(e) => handleInsuranceChange('isCurrent', e.target.value)}><MenuItem value="true">Yes</MenuItem><MenuItem value="false">No</MenuItem></Select></FormControl></Grid>
-                <Grid item xs={12}><TextField fullWidth size="small" label="Notes" disabled={!insuranceEditMode} multiline minRows={2} value={insuranceForm.notes} onChange={(e) => handleInsuranceChange('notes', e.target.value)} /></Grid>
+                <Grid item xs={12} md={4}><FormControl fullWidth size="small" disabled={busy || insuranceDialogMode === 'view'}><InputLabel id="insurance-insurance-company-label">Insurance Company</InputLabel><Select labelId="insurance-insurance-company-label" value={insuranceForm.insuranceCompany} label="Insurance Company" onChange={(e) => handleInsuranceChange('insuranceCompany', e.target.value)}><MenuItem value=""><em>Select Supplier</em></MenuItem>{insuranceCompanySelectOptions.map((o) => (<MenuItem key={`${o.value}`} value={o.value}>{o.label}</MenuItem>))}</Select></FormControl></Grid>
+                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Policy Number" disabled={busy || insuranceDialogMode === 'view'} value={insuranceForm.policyNumber} onChange={(e) => handleInsuranceChange('policyNumber', e.target.value)} /></Grid>
+                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Policy Start Date" type="date" disabled={busy || insuranceDialogMode === 'view'} InputLabelProps={{ shrink: true }} value={insuranceForm.policyStartDate} onChange={(e) => handleInsuranceChange('policyStartDate', e.target.value)} /></Grid>
+                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Policy Expiry Date" type="date" disabled={busy || insuranceDialogMode === 'view'} InputLabelProps={{ shrink: true }} value={insuranceForm.policyExpiryDate} onChange={(e) => handleInsuranceChange('policyExpiryDate', e.target.value)} /></Grid>
+                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Premium Amount" type="number" disabled={busy || insuranceDialogMode === 'view'} value={insuranceForm.premiumAmount} onChange={(e) => handleInsuranceChange('premiumAmount', e.target.value)} /></Grid>
+                <Grid item xs={12} md={4}><FormControl fullWidth size="small" disabled={busy || insuranceDialogMode === 'view'}><InputLabel id="insurance-insurance-status-label">Insurance Status</InputLabel><Select labelId="insurance-insurance-status-label" value={insuranceForm.insuranceStatus} label="Insurance Status" onChange={(e) => handleInsuranceChange('insuranceStatus', e.target.value)}><MenuItem value="Active">Active</MenuItem><MenuItem value="Expired">Expired</MenuItem><MenuItem value="Cancelled">Cancelled</MenuItem></Select></FormControl></Grid>
+                <Grid item xs={12} md={4}><FormControl fullWidth size="small" disabled={busy || insuranceDialogMode === 'view'}><InputLabel id="insurance-is-current-label">Is Current</InputLabel><Select labelId="insurance-is-current-label" value={insuranceForm.isCurrent} label="Is Current" onChange={(e) => handleInsuranceChange('isCurrent', e.target.value)}><MenuItem value="true">Yes</MenuItem><MenuItem value="false">No</MenuItem></Select></FormControl></Grid>
+                <Grid item xs={12}><TextField fullWidth size="small" label="Notes" disabled={busy || insuranceDialogMode === 'view'} multiline minRows={2} value={insuranceForm.notes} onChange={(e) => handleInsuranceChange('notes', e.target.value)} /></Grid>
               </Grid>
             </DialogContent>
             <DialogActions>
-              <Button onClick={closeInsuranceDialog}>Close</Button>
+              <Button disabled={saving} onClick={closeInsuranceDialog}>Close</Button>
               {insuranceDialogMode === 'view' ? (
                 <>
-                  <Button variant="outlined" disabled={isRegistrationExpired(insuranceForm.policyExpiryDate)} onClick={() => { setInsuranceDialogMode('edit'); setInsuranceEditMode(true); }}>Edit</Button>
-                  <Button color="error" variant="outlined" disabled={isRegistrationExpired(insuranceForm.policyExpiryDate)} onClick={() => { const r = insuranceRows.find((x) => String(x?.insuranceId || x?.insurance_id || x?.id || '') === String(insuranceRecordId || '')); void deleteInsuranceRecord(r); }}>Delete</Button>
+                  <Button variant="outlined" disabled={busy || !insuranceRecordId || isRegistrationExpired(insuranceForm.policyExpiryDate)} onClick={() => setInsuranceDialogMode('edit')}>Edit</Button>
+                  <Button color="error" variant="outlined" disabled={busy || !insuranceRecordId || isRegistrationExpired(insuranceForm.policyExpiryDate)} onClick={() => { const r = insuranceRows.find((x) => complianceId(x, 'insurance') === String(insuranceRecordId || '')); void deleteInsuranceRecord(r); }}>Delete</Button>
                 </>
               ) : (
-                <Button variant="contained" onClick={submitInsuranceForm} disabled={insuranceSaving || isRegistrationExpired(insuranceForm.policyExpiryDate)}>{insuranceSaving ? 'Saving...' : (insuranceRecordId ? 'Update Insurance' : 'Save Insurance')}</Button>
+                <Button variant="contained" onClick={submitInsuranceForm} disabled={busy || isRegistrationExpired(insuranceForm.policyExpiryDate)}>{saving ? 'Saving...' : (insuranceRecordId ? 'Update Insurance' : 'Save Insurance')}</Button>
               )}
             </DialogActions>
           </Dialog>
@@ -3569,26 +3300,28 @@ export default function CompanyVehiclePage() {
           <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 2 }}>
             <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
               <Typography variant="h6" sx={{ fontWeight: 800 }}>Vehicle Fitness Certificate History</Typography>
-              <Button variant="contained" disabled={!profileVehicleId} onClick={() => { void openFitnessDialog('create'); }}>
+              <Button variant="contained" disabled={!profileVehicleId || busy || fitnessRowsLoading || fitnessHistory.failed} onClick={() => { void openFitnessDialog('create'); }}>
                 Add Fitness Certificate
               </Button>
             </Stack>
 
-            {fitnessError ? <Alert severity="error" sx={{ mb: 2 }}>{fitnessError}</Alert> : null}
+            {!fitnessDialogOpen && fitnessError ? <Alert severity="error" sx={{ mb: 2 }}>{fitnessError}</Alert> : null}
             {fitnessSuccess ? <Alert severity="success" sx={{ mb: 2 }}>{fitnessSuccess}</Alert> : null}
 
             <TableContainer component={Paper} variant="outlined">
               <Table size="small">
                 <TableHead><TableRow><TableCell>Certificate Number</TableCell><TableCell>Issue Date</TableCell><TableCell>Expiry Date</TableCell><TableCell>Type</TableCell><TableCell>Status</TableCell><TableCell align="right">Actions</TableCell></TableRow></TableHead>
                 <TableBody>
-                  {fitnessRowsLoading ? <TableRow><TableCell colSpan={6} align="center"><CircularProgress size={18} /></TableCell></TableRow> : fitnessRows.length === 0 ? <TableRow><TableCell colSpan={6} align="center" sx={{ py: 4, color: 'text.secondary' }}>No fitness records found.</TableCell></TableRow> : fitnessRows.map((row, idx) => (
+                  {fitnessRowsLoading ? <TableRow><TableCell colSpan={6} align="center"><CircularProgress size={18} /></TableCell></TableRow> : fitnessHistory.failed ? (
+                    <TableRow><TableCell colSpan={7}><HistoryError history={fitnessHistory} /></TableCell></TableRow>
+                  ) : fitnessRows.length === 0 ? <TableRow><TableCell colSpan={6} align="center" sx={{ py: 4, color: 'text.secondary' }}>No fitness records found.</TableCell></TableRow> : fitnessRows.map((row, idx) => (
                     <TableRow key={String(row?.fitnessId || row?.fitness_id || row?.id || idx)} hover>
                       <TableCell>{row?.certificateNumber || row?.certificate_number || '-'}</TableCell>
                       <TableCell>{row?.issueDate || row?.issue_date || '-'}</TableCell>
                       <TableCell><Typography sx={{ color: isExpiredDateText(row?.expiryDate || row?.expiry_date) ? 'error.main' : 'success.main', fontWeight: 700 }}>{row?.expiryDate || row?.expiry_date || '-'}</Typography></TableCell>
                       <TableCell><Chip size="small" label={(row?.isCurrent ?? row?.is_current ?? false) ? 'Current' : 'Previous'} color={(row?.isCurrent ?? row?.is_current ?? false) ? 'primary' : 'default'} /></TableCell>
                       <TableCell>{row?.fitnessStatus || row?.fitness_status || '-'}</TableCell>
-                      <TableCell align="right"><Stack direction="row" spacing={1} justifyContent="flex-end"><Button size="small" variant="outlined" onClick={() => { void openFitnessDialog('view', row); }}>View</Button><Button size="small" variant="outlined" onClick={() => { void openFitnessDialog('edit', row); }}>Edit</Button><Button size="small" color="error" variant="outlined" onClick={() => { void deleteFitnessRecord(row); }}>Delete</Button></Stack></TableCell>
+                      <TableCell align="right"><Stack direction="row" spacing={1} justifyContent="flex-end"><Button size="small" variant="outlined" disabled={busy} onClick={() => { void openFitnessDialog('view', row); }}>View</Button><Button size="small" variant="outlined" disabled={busy || !complianceId(row, 'fitness')} onClick={() => { void openFitnessDialog('edit', row); }}>Edit</Button><Button size="small" color="error" variant="outlined" disabled={busy || !complianceId(row, 'fitness')} onClick={() => { void deleteFitnessRecord(row); }}>Delete</Button></Stack></TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -3598,26 +3331,28 @@ export default function CompanyVehiclePage() {
           <Dialog open={fitnessDialogOpen} onClose={closeFitnessDialog} fullWidth maxWidth="lg">
             <DialogTitle>{fitnessDialogMode === 'create' ? 'Add Fitness Certificate' : (fitnessDialogMode === 'edit' ? 'Edit Fitness Certificate' : 'View Fitness Certificate')}</DialogTitle>
             <DialogContent dividers>
+              {fitnessError && <Alert severity="error">{fitnessError}</Alert>}
+              {prefilling && <CircularProgress size={18} />}
               <Grid container spacing={2} sx={{ mt: 0.2 }}>
-                <Grid item xs={12} md={4}><FormControl fullWidth size="small" disabled={!fitnessEditMode}><InputLabel>Company</InputLabel><Select value={fitnessForm.companyId} label="Company" onChange={(e) => handleFitnessChange('companyId', e.target.value)}><MenuItem value=""><em>Select Company</em></MenuItem>{companies.map((c) => <MenuItem key={String(c.id)} value={String(c.id)}>{c.name || c.code || c.id}</MenuItem>)}</Select></FormControl></Grid>
-                <Grid item xs={12} md={4}><FormControl fullWidth size="small" disabled={!fitnessEditMode || !fitnessForm.companyId}><InputLabel>Company Vehicle</InputLabel><Select value={fitnessForm.companyVehicleId} label="Company Vehicle" onChange={(e) => handleFitnessChange('companyVehicleId', e.target.value)}><MenuItem value=""><em>Select Company Vehicle</em></MenuItem>{registrationVehicleOptions.map((o) => <MenuItem key={o.value} value={o.value}>{o.label}</MenuItem>)}</Select></FormControl></Grid>
-                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Certificate Number" disabled={!fitnessEditMode} value={fitnessForm.certificateNumber} onChange={(e) => handleFitnessChange('certificateNumber', e.target.value)} /></Grid>
-                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Issue Date" type="date" disabled={!fitnessEditMode} InputLabelProps={{ shrink: true }} value={fitnessForm.issueDate} onChange={(e) => handleFitnessChange('issueDate', e.target.value)} /></Grid>
-                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Expiry Date" type="date" disabled={!fitnessEditMode} InputLabelProps={{ shrink: true }} value={fitnessForm.expiryDate} onChange={(e) => handleFitnessChange('expiryDate', e.target.value)} /></Grid>
-                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Issuing Authority" disabled={!fitnessEditMode} value={fitnessForm.issuingAuthority} onChange={(e) => handleFitnessChange('issuingAuthority', e.target.value)} /></Grid>
-                <Grid item xs={12} md={4}><FormControl fullWidth size="small" disabled={!fitnessEditMode}><InputLabel>Fitness Status</InputLabel><Select value={fitnessForm.fitnessStatus} label="Fitness Status" onChange={(e) => handleFitnessChange('fitnessStatus', e.target.value)}><MenuItem value="Valid">Valid</MenuItem><MenuItem value="Expired">Expired</MenuItem><MenuItem value="Suspended">Suspended</MenuItem></Select></FormControl></Grid>
-                <Grid item xs={12} md={4}><FormControl fullWidth size="small" disabled={!fitnessEditMode}><InputLabel>Is Current</InputLabel><Select value={fitnessForm.isCurrent} label="Is Current" onChange={(e) => handleFitnessChange('isCurrent', e.target.value)}><MenuItem value="true">Yes</MenuItem><MenuItem value="false">No</MenuItem></Select></FormControl></Grid>
-                <Grid item xs={12}><TextField fullWidth size="small" label="Remarks" disabled={!fitnessEditMode} multiline minRows={2} value={fitnessForm.remarks} onChange={(e) => handleFitnessChange('remarks', e.target.value)} /></Grid>
+                <Grid item xs={12} md={4}><FormControl fullWidth size="small" disabled={busy || fitnessDialogMode !== 'create'}><InputLabel id="fitness-company-label">Company</InputLabel><Select labelId="fitness-company-label" value={fitnessForm.companyId} label="Company" onChange={(e) => handleFitnessChange('companyId', e.target.value)}><MenuItem value=""><em>Select Company</em></MenuItem>{companies.map((c) => <MenuItem key={String(c.id)} value={String(c.id)}>{c.name || c.code || c.id}</MenuItem>)}</Select></FormControl></Grid>
+                <Grid item xs={12} md={4}><FormControl fullWidth size="small" disabled={busy || fitnessDialogMode !== 'create' || !fitnessForm.companyId}><InputLabel id="fitness-company-vehicle-label">Company Vehicle</InputLabel><Select labelId="fitness-company-vehicle-label" value={fitnessForm.companyVehicleId} label="Company Vehicle" onChange={(e) => handleFitnessChange('companyVehicleId', e.target.value)}><MenuItem value=""><em>Select Company Vehicle</em></MenuItem>{(companyVehicleOptionsByCompany[fitnessForm.companyId] || []).map((o) => <MenuItem key={o.value} value={o.value}>{o.label}</MenuItem>)}</Select></FormControl></Grid>
+                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Certificate Number" disabled={busy || fitnessDialogMode === 'view'} value={fitnessForm.certificateNumber} onChange={(e) => handleFitnessChange('certificateNumber', e.target.value)} /></Grid>
+                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Issue Date" type="date" disabled={busy || fitnessDialogMode === 'view'} InputLabelProps={{ shrink: true }} value={fitnessForm.issueDate} onChange={(e) => handleFitnessChange('issueDate', e.target.value)} /></Grid>
+                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Expiry Date" type="date" disabled={busy || fitnessDialogMode === 'view'} InputLabelProps={{ shrink: true }} value={fitnessForm.expiryDate} onChange={(e) => handleFitnessChange('expiryDate', e.target.value)} /></Grid>
+                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Issuing Authority" disabled={busy || fitnessDialogMode === 'view'} value={fitnessForm.issuingAuthority} onChange={(e) => handleFitnessChange('issuingAuthority', e.target.value)} /></Grid>
+                <Grid item xs={12} md={4}><FormControl fullWidth size="small" disabled={busy || fitnessDialogMode === 'view'}><InputLabel id="fitness-fitness-status-label">Fitness Status</InputLabel><Select labelId="fitness-fitness-status-label" value={fitnessForm.fitnessStatus} label="Fitness Status" onChange={(e) => handleFitnessChange('fitnessStatus', e.target.value)}><MenuItem value="Valid">Valid</MenuItem><MenuItem value="Expired">Expired</MenuItem><MenuItem value="Suspended">Suspended</MenuItem></Select></FormControl></Grid>
+                <Grid item xs={12} md={4}><FormControl fullWidth size="small" disabled={busy || fitnessDialogMode === 'view'}><InputLabel id="fitness-is-current-label">Is Current</InputLabel><Select labelId="fitness-is-current-label" value={fitnessForm.isCurrent} label="Is Current" onChange={(e) => handleFitnessChange('isCurrent', e.target.value)}><MenuItem value="true">Yes</MenuItem><MenuItem value="false">No</MenuItem></Select></FormControl></Grid>
+                <Grid item xs={12}><TextField fullWidth size="small" label="Remarks" disabled={busy || fitnessDialogMode === 'view'} multiline minRows={2} value={fitnessForm.remarks} onChange={(e) => handleFitnessChange('remarks', e.target.value)} /></Grid>
               </Grid>
             </DialogContent>
             <DialogActions>
-              <Button onClick={closeFitnessDialog}>Close</Button>
+              <Button disabled={saving} onClick={closeFitnessDialog}>Close</Button>
               {fitnessDialogMode === 'view' ? (
                 <>
-                  <Button variant="outlined" onClick={() => { setFitnessDialogMode('edit'); setFitnessEditMode(true); }}>Edit</Button>
-                  <Button color="error" variant="outlined" onClick={() => { const r = fitnessRows.find((x) => String(x?.fitnessId || x?.fitness_id || x?.id || '') === String(fitnessRecordId || '')); void deleteFitnessRecord(r); }}>Delete</Button>
+                  <Button disabled={busy || !fitnessRecordId} variant="outlined" onClick={() => setFitnessDialogMode('edit')}>Edit</Button>
+                  <Button disabled={busy || !fitnessRecordId} color="error" variant="outlined" onClick={() => { const r = fitnessRows.find((x) => complianceId(x, 'fitness') === String(fitnessRecordId || '')); void deleteFitnessRecord(r); }}>Delete</Button>
                 </>
-              ) : <Button variant="contained" onClick={submitFitnessForm} disabled={fitnessSaving}>{fitnessSaving ? 'Saving...' : (fitnessRecordId ? 'Update Fitness Certificate' : 'Save Fitness Certificate')}</Button>}
+              ) : <Button variant="contained" onClick={submitFitnessForm} disabled={busy}>{saving ? 'Saving...' : (fitnessRecordId ? 'Update Fitness Certificate' : 'Save Fitness Certificate')}</Button>}
             </DialogActions>
           </Dialog>
         </Box>
@@ -3628,26 +3363,28 @@ export default function CompanyVehiclePage() {
           <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 2 }}>
             <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
               <Typography variant="h6" sx={{ fontWeight: 800 }}>Emission Test History</Typography>
-              <Button variant="contained" disabled={!profileVehicleId} onClick={() => { void openPucDialog('create'); }}>
+              <Button variant="contained" disabled={!profileVehicleId || busy || pucRowsLoading || pucHistory.failed} onClick={() => { void openPucDialog('create'); }}>
                 Add Emission Test
               </Button>
             </Stack>
 
-            {pucError ? <Alert severity="error" sx={{ mb: 2 }}>{pucError}</Alert> : null}
+            {!pucDialogOpen && pucError ? <Alert severity="error" sx={{ mb: 2 }}>{pucError}</Alert> : null}
             {pucSuccess ? <Alert severity="success" sx={{ mb: 2 }}>{pucSuccess}</Alert> : null}
 
             <TableContainer component={Paper} variant="outlined">
               <Table size="small">
                 <TableHead><TableRow><TableCell>Certificate Number</TableCell><TableCell>Issue Date</TableCell><TableCell>Expiry Date</TableCell><TableCell>Type</TableCell><TableCell>Status</TableCell><TableCell align="right">Actions</TableCell></TableRow></TableHead>
                 <TableBody>
-                  {pucRowsLoading ? <TableRow><TableCell colSpan={6} align="center"><CircularProgress size={18} /></TableCell></TableRow> : pucRows.length === 0 ? <TableRow><TableCell colSpan={6} align="center" sx={{ py: 4, color: 'text.secondary' }}>No emission test records found.</TableCell></TableRow> : pucRows.map((row, idx) => (
+                  {pucRowsLoading ? <TableRow><TableCell colSpan={6} align="center"><CircularProgress size={18} /></TableCell></TableRow> : pucHistory.failed ? (
+                    <TableRow><TableCell colSpan={7}><HistoryError history={pucHistory} /></TableCell></TableRow>
+                  ) : pucRows.length === 0 ? <TableRow><TableCell colSpan={6} align="center" sx={{ py: 4, color: 'text.secondary' }}>No emission test records found.</TableCell></TableRow> : pucRows.map((row, idx) => (
                     <TableRow key={String(row?.pucId || row?.puc_id || row?.id || idx)} hover>
                       <TableCell>{row?.certificateNumber || row?.certificate_number || '-'}</TableCell>
                       <TableCell>{row?.issueDate || row?.issue_date || '-'}</TableCell>
                       <TableCell><Typography sx={{ color: isExpiredDateText(row?.expiryDate || row?.expiry_date) ? 'error.main' : 'success.main', fontWeight: 700 }}>{row?.expiryDate || row?.expiry_date || '-'}</Typography></TableCell>
                       <TableCell><Chip size="small" label={(row?.isCurrent ?? row?.is_current ?? false) ? 'Current' : 'Previous'} color={(row?.isCurrent ?? row?.is_current ?? false) ? 'primary' : 'default'} /></TableCell>
                       <TableCell>{row?.pucStatus || row?.puc_status || '-'}</TableCell>
-                      <TableCell align="right"><Stack direction="row" spacing={1} justifyContent="flex-end"><Button size="small" variant="outlined" onClick={() => { void openPucDialog('view', row); }}>View</Button><Button size="small" variant="outlined" onClick={() => { void openPucDialog('edit', row); }}>Edit</Button><Button size="small" color="error" variant="outlined" onClick={() => { void deletePucRecord(row); }}>Delete</Button></Stack></TableCell>
+                      <TableCell align="right"><Stack direction="row" spacing={1} justifyContent="flex-end"><Button size="small" variant="outlined" disabled={busy} onClick={() => { void openPucDialog('view', row); }}>View</Button><Button size="small" variant="outlined" disabled={busy || !complianceId(row, 'puc')} onClick={() => { void openPucDialog('edit', row); }}>Edit</Button><Button size="small" color="error" variant="outlined" disabled={busy || !complianceId(row, 'puc')} onClick={() => { void deletePucRecord(row); }}>Delete</Button></Stack></TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -3657,24 +3394,41 @@ export default function CompanyVehiclePage() {
           <Dialog open={pucDialogOpen} onClose={closePucDialog} fullWidth maxWidth="lg">
             <DialogTitle>{pucDialogMode === 'create' ? 'Add Emission Test' : (pucDialogMode === 'edit' ? 'Edit Emission Test' : 'View Emission Test')}</DialogTitle>
             <DialogContent dividers>
+              {pucError && <Alert severity="error">{pucError}</Alert>}
+              {prefilling && <CircularProgress size={18} />}
               <Grid container spacing={2} sx={{ mt: 0.2 }}>
-                <Grid item xs={12} md={4}><FormControl fullWidth size="small" disabled={!pucEditMode}><InputLabel>Company</InputLabel><Select value={pucForm.companyId} label="Company" onChange={(e) => handlePucChange('companyId', e.target.value)}><MenuItem value=""><em>Select Company</em></MenuItem>{companies.map((c) => <MenuItem key={String(c.id)} value={String(c.id)}>{c.name || c.code || c.id}</MenuItem>)}</Select></FormControl></Grid>
-                <Grid item xs={12} md={4}><FormControl fullWidth size="small" disabled={!pucEditMode || !pucForm.companyId}><InputLabel>Company Vehicle</InputLabel><Select value={pucForm.companyVehicleId} label="Company Vehicle" onChange={(e) => handlePucChange('companyVehicleId', e.target.value)}><MenuItem value=""><em>Select Company Vehicle</em></MenuItem>{registrationVehicleOptions.map((o) => <MenuItem key={o.value} value={o.value}>{o.label}</MenuItem>)}</Select></FormControl></Grid>
-                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Certificate Number" disabled={!pucEditMode} value={pucForm.certificateNumber} onChange={(e) => handlePucChange('certificateNumber', e.target.value)} /></Grid>
-                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Issue Date" type="date" disabled={!pucEditMode} InputLabelProps={{ shrink: true }} value={pucForm.issueDate} onChange={(e) => handlePucChange('issueDate', e.target.value)} /></Grid>
-                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Expiry Date" type="date" disabled={!pucEditMode} InputLabelProps={{ shrink: true }} value={pucForm.expiryDate} onChange={(e) => handlePucChange('expiryDate', e.target.value)} /></Grid>
-                <Grid item xs={12} md={4}><FormControl fullWidth size="small" disabled={!pucEditMode}><InputLabel>PUC Status</InputLabel><Select value={pucForm.pucStatus} label="PUC Status" onChange={(e) => handlePucChange('pucStatus', e.target.value)}><MenuItem value="Valid">Valid</MenuItem><MenuItem value="Expired">Expired</MenuItem></Select></FormControl></Grid>
-                <Grid item xs={12} md={4}><FormControl fullWidth size="small" disabled={!pucEditMode}><InputLabel>Is Current</InputLabel><Select value={pucForm.isCurrent} label="Is Current" onChange={(e) => handlePucChange('isCurrent', e.target.value)}><MenuItem value="true">Yes</MenuItem><MenuItem value="false">No</MenuItem></Select></FormControl></Grid>
+                <Grid item xs={12} md={4}><FormControl fullWidth size="small" disabled={busy || pucDialogMode !== 'create'}><InputLabel id="puc-company-label">Company</InputLabel><Select labelId="puc-company-label" value={pucForm.companyId} label="Company" onChange={(e) => handlePucChange('companyId', e.target.value)}><MenuItem value=""><em>Select Company</em></MenuItem>{companies.map((c) => <MenuItem key={String(c.id)} value={String(c.id)}>{c.name || c.code || c.id}</MenuItem>)}</Select></FormControl></Grid>
+                <Grid item xs={12} md={4}><FormControl fullWidth size="small" disabled={busy || pucDialogMode !== 'create' || !pucForm.companyId}><InputLabel id="puc-company-vehicle-label">Company Vehicle</InputLabel><Select labelId="puc-company-vehicle-label" value={pucForm.companyVehicleId} label="Company Vehicle" onChange={(e) => handlePucChange('companyVehicleId', e.target.value)}><MenuItem value=""><em>Select Company Vehicle</em></MenuItem>{(companyVehicleOptionsByCompany[pucForm.companyId] || []).map((o) => <MenuItem key={o.value} value={o.value}>{o.label}</MenuItem>)}</Select></FormControl></Grid>
+                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Certificate Number" disabled={busy || pucDialogMode === 'view'} value={pucForm.certificateNumber} onChange={(e) => handlePucChange('certificateNumber', e.target.value)} /></Grid>
+                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Issue Date" type="date" disabled={busy || pucDialogMode === 'view'} InputLabelProps={{ shrink: true }} value={pucForm.issueDate} onChange={(e) => handlePucChange('issueDate', e.target.value)} /></Grid>
+                <Grid item xs={12} md={4}><TextField fullWidth size="small" label="Expiry Date" type="date" disabled={busy || pucDialogMode === 'view'} InputLabelProps={{ shrink: true }} value={pucForm.expiryDate} onChange={(e) => handlePucChange('expiryDate', e.target.value)} /></Grid>
+                <Grid item xs={12} md={4}>
+                  <TextField fullWidth size="small" label="CO (%)" type="number" disabled={busy || pucDialogMode === 'view'} value={pucForm.coEmissionPercent} onChange={(e) => handlePucChange('coEmissionPercent', e.target.value)} />
+                </Grid>
+                <Grid item xs={12} md={4}>
+                  <TextField fullWidth size="small" label="HC (ppm)" type="number" disabled={busy || pucDialogMode === 'view'} value={pucForm.hcEmissionPpm} onChange={(e) => handlePucChange('hcEmissionPpm', e.target.value)} />
+                </Grid>
+                <Grid item xs={12} md={4}>
+                  <FormControl fullWidth size="small" disabled={busy || pucDialogMode === 'view'}>
+                    <InputLabel id="puc-test-result-label">Test Result</InputLabel>
+                    <Select labelId="puc-test-result-label" value={pucForm.testResult} label="Test Result" onChange={(e) => handlePucChange('testResult', e.target.value)}>
+                      <MenuItem value="Pass">Pass</MenuItem>
+                      <MenuItem value="Fail">Fail</MenuItem>
+                    </Select>
+                  </FormControl>
+                </Grid>
+                <Grid item xs={12} md={4}><FormControl fullWidth size="small" disabled={busy || pucDialogMode === 'view'}><InputLabel id="puc-puc-status-label">PUC Status</InputLabel><Select labelId="puc-puc-status-label" value={pucForm.pucStatus} label="PUC Status" onChange={(e) => handlePucChange('pucStatus', e.target.value)}><MenuItem value="Valid">Valid</MenuItem><MenuItem value="Expired">Expired</MenuItem></Select></FormControl></Grid>
+                <Grid item xs={12} md={4}><FormControl fullWidth size="small" disabled={busy || pucDialogMode === 'view'}><InputLabel id="puc-is-current-label">Is Current</InputLabel><Select labelId="puc-is-current-label" value={pucForm.isCurrent} label="Is Current" onChange={(e) => handlePucChange('isCurrent', e.target.value)}><MenuItem value="true">Yes</MenuItem><MenuItem value="false">No</MenuItem></Select></FormControl></Grid>
               </Grid>
             </DialogContent>
             <DialogActions>
-              <Button onClick={closePucDialog}>Close</Button>
+              <Button disabled={saving} onClick={closePucDialog}>Close</Button>
               {pucDialogMode === 'view' ? (
                 <>
-                  <Button variant="outlined" onClick={() => { setPucDialogMode('edit'); setPucEditMode(true); }}>Edit</Button>
-                  <Button color="error" variant="outlined" onClick={() => { const r = pucRows.find((x) => String(x?.pucId || x?.puc_id || x?.id || '') === String(pucRecordId || '')); void deletePucRecord(r); }}>Delete</Button>
+                  <Button disabled={busy || !pucRecordId} variant="outlined" onClick={() => setPucDialogMode('edit')}>Edit</Button>
+                  <Button disabled={busy || !pucRecordId} color="error" variant="outlined" onClick={() => { const r = pucRows.find((x) => complianceId(x, 'puc') === String(pucRecordId || '')); void deletePucRecord(r); }}>Delete</Button>
                 </>
-              ) : <Button variant="contained" onClick={submitPucForm} disabled={pucSaving}>{pucSaving ? 'Saving...' : (pucRecordId ? 'Update Emission Test' : 'Save Emission Test')}</Button>}
+              ) : <Button variant="contained" onClick={submitPucForm} disabled={busy}>{saving ? 'Saving...' : (pucRecordId ? 'Update Emission Test' : 'Save Emission Test')}</Button>}
             </DialogActions>
           </Dialog>
         </Box>

@@ -30,7 +30,7 @@ import VisibilityIcon from '@mui/icons-material/Visibility';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
 import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTheme } from '@mui/material/styles';
 import { useAuth } from '../app/AuthContext';
 import { useThemeMode } from '../app/ThemeContext';
@@ -38,7 +38,7 @@ import { authService } from '../services/authService';
 import { appUserService } from '../services/role_permission_system/app_user/appUserService';
 import { employeeService } from '../services/employee_hr_management/employee/employeeService';
 
-const USER_PREFS_KEY = 'vms_user_preferences';
+import { readPreferences, savePreferences } from '../app/userPreferences';
 
 const DEFAULT_USER_PREFS = {
   displayName: '',
@@ -63,20 +63,12 @@ const COLOR_OPTIONS = [
 ];
 
 function loadUserPrefs(auth) {
-  const authJobTitle = resolveAuthJobTitle(auth);
-  const authDisplayName = resolveAuthDisplayName(auth);
-  const raw = localStorage.getItem(USER_PREFS_KEY);
-  try {
-    const parsed = raw ? JSON.parse(raw) : {};
-    return {
-      ...DEFAULT_USER_PREFS,
-      ...parsed,
-      displayName: authDisplayName || parsed?.displayName || '',
-      title: authJobTitle || parsed?.title || '',
-    };
-  } catch {
-    return { ...DEFAULT_USER_PREFS, displayName: authDisplayName, title: authJobTitle };
-  }
+  return {
+    ...DEFAULT_USER_PREFS,
+    displayName: resolveAuthDisplayName(auth),
+    title: resolveAuthJobTitle(auth),
+    ...readPreferences(auth),
+  };
 }
 
 function resolveAuthDisplayName(auth) {
@@ -118,36 +110,30 @@ export default function ProfileSettingsPage() {
   const [securityError, setSecurityError] = useState('');
   const [securitySuccess, setSecuritySuccess] = useState('');
 
-  useEffect(() => {
-    const authJobTitle = resolveAuthJobTitle(auth);
-    if (!authJobTitle) return;
-    setUserPrefs((prev) => (prev.title === authJobTitle ? prev : { ...prev, title: authJobTitle }));
-  }, [auth]);
-
-  useEffect(() => {
-    const authDisplayName = resolveAuthDisplayName(auth);
-    if (!authDisplayName) return;
-    setUserPrefs((prev) => (prev.displayName === authDisplayName ? prev : { ...prev, displayName: authDisplayName }));
-  }, [auth]);
+  const [prefsError, setPrefsError] = useState('');
+  const edited = useRef(new Set());
 
   useEffect(() => {
     let cancelled = false;
 
     const loadLinkedEmployeeProfile = async () => {
-      if (!token || !auth?.userId) return;
+      if (!token || auth?.userId == null) return;
       try {
         const appUser = await appUserService.getById(token, auth.userId);
         const employeeId = appUser?.employee_id;
-        if (!employeeId) return;
+        if (cancelled || !employeeId) return;
 
         const employee = await employeeService.getEmployeeById(token, employeeId);
         if (cancelled || !employee) return;
 
+        const saved = readPreferences(auth);
         setUserPrefs((prev) => {
-          const nextTitle = typeof employee.jobTitle === 'string' && employee.jobTitle.trim()
+          const nextTitle = !edited.current.has('title') && saved.title == null
+            && typeof employee.jobTitle === 'string' && employee.jobTitle.trim()
             ? employee.jobTitle.trim()
             : prev.title;
-          const nextPhone = typeof employee.mobilePhone === 'string' && employee.mobilePhone.trim()
+          const nextPhone = !edited.current.has('phone') && saved.phone == null
+            && typeof employee.mobilePhone === 'string' && employee.mobilePhone.trim()
             ? employee.mobilePhone.trim()
             : prev.phone;
 
@@ -167,7 +153,14 @@ export default function ProfileSettingsPage() {
   const isDark = themePrefs.mode === 'dark';
 
   const saveUserPreferences = () => {
-    localStorage.setItem(USER_PREFS_KEY, JSON.stringify(userPrefs));
+    setPrefsError('');
+    try {
+      savePreferences(auth, userPrefs);
+    } catch {
+      setPrefsSaved('');
+      setPrefsError('Could not save preferences for this account. Check browser storage and try again.');
+      return;
+    }
     setPrefsSaved('Preferences updated.');
     setTimeout(() => setPrefsSaved(''), 1800);
   };
@@ -232,7 +225,7 @@ export default function ProfileSettingsPage() {
             </Box>
           </Stack>
         </Box>
-        <Tabs value={activeTab} onChange={(_, tab) => setActiveTab(tab)} variant="scrollable" scrollButtons="auto" sx={{ px: { xs: 1, md: 2 } }}>
+        <Tabs value={activeTab} onChange={(_, tab) => setActiveTab(tab)} variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile sx={{ px: { xs: 1, md: 2 } }}>
           <Tab icon={<PersonRoundedIcon fontSize="small" />} iconPosition="start" label="Account" />
           <Tab icon={<PaletteRoundedIcon fontSize="small" />} iconPosition="start" label="Appearance" />
           <Tab icon={<TuneRoundedIcon fontSize="small" />} iconPosition="start" label="Preferences" />
@@ -260,14 +253,15 @@ export default function ProfileSettingsPage() {
                 <TextField label="Display Name" value={userPrefs.displayName} fullWidth onChange={(e) => setUserPrefs((p) => ({ ...p, displayName: e.target.value }))} />
               </Grid>
               <Grid size={{ xs: 12, md: 6 }}>
-                <TextField label="Job Title" value={userPrefs.title} fullWidth onChange={(e) => setUserPrefs((p) => ({ ...p, title: e.target.value }))} />
+                <TextField label="Job Title" value={userPrefs.title} fullWidth onChange={(e) => { edited.current.add('title'); setUserPrefs((p) => ({ ...p, title: e.target.value })); }} />
               </Grid>
               <Grid size={{ xs: 12, md: 6 }}>
-                <TextField label="Phone" value={userPrefs.phone} fullWidth onChange={(e) => setUserPrefs((p) => ({ ...p, phone: e.target.value }))} />
+                <TextField label="Phone" value={userPrefs.phone} fullWidth onChange={(e) => { edited.current.add('phone'); setUserPrefs((p) => ({ ...p, phone: e.target.value })); }} />
               </Grid>
             </Grid>
             <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
               <Button variant="contained" startIcon={<SaveRoundedIcon />} onClick={saveUserPreferences}>Save Account Preferences</Button>
+              {prefsError && <Alert severity="error">{prefsError}</Alert>}
               {prefsSaved && <Alert severity="success" sx={{ py: 0 }}>{prefsSaved}</Alert>}
             </Stack>
           </CardContent>
@@ -281,8 +275,8 @@ export default function ProfileSettingsPage() {
               <FormControl>
                 <FormLabel>Theme Mode</FormLabel>
                 <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
-                  <Chip label="Light" color={themePrefs.mode === 'light' ? 'primary' : 'default'} onClick={() => setMode('light')} />
-                  <Chip label="Dark" color={themePrefs.mode === 'dark' ? 'primary' : 'default'} onClick={() => setMode('dark')} />
+                  <Chip aria-pressed={themePrefs.mode === 'light'} label="Light" color={themePrefs.mode === 'light' ? 'primary' : 'default'} onClick={() => setMode('light')} />
+                  <Chip aria-pressed={themePrefs.mode === 'dark'} label="Dark" color={themePrefs.mode === 'dark' ? 'primary' : 'default'} onClick={() => setMode('dark')} />
                 </Stack>
               </FormControl>
 
@@ -293,6 +287,7 @@ export default function ProfileSettingsPage() {
                     <Grid key={color.key} size={{ xs: 6, sm: 4, md: 2 }}>
                       <Button
                         fullWidth
+                        aria-pressed={themePrefs.colorPreset === color.key}
                         variant={themePrefs.colorPreset === color.key ? 'contained' : 'outlined'}
                         onClick={() => updateThemePrefs({ colorPreset: color.key })}
                         sx={{
@@ -314,8 +309,8 @@ export default function ProfileSettingsPage() {
               <Grid container spacing={2}>
                 <Grid size={{ xs: 12, md: 4 }}>
                   <FormControl fullWidth>
-                    <FormLabel>Density</FormLabel>
-                    <Select value={themePrefs.density} onChange={(e) => updateThemePrefs({ density: e.target.value })} size="small" sx={{ mt: 0.8 }}>
+                    <FormLabel id="pref-density">Density</FormLabel>
+                    <Select labelId="pref-density" value={themePrefs.density} onChange={(e) => updateThemePrefs({ density: e.target.value })} size="small" sx={{ mt: 0.8 }}>
                       <MenuItem value="compact">Compact</MenuItem>
                       <MenuItem value="comfortable">Comfortable</MenuItem>
                       <MenuItem value="spacious">Spacious</MenuItem>
@@ -324,8 +319,8 @@ export default function ProfileSettingsPage() {
                 </Grid>
                 <Grid size={{ xs: 12, md: 4 }}>
                   <FormControl fullWidth>
-                    <FormLabel>Corner Style</FormLabel>
-                    <Select value={themePrefs.cornerStyle} onChange={(e) => updateThemePrefs({ cornerStyle: e.target.value })} size="small" sx={{ mt: 0.8 }}>
+                    <FormLabel id="pref-corner-style">Corner Style</FormLabel>
+                    <Select labelId="pref-corner-style" value={themePrefs.cornerStyle} onChange={(e) => updateThemePrefs({ cornerStyle: e.target.value })} size="small" sx={{ mt: 0.8 }}>
                       <MenuItem value="soft">Soft</MenuItem>
                       <MenuItem value="rounded">Rounded</MenuItem>
                       <MenuItem value="sharp">Sharp</MenuItem>
@@ -358,8 +353,8 @@ export default function ProfileSettingsPage() {
             <Grid container spacing={2}>
               <Grid size={{ xs: 12, md: 4 }}>
                 <FormControl fullWidth>
-                  <FormLabel>Language</FormLabel>
-                  <Select value={userPrefs.language} onChange={(e) => setUserPrefs((p) => ({ ...p, language: e.target.value }))} size="small" sx={{ mt: 0.8 }}>
+                  <FormLabel id="pref-language">Language</FormLabel>
+                  <Select labelId="pref-language" value={userPrefs.language} onChange={(e) => setUserPrefs((p) => ({ ...p, language: e.target.value }))} size="small" sx={{ mt: 0.8 }}>
                     <MenuItem value="en">English</MenuItem>
                     <MenuItem value="es">Spanish</MenuItem>
                     <MenuItem value="fr">French</MenuItem>
@@ -369,8 +364,8 @@ export default function ProfileSettingsPage() {
               </Grid>
               <Grid size={{ xs: 12, md: 4 }}>
                 <FormControl fullWidth>
-                  <FormLabel>Timezone</FormLabel>
-                  <Select value={userPrefs.timezone} onChange={(e) => setUserPrefs((p) => ({ ...p, timezone: e.target.value }))} size="small" sx={{ mt: 0.8 }}>
+                  <FormLabel id="pref-timezone">Timezone</FormLabel>
+                  <Select labelId="pref-timezone" value={userPrefs.timezone} onChange={(e) => setUserPrefs((p) => ({ ...p, timezone: e.target.value }))} size="small" sx={{ mt: 0.8 }}>
                     <MenuItem value="UTC">UTC</MenuItem>
                     <MenuItem value="America/New_York">America/New_York</MenuItem>
                     <MenuItem value="America/Chicago">America/Chicago</MenuItem>
@@ -380,8 +375,8 @@ export default function ProfileSettingsPage() {
               </Grid>
               <Grid size={{ xs: 12, md: 4 }}>
                 <FormControl fullWidth>
-                  <FormLabel>Date Format</FormLabel>
-                  <Select value={userPrefs.dateFormat} onChange={(e) => setUserPrefs((p) => ({ ...p, dateFormat: e.target.value }))} size="small" sx={{ mt: 0.8 }}>
+                  <FormLabel id="pref-date-format">Date Format</FormLabel>
+                  <Select labelId="pref-date-format" value={userPrefs.dateFormat} onChange={(e) => setUserPrefs((p) => ({ ...p, dateFormat: e.target.value }))} size="small" sx={{ mt: 0.8 }}>
                     <MenuItem value="dd-mm-yyyy">DD-MM-YYYY</MenuItem>
                     <MenuItem value="mm-dd-yyyy">MM-DD-YYYY</MenuItem>
                     <MenuItem value="yyyy-mm-dd">YYYY-MM-DD</MenuItem>
@@ -396,8 +391,8 @@ export default function ProfileSettingsPage() {
               </Grid>
               <Grid size={{ xs: 12, md: 6 }}>
                 <FormControl fullWidth>
-                  <FormLabel>Start Page</FormLabel>
-                  <Select value={userPrefs.startPage} onChange={(e) => setUserPrefs((p) => ({ ...p, startPage: e.target.value }))} size="small" sx={{ mt: 0.8 }}>
+                  <FormLabel id="pref-start-page">Start Page</FormLabel>
+                  <Select labelId="pref-start-page" value={userPrefs.startPage} onChange={(e) => setUserPrefs((p) => ({ ...p, startPage: e.target.value }))} size="small" sx={{ mt: 0.8 }}>
                     <MenuItem value="/">Dashboard</MenuItem>
                     <MenuItem value="/companies">Companies</MenuItem>
                     <MenuItem value="/employees">Employees</MenuItem>
@@ -429,6 +424,7 @@ export default function ProfileSettingsPage() {
             </Grid>
             <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
               <Button variant="contained" startIcon={<SaveRoundedIcon />} onClick={saveUserPreferences}>Save Preferences</Button>
+              {prefsError && <Alert severity="error">{prefsError}</Alert>}
               {prefsSaved && <Alert severity="success" sx={{ py: 0 }}>{prefsSaved}</Alert>}
             </Stack>
           </CardContent>
@@ -455,7 +451,7 @@ export default function ProfileSettingsPage() {
                 InputProps={{
                   endAdornment: (
                     <InputAdornment position="end">
-                      <IconButton size="small" onClick={() => setShowCurrent((v) => !v)}>
+                      <IconButton aria-label={showCurrent ? 'Hide current password' : 'Show current password'} size="small" onClick={() => setShowCurrent((v) => !v)}>
                         {showCurrent ? <VisibilityOffIcon fontSize="small" /> : <VisibilityIcon fontSize="small" />}
                       </IconButton>
                     </InputAdornment>
@@ -472,7 +468,7 @@ export default function ProfileSettingsPage() {
                 InputProps={{
                   endAdornment: (
                     <InputAdornment position="end">
-                      <IconButton size="small" onClick={() => setShowNext((v) => !v)}>
+                      <IconButton aria-label={showNext ? 'Hide new password' : 'Show new password'} size="small" onClick={() => setShowNext((v) => !v)}>
                         {showNext ? <VisibilityOffIcon fontSize="small" /> : <VisibilityIcon fontSize="small" />}
                       </IconButton>
                     </InputAdornment>
@@ -489,7 +485,7 @@ export default function ProfileSettingsPage() {
                 InputProps={{
                   endAdornment: (
                     <InputAdornment position="end">
-                      <IconButton size="small" onClick={() => setShowConfirm((v) => !v)}>
+                      <IconButton aria-label={showConfirm ? 'Hide password confirmation' : 'Show password confirmation'} size="small" onClick={() => setShowConfirm((v) => !v)}>
                         {showConfirm ? <VisibilityOffIcon fontSize="small" /> : <VisibilityIcon fontSize="small" />}
                       </IconButton>
                     </InputAdornment>

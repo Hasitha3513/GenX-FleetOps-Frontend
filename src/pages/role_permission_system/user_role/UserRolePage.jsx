@@ -1,3 +1,5 @@
+import { recordId, useWriteLock } from '../../../components/useWriteLock';
+import { accessFlag, useAccessList } from '../useAccessList';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -45,13 +47,19 @@ const EMPTY_FORM = {
   is_active: true,
 };
 
+function localExpiry(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return '';
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
 export default function UserRolePage() {
   const { token, auth } = useAuth();
-  const [rows, setRows] = useState([]);
+  const { saving, locked, begin, finish } = useWriteLock();
   const [companies, setCompanies] = useState([]);
   const [users, setUsers] = useState([]);
   const [roles, setRoles] = useState([]);
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -81,26 +89,14 @@ export default function UserRolePage() {
     setRoles(Array.isArray(roleRows) ? roleRows : []);
   };
 
-  const loadRows = async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const params = {
-        username_like: usernameSearch || undefined,
-        company_code: companyCodeFilter || undefined,
-        role_name: roleNameFilter || undefined,
-        sortBy: sortBy || undefined,
-        sortDir: sortDir || undefined,
-      };
-      const data = await userRoleService.list(token, params);
-      setRows(Array.isArray(data) ? data : []);
-    } catch (e) {
-      setRows([]);
-      setError(e?.message || 'Failed to load user roles');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const listParams = useMemo(() => ({
+    username_like: usernameSearch || undefined,
+    company_code: companyCodeFilter || undefined,
+    role_name: roleNameFilter || undefined,
+    sortBy: sortBy || undefined,
+    sortDir: sortDir || undefined,
+  }), [usernameSearch, companyCodeFilter, roleNameFilter, sortBy, sortDir]);
+  const { rows, loading, loadError, reload } = useAccessList(token, userRoleService, listParams);
 
   useEffect(() => {
     let ignore = false;
@@ -115,31 +111,64 @@ export default function UserRolePage() {
     return () => { ignore = true; };
   }, [token]);
 
-  useEffect(() => {
-    if (!token) return;
-    loadRows();
-  }, [token, usernameSearch, companyCodeFilter, roleNameFilter, sortBy, sortDir]);
-
   const openAddDialog = () => {
+    if (locked.current) return;
+    setError('');
+    setSuccess('');
     setEditingId('');
     setForm(EMPTY_FORM);
     setDialogOpen(true);
   };
 
-  const openEditDialog = (row) => {
-    setEditingId(String(row?.user_role_id || ''));
+  const openEditDialog = async (row) => {
+    if (locked.current) return;
+    setSuccess('');
+    setError('');
+    if (!recordId(row?.user_role_id)) return setError('Missing or invalid record ID. Refresh the list.');
+    const id = recordId(row.user_role_id);
+    if (!('branch_id' in row) || !('department_id' in row)) {
+      if (!begin()) return;
+      try {
+        const detail = await userRoleService.getById(token, id);
+        if (recordId(detail?.user_role_id) !== id
+            || ['user_id', 'role_id', 'company_id', 'company_code'].some((key) =>
+              row[key] != null && String(row[key]) !== String(Object.hasOwn(detail, key) ? detail[key] : row[key]))) {
+          throw Error('Cannot verify the selected assignment.');
+        }
+        row = { ...row, ...detail };
+      } catch (e) {
+        setError(e?.message || 'Could not load the assignment.');
+        return;
+      } finally {
+        finish();
+      }
+    }
+    if (row.branch_id === undefined || row.department_id === undefined
+        || !recordId(row.user_id) || !recordId(row.role_id) || accessFlag(row.is_active) == null) {
+      return setError('Cannot verify the assignment scope or status. Reload before editing.');
+    }
+    setEditingId(id);
     setForm({
-      user_id: String(row?.user_id || ''),
-      role_id: String(row?.role_id || ''),
-      company_id: String(row?.company_id || ''),
+      user_id: recordId(row?.user_id),
+      role_id: recordId(row?.role_id),
+      company_id: recordId(row?.company_id),
       company_code: String(row?.company_code || ''),
-      expires_at: row?.expires_at ? String(row.expires_at).slice(0, 16) : '',
-      is_active: row?.is_active !== false,
+      branch_id: row.branch_id,
+      department_id: row.department_id,
+      originalExpiry: row.expires_at ?? null,
+      originalCompany: String(row.company_code ?? ''),
+      expires_at: localExpiry(row.expires_at),
+      is_active: accessFlag(row?.is_active) ?? true,
     });
     setDialogOpen(true);
   };
 
   const closeDialog = () => {
+    if (!locked.current) resetDialog();
+  };
+
+  const resetDialog = () => {
+    setError('');
     setDialogOpen(false);
     setForm(EMPTY_FORM);
     setEditingId('');
@@ -153,11 +182,11 @@ export default function UserRolePage() {
         next.company_id = company?.companyId ? String(company.companyId) : '';
       }
       if (key === 'user_id') {
-        const user = users.find((u) => String(u.user_id || '') === String(value || ''));
+        const user = users.find((u) => recordId(u.user_id) === String(value || ''));
         if (user?.company_code) {
           next.company_code = String(user.company_code);
           const company = companyByCode[String(user.company_code)];
-          if (company?.companyId) next.company_id = String(company.companyId);
+          next.company_id = recordId(company?.companyId);
         }
       }
       return next;
@@ -165,7 +194,11 @@ export default function UserRolePage() {
   };
 
   const onSave = async () => {
-    if (!form.user_id || !form.role_id || !form.company_code) {
+    if (editingId && (form.branch_id != null || form.department_id != null) && form.company_code !== form.originalCompany) {
+      return setError('A scoped role cannot move to another company. Create a separate assignment.');
+    }
+    if (form.expires_at && !localExpiry(form.expires_at)) return setError('Enter a valid expiry date.');
+    if (!String(form.user_id ?? '').trim() || !String(form.role_id ?? '').trim() || !String(form.company_code ?? '').trim()) {
       setError('User, Role and Company are required');
       return;
     }
@@ -176,12 +209,15 @@ export default function UserRolePage() {
       role_id: form.role_id,
       company_id: form.company_id || null,
       company_code: form.company_code || null,
-      branch_id: null,
-      department_id: null,
+      branch_id: editingId ? form.branch_id : null,
+      department_id: editingId ? form.department_id : null,
       assigned_by: auth?.userId || null,
-      expires_at: form.expires_at ? new Date(form.expires_at).toISOString() : null,
+      expires_at: form.expires_at === localExpiry(form.originalExpiry)
+        ? form.originalExpiry ?? null
+        : (form.expires_at ? new Date(form.expires_at).toISOString() : null),
       is_active: !!form.is_active,
     };
+    if (!token || !begin()) return;
     try {
       if (editingId) {
         await userRoleService.update(token, editingId, payload);
@@ -190,23 +226,30 @@ export default function UserRolePage() {
         await userRoleService.create(token, payload);
         setSuccess('User role created');
       }
-      closeDialog();
-      await loadRows();
+      resetDialog();
+      reload();
     } catch (e) {
       setError(e?.message || 'Failed to save user role');
+    } finally {
+      finish();
     }
   };
 
   const onDelete = async (row) => {
-    const id = row?.user_role_id;
+    const id = recordId(row?.user_role_id);
     if (!id) return;
-    if (!window.confirm('Delete this user role?')) return;
+    if (locked.current || !window.confirm('Delete this user role?')) return;
+    if (!token || !begin()) return;
+    setError('');
+    setSuccess('');
     try {
       await userRoleService.remove(token, id);
       setSuccess('User role deleted');
-      await loadRows();
+      reload();
     } catch (e) {
       setError(e?.message || 'Failed to delete user role');
+    } finally {
+      finish();
     }
   };
 
@@ -217,22 +260,22 @@ export default function UserRolePage() {
 
   return (
     <Stack spacing={2}>
-      <Stack direction="row" justifyContent="space-between" alignItems="center">
-        <Typography variant="h5" fontWeight={700}>User Roles</Typography>
-        <Button variant="contained" onClick={openAddDialog}>Add User Role</Button>
+      <Stack direction={{ xs: 'column', sm: 'row' }} gap={1} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }}>
+        <Typography component="h1" variant="h5" fontWeight={700}>User Roles</Typography>
+        <Button variant="contained" disabled={saving || loading || !!loadError} onClick={openAddDialog}>Add User Role</Button>
       </Stack>
 
-      {error ? <Alert severity="error">{error}</Alert> : null}
+      {loadError && <Alert severity="warning" action={<Button onClick={reload}>Retry loading</Button>}>{loadError}</Alert>}
+      {!dialogOpen && error ? <Alert severity="error">{error}</Alert> : null}
       {success ? <Alert severity="success">{success}</Alert> : null}
 
       <Paper sx={{ p: 2 }}>
-        <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
+        <Stack sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))' }}>
           <TextField
             size="small"
             label="Username Search"
             value={usernameSearch}
             onChange={(e) => setUsernameSearch(e.target.value)}
-            sx={{ minWidth: 220 }}
           />
           <TextField
             select
@@ -240,7 +283,6 @@ export default function UserRolePage() {
             label="Company"
             value={companyCodeFilter}
             onChange={(e) => setCompanyCodeFilter(e.target.value)}
-            sx={{ minWidth: 260 }}
           >
             <MenuItem value="">All Companies</MenuItem>
             {companyOptions.map((x) => <MenuItem key={x.value} value={x.value}>{x.label}</MenuItem>)}
@@ -251,7 +293,6 @@ export default function UserRolePage() {
             label="Role Type"
             value={roleNameFilter}
             onChange={(e) => setRoleNameFilter(e.target.value)}
-            sx={{ minWidth: 220 }}
           >
             <MenuItem value="">All Roles</MenuItem>
             {roleNameOptions.map((name) => <MenuItem key={name} value={name}>{name}</MenuItem>)}
@@ -262,7 +303,6 @@ export default function UserRolePage() {
             label="Sort By"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value)}
-            sx={{ minWidth: 180 }}
           >
             <MenuItem value="assigned_at">Assigned At</MenuItem>
             <MenuItem value="username">Username</MenuItem>
@@ -275,7 +315,6 @@ export default function UserRolePage() {
             label="Sort Dir"
             value={sortDir}
             onChange={(e) => setSortDir(e.target.value)}
-            sx={{ minWidth: 120 }}
           >
             <MenuItem value="asc">ASC</MenuItem>
             <MenuItem value="desc">DESC</MenuItem>
@@ -283,8 +322,8 @@ export default function UserRolePage() {
         </Stack>
       </Paper>
 
-      <TableContainer component={Paper}>
-        <Table size="small">
+      <TableContainer tabIndex={0} role="region" aria-label="User Roles records" component={Paper}>
+        <Table size="small" aria-label="User Roles">
           <TableHead>
             <TableRow>
               <TableCell>Username</TableCell>
@@ -309,15 +348,15 @@ export default function UserRolePage() {
                 <TableCell>{fmtDateTime(row.assigned_at)}</TableCell>
                 <TableCell>{fmtDateTime(row.expires_at)}</TableCell>
                 <TableCell>
-                  <Chip size="small" label={row.is_active ? 'Active' : 'Inactive'} color={row.is_active ? 'success' : 'default'} />
+                  <Chip size="small" label={accessFlag(row.is_active) ? 'Active' : 'Inactive'} color={accessFlag(row.is_active) ? 'success' : 'default'} />
                 </TableCell>
                 <TableCell align="right">
-                  <IconButton size="small" color="primary" onClick={() => openEditDialog(row)}><EditRoundedIcon fontSize="small" /></IconButton>
-                  <IconButton size="small" color="error" onClick={() => onDelete(row)}><DeleteRoundedIcon fontSize="small" /></IconButton>
+                  <IconButton aria-label="Edit" disabled={saving || !recordId(row?.user_role_id)} size="small" color="primary" onClick={() => openEditDialog(row)}><EditRoundedIcon fontSize="small" /></IconButton>
+                  <IconButton aria-label="Delete" disabled={saving || !recordId(row?.user_role_id)} size="small" color="error" onClick={() => onDelete(row)}><DeleteRoundedIcon fontSize="small" /></IconButton>
                 </TableCell>
               </TableRow>
             ))}
-            {!loading && rows.length === 0 ? (
+            {!loading && !loadError && rows.length === 0 ? (
               <TableRow><TableCell colSpan={9} align="center">No user roles found</TableCell></TableRow>
             ) : null}
           </TableBody>
@@ -327,24 +366,25 @@ export default function UserRolePage() {
       <Dialog open={dialogOpen} onClose={closeDialog} maxWidth="sm" fullWidth>
         <DialogTitle>{editingId ? 'Edit User Role' : 'Add User Role'}</DialogTitle>
         <DialogContent>
+          {error && <Alert severity="error">{error}</Alert>}
           <Stack spacing={2} sx={{ mt: 1 }}>
-            <Autocomplete
+            <Autocomplete disabled={saving}
               options={users}
               value={users.find((u) => String(u.user_id) === String(form.user_id)) || null}
-              onChange={(_, next) => onFormChange('user_id', next?.user_id || '')}
+              onChange={(_, next) => onFormChange('user_id', recordId(next?.user_id))}
               getOptionLabel={(u) => u ? `${u.username || '-'} (${u.company_code || '-'})` : ''}
               renderInput={(params) => <TextField {...params} label="User" size="small" />}
-              isOptionEqualToValue={(a, b) => String(a?.user_id || '') === String(b?.user_id || '')}
+              isOptionEqualToValue={(a, b) => recordId(a?.user_id) === recordId(b?.user_id)}
             />
-            <Autocomplete
+            <Autocomplete disabled={saving}
               options={roles}
               value={roles.find((r) => String(r.role_id) === String(form.role_id)) || null}
-              onChange={(_, next) => onFormChange('role_id', next?.role_id || '')}
+              onChange={(_, next) => onFormChange('role_id', recordId(next?.role_id))}
               getOptionLabel={(r) => r ? `${r.role_name || '-'} (${r.role_code || '-'})` : ''}
               renderInput={(params) => <TextField {...params} label="Role Type" size="small" />}
-              isOptionEqualToValue={(a, b) => String(a?.role_id || '') === String(b?.role_id || '')}
+              isOptionEqualToValue={(a, b) => recordId(a?.role_id) === recordId(b?.role_id)}
             />
-            <TextField
+            <TextField disabled={saving}
               select
               label="Company"
               size="small"
@@ -353,7 +393,7 @@ export default function UserRolePage() {
             >
               {companyOptions.map((x) => <MenuItem key={x.value} value={x.value}>{x.label}</MenuItem>)}
             </TextField>
-            <TextField
+            <TextField disabled={saving}
               label="Expires At"
               size="small"
               type="datetime-local"
@@ -361,7 +401,7 @@ export default function UserRolePage() {
               onChange={(e) => onFormChange('expires_at', e.target.value)}
               InputLabelProps={{ shrink: true }}
             />
-            <TextField
+            <TextField disabled={saving}
               select
               label="Status"
               size="small"
@@ -374,8 +414,8 @@ export default function UserRolePage() {
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={closeDialog}>Cancel</Button>
-          <Button variant="contained" onClick={onSave}>{editingId ? 'Update' : 'Save'}</Button>
+          <Button disabled={saving} onClick={closeDialog}>Cancel</Button>
+          <Button disabled={saving} variant="contained" onClick={onSave}>{editingId ? 'Update' : 'Save'}</Button>
         </DialogActions>
       </Dialog>
     </Stack>

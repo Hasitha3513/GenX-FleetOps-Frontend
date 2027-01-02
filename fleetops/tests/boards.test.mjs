@@ -39,3 +39,15 @@ test('Demo dashboard fixtures survive backup and remain within browser storage l
   assert.ok(validate(d))
   for (const name of names) assert.ok(model(d, name, '', day().slice(0, 7), 'v0').rows.length)
 })
+
+test('the full workflow and business requirement registers retain unique identifiers', async () => {
+  const { readFileSync } = await import('node:fs')
+  const register = readFileSync(new URL('../FEATURES.md', import.meta.url), 'utf8')
+  const ids = [...register.matchAll(/^\| (A\d{3}) \|/gm)].map((m) => m[1])
+  assert.deepEqual(
+    ids,
+    Array.from({ length: 128 }, (_, i) => 'A' + String(i + 1).padStart(3, '0')),
+  )
+  assert.equal(features.length, 117)
+  assert.equal(new Set(features.map((f) => f.key)).size, 117)
+})

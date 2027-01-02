@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { recordId, useWriteLock } from '../../../components/useWriteLock';
+import { accessFlag, useAccessList } from '../useAccessList';
+import { useMemo, useState } from 'react';
 import {
   Alert,
   Button,
@@ -36,8 +38,7 @@ const EMPTY_FORM = {
 
 export default function SystemModulePage() {
   const { token } = useAuth();
-  const [rows, setRows] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const { saving, locked, begin, finish } = useWriteLock();
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -50,56 +51,52 @@ export default function SystemModulePage() {
   const [editingId, setEditingId] = useState('');
   const [form, setForm] = useState(EMPTY_FORM);
 
-  const loadRows = async () => {
-    if (!token) return;
-    setLoading(true);
-    setError('');
-    try {
-      const data = await systemModuleService.list(token, {
-        module_name_like: nameSearch || undefined,
-        is_active: statusFilter || undefined,
-        sortBy: sortBy || undefined,
-        sortDir: sortDir || undefined,
-      });
-      setRows(Array.isArray(data) ? data : []);
-    } catch (e) {
-      setRows([]);
-      setError(e?.message || 'Failed to load system modules');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadRows();
-  }, [token, nameSearch, statusFilter, sortBy, sortDir]);
+  const listParams = useMemo(() => ({
+    module_name_like: nameSearch || undefined,
+    is_active: statusFilter || undefined,
+    sortBy: sortBy || undefined,
+    sortDir: sortDir || undefined,
+  }), [nameSearch, statusFilter, sortBy, sortDir]);
+  const { rows, loading, loadError, reload } = useAccessList(token, systemModuleService, listParams);
 
   const openAddDialog = () => {
+    if (locked.current) return;
+    setError('');
+    setSuccess('');
     setEditingId('');
     setForm(EMPTY_FORM);
     setDialogOpen(true);
   };
 
   const openEditDialog = (row) => {
-    setEditingId(String(row?.module_id || ''));
+    if (locked.current) return;
+    setSuccess('');
+    setError('');
+    if (!recordId(row?.module_id)) return setError('Missing or invalid record ID. Refresh the list.');
+    setEditingId(recordId(row?.module_id));
     setForm({
       module_code: String(row?.module_code || ''),
       module_name: String(row?.module_name || ''),
       description: String(row?.description || ''),
       display_order: Number(row?.display_order || 0),
-      is_active: row?.is_active !== false,
+      is_active: accessFlag(row?.is_active) ?? true,
     });
     setDialogOpen(true);
   };
 
   const closeDialog = () => {
+    if (!locked.current) resetDialog();
+  };
+
+  const resetDialog = () => {
+    setError('');
     setDialogOpen(false);
     setEditingId('');
     setForm(EMPTY_FORM);
   };
 
   const onSave = async () => {
-    if (!form.module_code || !form.module_name) {
+    if (!String(form.module_code ?? '').trim() || !String(form.module_name ?? '').trim()) {
       setError('Module Code and Module Name are required');
       return;
     }
@@ -112,6 +109,7 @@ export default function SystemModulePage() {
       display_order: Number.isFinite(Number(form.display_order)) ? Number(form.display_order) : 0,
       is_active: !!form.is_active,
     };
+    if (!token || !begin()) return;
     try {
       if (editingId) {
         await systemModuleService.update(token, editingId, payload);
@@ -120,44 +118,51 @@ export default function SystemModulePage() {
         await systemModuleService.create(token, payload);
         setSuccess('System module created');
       }
-      closeDialog();
-      await loadRows();
+      resetDialog();
+      reload();
     } catch (e) {
       setError(e?.message || 'Failed to save system module');
+    } finally {
+      finish();
     }
   };
 
   const onDelete = async (row) => {
-    const id = row?.module_id;
+    const id = recordId(row?.module_id);
     if (!id) return;
-    if (!window.confirm('Delete this system module?')) return;
+    if (locked.current || !window.confirm('Delete this system module?')) return;
+    if (!token || !begin()) return;
+    setError('');
+    setSuccess('');
     try {
       await systemModuleService.remove(token, id);
       setSuccess('System module deleted');
-      await loadRows();
+      reload();
     } catch (e) {
       setError(e?.message || 'Failed to delete system module');
+    } finally {
+      finish();
     }
   };
 
   return (
     <Stack spacing={2}>
-      <Stack direction="row" justifyContent="space-between" alignItems="center">
-        <Typography variant="h5" fontWeight={700}>System Modules</Typography>
-        <Button variant="contained" onClick={openAddDialog}>Add System Module</Button>
+      <Stack direction={{ xs: 'column', sm: 'row' }} gap={1} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }}>
+        <Typography component="h1" variant="h5" fontWeight={700}>System Modules</Typography>
+        <Button variant="contained" disabled={saving || loading || !!loadError} onClick={openAddDialog}>Add System Module</Button>
       </Stack>
 
-      {error ? <Alert severity="error">{error}</Alert> : null}
+      {loadError && <Alert severity="warning" action={<Button onClick={reload}>Retry loading</Button>}>{loadError}</Alert>}
+      {!dialogOpen && error ? <Alert severity="error">{error}</Alert> : null}
       {success ? <Alert severity="success">{success}</Alert> : null}
 
       <Paper sx={{ p: 2 }}>
-        <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
+        <Stack sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))' }}>
           <TextField
             size="small"
             label="Module Name Search"
             value={nameSearch}
             onChange={(e) => setNameSearch(e.target.value)}
-            sx={{ minWidth: 240 }}
           />
           <TextField
             select
@@ -165,7 +170,6 @@ export default function SystemModulePage() {
             label="Status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            sx={{ minWidth: 160 }}
           >
             <MenuItem value="">All</MenuItem>
             <MenuItem value="true">Active</MenuItem>
@@ -177,7 +181,6 @@ export default function SystemModulePage() {
             label="Sort By"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value)}
-            sx={{ minWidth: 180 }}
           >
             <MenuItem value="display_order">Display Order</MenuItem>
             <MenuItem value="module_name">Module Name</MenuItem>
@@ -189,7 +192,6 @@ export default function SystemModulePage() {
             label="Sort Dir"
             value={sortDir}
             onChange={(e) => setSortDir(e.target.value)}
-            sx={{ minWidth: 120 }}
           >
             <MenuItem value="asc">ASC</MenuItem>
             <MenuItem value="desc">DESC</MenuItem>
@@ -197,8 +199,8 @@ export default function SystemModulePage() {
         </Stack>
       </Paper>
 
-      <TableContainer component={Paper}>
-        <Table size="small">
+      <TableContainer tabIndex={0} role="region" aria-label="System Modules records" component={Paper}>
+        <Table size="small" aria-label="System Modules">
           <TableHead>
             <TableRow>
               <TableCell>Module Code</TableCell>
@@ -216,14 +218,14 @@ export default function SystemModulePage() {
                 <TableCell>{fmt(row.module_name)}</TableCell>
                 <TableCell>{fmt(row.description)}</TableCell>
                 <TableCell>{fmt(row.display_order)}</TableCell>
-                <TableCell><Chip size="small" label={row.is_active ? 'Active' : 'Inactive'} color={row.is_active ? 'success' : 'default'} /></TableCell>
+                <TableCell><Chip size="small" label={accessFlag(row.is_active) ? 'Active' : 'Inactive'} color={accessFlag(row.is_active) ? 'success' : 'default'} /></TableCell>
                 <TableCell align="right">
-                  <IconButton size="small" color="primary" onClick={() => openEditDialog(row)}><EditRoundedIcon fontSize="small" /></IconButton>
-                  <IconButton size="small" color="error" onClick={() => onDelete(row)}><DeleteRoundedIcon fontSize="small" /></IconButton>
+                  <IconButton aria-label="Edit" disabled={saving || !recordId(row?.module_id)} size="small" color="primary" onClick={() => openEditDialog(row)}><EditRoundedIcon fontSize="small" /></IconButton>
+                  <IconButton aria-label="Delete" disabled={saving || !recordId(row?.module_id)} size="small" color="error" onClick={() => onDelete(row)}><DeleteRoundedIcon fontSize="small" /></IconButton>
                 </TableCell>
               </TableRow>
             ))}
-            {!loading && rows.length === 0 ? (
+            {!loading && !loadError && rows.length === 0 ? (
               <TableRow><TableCell colSpan={6} align="center">No system modules found</TableCell></TableRow>
             ) : null}
           </TableBody>
@@ -233,12 +235,13 @@ export default function SystemModulePage() {
       <Dialog open={dialogOpen} onClose={closeDialog} maxWidth="sm" fullWidth>
         <DialogTitle>{editingId ? 'Edit System Module' : 'Add System Module'}</DialogTitle>
         <DialogContent>
+          {error && <Alert severity="error">{error}</Alert>}
           <Stack spacing={2} sx={{ mt: 1 }}>
-            <TextField size="small" label="Module Code" value={form.module_code} onChange={(e) => setForm((p) => ({ ...p, module_code: e.target.value }))} />
-            <TextField size="small" label="Module Name" value={form.module_name} onChange={(e) => setForm((p) => ({ ...p, module_name: e.target.value }))} />
-            <TextField size="small" label="Description" value={form.description} onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))} multiline minRows={2} />
-            <TextField size="small" type="number" label="Display Order" value={form.display_order} onChange={(e) => setForm((p) => ({ ...p, display_order: e.target.value }))} />
-            <TextField
+            <TextField disabled={saving} size="small" label="Module Code" value={form.module_code} onChange={(e) => setForm((p) => ({ ...p, module_code: e.target.value }))} />
+            <TextField disabled={saving} size="small" label="Module Name" value={form.module_name} onChange={(e) => setForm((p) => ({ ...p, module_name: e.target.value }))} />
+            <TextField disabled={saving} size="small" label="Description" value={form.description} onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))} multiline minRows={2} />
+            <TextField disabled={saving} size="small" type="number" label="Display Order" value={form.display_order} onChange={(e) => setForm((p) => ({ ...p, display_order: e.target.value }))} />
+            <TextField disabled={saving}
               select
               size="small"
               label="Status"
@@ -251,8 +254,8 @@ export default function SystemModulePage() {
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={closeDialog}>Cancel</Button>
-          <Button variant="contained" onClick={onSave}>{editingId ? 'Update' : 'Save'}</Button>
+          <Button disabled={saving} onClick={closeDialog}>Cancel</Button>
+          <Button disabled={saving} variant="contained" onClick={onSave}>{editingId ? 'Update' : 'Save'}</Button>
         </DialogActions>
       </Dialog>
     </Stack>

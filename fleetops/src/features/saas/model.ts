@@ -14,6 +14,7 @@ export type Member = {
 export type Role = { name: string; pages: string[]; actions: string[] }
 export type Plan = { name: string; price: number; users: number; fleet: number; modules: string[] }
 export type Company = {
+  liveKey?: string
   mode?: 'garage' | 'construction'
   pages?: string[]
   id: string

@@ -1,3 +1,4 @@
+import { matchesScope, summaryRows } from './reportRows';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -20,7 +21,7 @@ import {
   Typography,
 } from '@mui/material';
 import { useAuth } from '../../app/AuthContext';
-import { organizationService } from '../../services/organizationService';
+import { useReportCompany } from './reportScope';
 import { vehicleReportService } from '../../services/vehicle_reports/vehicleReportService';
 import { rowsFrom } from '../employee_hr_management/shared/hrCrudCommon';
 
@@ -45,14 +46,16 @@ function buildVehicleLabel(item) {
   return `${key} | ${reg} | ${chassis}`;
 }
 
-export default function ProjectWiseVehicleReportPage() {
+export default function ProjectWiseVehicleReportPage({ projectsOnly = false }) {
   const { token, auth } = useAuth();
 
   const [tab, setTab] = useState(0);
-  const [companyId, setCompanyId] = useState('');
+  const { companyId, error: scopeError } = useReportCompany(token, auth);
+  const code = auth?.companyCode;
   const [vehicleOptions, setVehicleOptions] = useState([]);
   const [selectedVehicleId, setSelectedVehicleId] = useState('');
-  const [baseLocationType, setBaseLocationType] = useState('');
+  const [locationFilter, setBaseLocationType] = useState('');
+  const baseLocationType = projectsOnly ? 'PROJECT' : locationFilter;
   const [locationType, setLocationType] = useState('');
   const [locationName, setLocationName] = useState('');
   const [dateFrom, setDateFrom] = useState('');
@@ -70,34 +73,12 @@ export default function ProjectWiseVehicleReportPage() {
   useEffect(() => {
     let ignore = false;
     (async () => {
-      if (!token) return;
-      try {
-        let resolvedCompanyId = auth?.companyId ? String(auth.companyId) : '';
-        if (!resolvedCompanyId && auth?.companyCode) {
-          const companies = rowsFrom(await organizationService.listCompanies(token, {
-            activeOnly: false,
-            companyCode_like: auth.companyCode,
-          }));
-          const own = companies.find((c) => String(c.companyCode || '').toLowerCase() === String(auth.companyCode || '').toLowerCase()) || companies[0];
-          if (own?.companyId) resolvedCompanyId = String(own.companyId);
-        }
-        if (!ignore) setCompanyId(resolvedCompanyId || '');
-      } catch {
-        if (!ignore) setCompanyId('');
-      }
-    })();
-    return () => { ignore = true; };
-  }, [token, auth?.companyId, auth?.companyCode]);
-
-  useEffect(() => {
-    let ignore = false;
-    (async () => {
-      if (!token) return;
+      if (!token || companyId === null) return;
       try {
         const vehiclesRaw = await vehicleReportService.runningDetailVehicleOptions(token, {
           companyId: companyId || undefined,
         });
-        const merged = rowsFrom(vehiclesRaw)
+        const merged = rowsFrom(vehiclesRaw).filter((row) => matchesScope(row, companyId, code))
           .map((v) => ({
             vehicleId: String(v.vehicleId || ''),
             runningVehicleId: String(v.runningVehicleId || v.vehicleId || ''),
@@ -124,7 +105,7 @@ export default function ProjectWiseVehicleReportPage() {
       }
     })();
     return () => { ignore = true; };
-  }, [token, companyId]);
+  }, [token, companyId, code]);
 
   const selectedVehicle = useMemo(
     () => vehicleOptions.find((x) => x.vehicleId === selectedVehicleId) || null,
@@ -138,7 +119,8 @@ export default function ProjectWiseVehicleReportPage() {
   useEffect(() => {
     let ignore = false;
     (async () => {
-      if (!token) return;
+      if (!token || companyId === null) return;
+      setRows([]);
       setLoading(true);
       setError('');
       try {
@@ -155,7 +137,7 @@ export default function ProjectWiseVehicleReportPage() {
           sortDir: sortDir || undefined,
         };
         const res = await vehicleReportService.locationWise(token, params);
-        if (!ignore) setRows(Array.isArray(res) ? res : []);
+        if (!ignore) setRows(summaryRows(res, companyId, code));
       } catch (e) {
         if (!ignore) {
           setRows([]);
@@ -166,12 +148,13 @@ export default function ProjectWiseVehicleReportPage() {
       }
     })();
     return () => { ignore = true; };
-  }, [token, companyId, queryVehicleId, baseLocationType, locationType, locationName, dateFrom, dateTo, sortBy, sortDir]);
+  }, [token, companyId, code, queryVehicleId, baseLocationType, locationType, locationName, dateFrom, dateTo, sortBy, sortDir]);
 
   useEffect(() => {
     let ignore = false;
     (async () => {
-      if (!token) return;
+      if (!token || companyId === null) return;
+      setCardRows([]);
       setCardsLoading(true);
       setCardsError('');
       try {
@@ -186,7 +169,7 @@ export default function ProjectWiseVehicleReportPage() {
           periodStartDate_to: dateTo || undefined,
         };
         const res = await vehicleReportService.locationWiseCards(token, params);
-        if (!ignore) setCardRows(Array.isArray(res) ? res : []);
+        if (!ignore) setCardRows(summaryRows(res, companyId, code));
       } catch (e) {
         if (!ignore) {
           setCardRows([]);
@@ -197,7 +180,7 @@ export default function ProjectWiseVehicleReportPage() {
       }
     })();
     return () => { ignore = true; };
-  }, [token, companyId, queryVehicleId, baseLocationType, locationType, locationName, dateFrom, dateTo]);
+  }, [token, companyId, code, queryVehicleId, baseLocationType, locationType, locationName, dateFrom, dateTo]);
 
   const dashboard = useMemo(() => {
     const currentCount = rows.filter((r) => r?.isCurrent === true).length;
@@ -235,9 +218,11 @@ export default function ProjectWiseVehicleReportPage() {
     { value: 'OTHER', label: 'Other' },
   ];
 
+  if (scopeError) return <Alert severity="error">{scopeError}</Alert>;
+  if (companyId === null) return <Typography role="status">Checking company…</Typography>;
   return (
     <Stack spacing={2}>
-      <Typography variant="h5" fontWeight={700}>Location Wise Vehicle Report</Typography>
+      <Typography variant="h5" fontWeight={700}>{projectsOnly ? 'Project Wise Vehicle Report' : 'Location Wise Vehicle Report'}</Typography>
 
       <Paper sx={{ p: 2 }}>
         <Grid container spacing={2}>
@@ -256,7 +241,7 @@ export default function ProjectWiseVehicleReportPage() {
               select
               fullWidth
               size="small"
-              label="Base Location"
+              label="Base Location" disabled={projectsOnly}
               value={baseLocationType}
               onChange={(e) => setBaseLocationType(e.target.value)}
               SelectProps={{ native: true }}
@@ -331,7 +316,7 @@ export default function ProjectWiseVehicleReportPage() {
       <Paper sx={{ p: 0 }}>
         <Tabs value={tab} onChange={(_, next) => setTab(next)} variant="scrollable">
           <Tab label="Dashboard" />
-          <Tab label="Location Wise Details" />
+          <Tab label={projectsOnly ? 'Project Details' : 'Location Wise Details'} />
         </Tabs>
       </Paper>
 

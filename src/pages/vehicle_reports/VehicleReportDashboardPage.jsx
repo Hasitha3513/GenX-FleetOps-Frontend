@@ -1,6 +1,6 @@
-import VehicleReportPlaceholderPage from './VehicleReportPlaceholderPage';
+import VehicleRegisterReport from './VehicleRegisterReport';
 
 export default function VehicleReportDashboardPage() {
-  return <VehicleReportPlaceholderPage title="Vehicle Reports Dashboard" />;
+  return <VehicleRegisterReport kind="dashboard" title="Vehicle Reports Dashboard" />;
 }
 

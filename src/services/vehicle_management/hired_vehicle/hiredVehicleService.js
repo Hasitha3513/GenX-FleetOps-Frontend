@@ -11,7 +11,7 @@ export const hiredVehicleService = {
   currentOwnershipOptions: (token, params) => apiFetch('/api/v1/vehicles/hired-vehicles/current-ownership-options', { token, params }),
   nextIdentification: (token, supplierId, typeId) => apiFetch('/api/v1/vehicles/hired-vehicles/next-identification', { token, params: { supplierId, typeId } }),
   getById: (token, id) => apiFetch(`/api/v1/vehicles/hired-vehicles/${id}`, { token }),
-  getProfileById: (token, id) => apiFetch(`/api/v1/vehicles/hired-vehicles/profile/${id}`, { token }),
+  getProfileById: (token, id, { skipCache = false } = {}) => apiFetch(`/api/v1/vehicles/hired-vehicles/profile/${id}`, { token, skipCache }),
   create: (token, body) => apiFetch('/api/v1/vehicles/hired-vehicles', { method: 'POST', token, body }),
   update: (token, id, body) => apiFetch(`/api/v1/vehicles/hired-vehicles/${id}`, { method: 'PUT', token, body }),
   delete: (token, id) => apiFetch(`/api/v1/vehicles/hired-vehicles/${id}`, { method: 'DELETE', token }),

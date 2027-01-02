@@ -149,10 +149,10 @@ export function ModelAdmin({ type, select }: { type: string; select: (x: string)
           </button>
           <button
             className="primary"
-            onClick={() => {
+            onClick={async () => {
               let n = 0
               if (
-                save((d) => {
+                await save((d) => {
                   n = importModels(d, text)
                 }, 'Model import complete')
               )
@@ -202,12 +202,12 @@ function Editor({ type }: { type: string }) {
         <form
           key={action}
           className="catalogActions"
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault()
             const fd = new FormData(e.currentTarget),
               id = old?.id || uid()
             if (
-              save(
+              await save(
                 (d) =>
                   changeName(d, type, isModel ? choice.brand : '', {
                     id,

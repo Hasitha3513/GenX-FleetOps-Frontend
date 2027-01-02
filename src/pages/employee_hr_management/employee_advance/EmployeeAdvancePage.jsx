@@ -11,6 +11,20 @@ columns={[{key:'companyId',label:'Company',render:r=>companyById[String(r.compan
 filterFields={[{key:'companyId',label:'Company',type:'autocomplete',options:companyOpts},{key:'employeeId',label:'Employee',type:'autocomplete',optionsByForm:f=>[{value:'',label:'All Employees'},...(empOptsByCompany[String(f?.companyId||'')]||[])]},{key:'issuedDate_from',label:'Issued From',type:'date'},{key:'issuedDate_to',label:'Issued To',type:'date'},{key:'statusId',label:'Status',type:'autocomplete',options:statusOpts}]}
 formFields={[{key:'companyId',label:'Company',type:'autocomplete',options:companyFormOpts,readonlyOnEdit:true},{key:'companyCode',label:'Company Code',readOnly:true},{key:'employeeId',label:'Employee',type:'autocomplete',optionsByForm:f=>[{value:'',label:'Select Employee'},...(empOptsByCompany[String(f?.companyId||'')]||[])]},{key:'issuedDate',label:'Issued Date',type:'date'},{key:'amount',label:'Amount',type:'number'},{key:'balance',label:'Balance',type:'number'},{key:'statusId',label:'Status',type:'autocomplete',options:statusFormOpts},{key:'purpose',label:'Purpose',fullWidth:true,minWidth:320}]}
 defaultFilters={{companyId:'',employeeId:'',issuedDate_from:'',issuedDate_to:'',statusId:'',sortBy:'issuedDate',sortDir:'desc'}} emptyForm={{companyId:'',companyCode:'',employeeId:'',issuedDate:'',amount:'',balance:'',statusId:'',purpose:''}}
-normalizePayload={f=>({companyId:opt(f.companyId),companyCode:req(f.companyCode),employeeId:opt(f.employeeId),issuedDate:opt(f.issuedDate),amount:toDecimal(f.amount),balance:toDecimal(f.balance),statusId:toInt(f.statusId),purpose:opt(f.purpose)})}
+normalizePayload={(f) => {
+        if (!opt(f.companyId) || !opt(f.employeeId)) throw Error('Select a company and employee.');
+        if (!f.issuedDate) throw Error('Enter the issue date.');
+        if (!Number.isFinite(Number(f.amount)) || Number(f.amount) <= 0) throw Error('Enter a positive advance amount.');
+        return {
+          companyId: opt(f.companyId),
+          companyCode: req(f.companyCode),
+          employeeId: opt(f.employeeId),
+          issuedDate: opt(f.issuedDate),
+          amount: toDecimal(f.amount),
+          balance: toDecimal(f.balance),
+          statusId: toInt(f.statusId),
+          purpose: opt(f.purpose),
+        };
+      }}
 onFormFieldChange={(n,k,v)=>k==='companyId'?{...n,companyCode:companyById[String(v)]?.code||'',employeeId:''}:n}
 listFetcher={employeeAdvanceService.list} getByIdFetcher={employeeAdvanceService.getById} createFetcher={employeeAdvanceService.create} updateFetcher={employeeAdvanceService.update} deleteFetcher={employeeAdvanceService.delete} autoSearch autoSearchDebounceMs={350} fitViewport viewportOffset={190}/>; }

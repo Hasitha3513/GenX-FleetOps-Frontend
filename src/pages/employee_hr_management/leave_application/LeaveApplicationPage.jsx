@@ -90,7 +90,24 @@ export default function LeaveApplicationPage() {
       ]}
       defaultFilters={{ companyId: '', employeeId: '', leaveTypeId: '', startDate_from: '', endDate_to: '', statusId: '', sortBy: 'startDate', sortDir: 'desc' }}
       emptyForm={{ companyId: '', companyCode: '', employeeId: '', leaveTypeId: '', startDate: '', endDate: '', totalDays: '', statusId: '', approvedBy: '', approvedAt: '' }}
-      normalizePayload={(f) => ({ companyId: opt(f.companyId), companyCode: req(f.companyCode), employeeId: opt(f.employeeId), leaveTypeId: opt(f.leaveTypeId), startDate: opt(f.startDate), endDate: opt(f.endDate), totalDays: toDecimal(f.totalDays), statusId: toInt(f.statusId), approvedBy: opt(f.approvedBy), approvedAt: opt(f.approvedAt) })}
+      normalizePayload={(f) => {
+        if (!opt(f.companyId) || !opt(f.employeeId)) throw Error('Select a company and employee.');
+        if (!opt(f.leaveTypeId) || !f.startDate || !f.endDate) throw Error('Select a leave type and both dates.');
+        if (f.endDate < f.startDate) throw Error('End date cannot be earlier than start date.');
+        if (!Number.isFinite(Number(f.totalDays)) || Number(f.totalDays) <= 0) throw Error('Enter positive leave days.');
+        return {
+          companyId: opt(f.companyId),
+          companyCode: req(f.companyCode),
+          employeeId: opt(f.employeeId),
+          leaveTypeId: opt(f.leaveTypeId),
+          startDate: opt(f.startDate),
+          endDate: opt(f.endDate),
+          totalDays: toDecimal(f.totalDays),
+          statusId: toInt(f.statusId),
+          approvedBy: opt(f.approvedBy),
+          approvedAt: opt(f.approvedAt),
+        };
+      }}
       onFormFieldChange={(next, key, value) => {
         if (key === 'companyId') {
           const c = companyById[String(value)];

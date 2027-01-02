@@ -20,6 +20,7 @@ import {
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import { useEffect, useMemo, useState } from 'react';
+import { rowsFrom } from './hrCrudCommon';
 import { useAuth } from '../../../app/AuthContext';
 
 function toLabel(key) {
@@ -47,8 +48,9 @@ export default function EntityListPage({
     setLoading(true);
     try {
       const data = await listFetcher(token, params);
-      setRows(Array.isArray(data) ? data : []);
+      setRows(rowsFrom(data));
     } catch (e) {
+      setRows([]);
       setError(e.message || 'Failed to load data');
     } finally {
       setLoading(false);
@@ -66,7 +68,7 @@ export default function EntityListPage({
 
   return (
     <Stack spacing={3}>
-      <Stack direction="row" justifyContent="space-between" alignItems="center">
+      <Stack direction={{ xs: 'column', sm: 'row' }} gap={1} justifyContent="space-between" alignItems={{ sm: 'center' }}>
         <Box>
           <Typography variant="h5">{title}</Typography>
           <Typography variant="caption" color="text.secondary">
@@ -116,7 +118,7 @@ export default function EntityListPage({
               </TableRow>
             </TableHead>
             <TableBody>
-              {!rows.length && !loading && (
+              {!error && !rows.length && !loading && (
                 <TableRow>
                   <TableCell colSpan={Math.max(columns.length, 1)} align="center" sx={{ py: 5, color: 'text.secondary' }}>
                     No records found

@@ -4,7 +4,7 @@ The approved V10 baseline is b1cb5d8. The application at /fleetops/ is a browser
 
 ## Acceptance criteria
 
-- Preserve all 128 requirement identifiers and 116 registered workflows, the 12 dashboards and 17 primary menu entries. Continue resolving prior hash links and scoped profiles.
+- Preserve all 128 requirement identifiers and 117 registered workflows, the 12 dashboards and 17 primary menu entries. Continue resolving prior hash links and scoped profiles.
 - Keep the master plant register authoritative. A driver retains the HR identity and existing QR. Preserve supplier history, fuel accounting and independent approvals for transfers, leave and monetary entries.
 - Read existing sandbox and field workspaces without destructive initialization. Invalid JSON and stale writes must fail visibly. Field mode and sandbox have separate keys.
 - Keep preview identities separate from live authentication. Live mode must stop before loading preview modules until the server contract is approved.

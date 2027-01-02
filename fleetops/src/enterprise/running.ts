@@ -47,6 +47,8 @@ export function control(old: Db, d: Db, a: Actor, offline: boolean) {
     }
     if (was && r.state === 'Pending' && was.state === 'Returned') r.maker = a.id
     if (was && was.state === 'Pending' && r.reviewed) r.review = a.name
+    // Check pending events against the last saved reading before a new online transition.
+    if (!offline && was && was.state !== r.state) flush(d, a, was)
     if (offline)
       record(
         d,
@@ -66,15 +68,25 @@ export function control(old: Db, d: Db, a: Actor, offline: boolean) {
   for (const f of d.fuel.slice(0, Math.max(0, d.fuel.length - old.fuel.length)))
     ensure(!isClosed(old, f.day.slice(0, 7), f.project), 'Fuel period closed')
 }
-export function flush(d: Db, a?: Actor) {
+export function flush(d: Db, a?: Actor, before?: Run) {
+  // Queue entries are newest first. A queued start followed by a queued finish is one history.
+  const latest = new Map<string, string>()
+
   for (const e of records(d, 'queue').filter(
     (x) =>
       x.state === 'Queued' &&
+      (!before || before.id === x.run) &&
       (!a || ((!a.project || x.project === a.project) && (!a.person || x.driver === a.person))),
   )) {
     const r = get(d.runs, e.run)
+    if (!latest.has(e.run)) latest.set(e.run, e.snapshot)
+    const saved = before ?? r
     e.state =
       !r ||
+      !saved ||
+      r.project !== e.project ||
+      r.from !== saved.from ||
+      latest.get(e.run) !== JSON.stringify([saved.from, saved.to, saved.state]) ||
       r.driver !== e.driver ||
       r.vehicle !== e.vehicle ||
       d.runs.some(
@@ -191,7 +203,7 @@ export const fieldFeatures = [
     'field',
     'queue',
     'Offline queue',
-    'Offline run changes are saved once locally. Retry checks overlap and acknowledges the local copy. No server delivery.',
+    'Offline run changes are saved once locally. Retry checks the latest reading, scope and overlap before acknowledging the local copy. No server delivery.',
     '',
     undefined,
     'Conflict>Reviewed',

@@ -60,7 +60,7 @@ export async function withSenura(data: Platform & { senuraRevision?: number }) {
 export async function initializeDirectory() {
   for (let i = 0; i < 3; i++) {
     const raw = readDirectory()
-    const data = raw ? JSON.parse(raw) : initial()
+    const data = raw !== null ? JSON.parse(raw) : initial()
     const next = await withSenura(withDemoTenant(data))
     if (raw !== readDirectory()) continue
     if (next !== data || !raw) saveDirectory(JSON.stringify(next), raw)

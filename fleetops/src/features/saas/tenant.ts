@@ -91,6 +91,11 @@ export function workshop(db: import('../../domain.ts').Db) {
 }
 export async function loadTenant(c: Company) {
   check(c.status !== 'Draft', 'Finish provisioning first.')
+  if (c.liveKey) {
+    const saved = await snapshot(c.id, undefined, c.liveKey)
+    check(saved, 'Restored records unavailable. Check browser storage before continuing.')
+    return saved!
+  }
   return ((await snapshot(c.id)) ??
     (await snapshot(c.id, (previous) => previous ?? { revision: 1, db: seed(c) })))!
 }
@@ -230,26 +235,47 @@ export async function openERP() {
     preparePeople(prepare(db))
     for (const r of db.controlState?.reserved || [])
       check(free(db, r.part, r.store) >= 0, 'Stock is reserved. Release the reservation first.')
-    await snapshot(c.id, (old) => {
-      check(valid() && old?.revision === revision, 'Stale company data. Reopen the workspace.')
-      const copy = { ...db }
-      delete copy.controlState
-      return { db: copy, revision: revision + 1 }
-    })
+    await snapshot(
+      c.id,
+      (old) => {
+        check(valid() && old?.revision === revision, 'Stale company data. Reopen the workspace.')
+        const copy = { ...db }
+        delete copy.controlState
+        return { db: copy, revision: revision + 1 }
+      },
+      c.liveKey,
+    )
     revision++
-    const before = c.items.length
-    if (c.profile.automation === 'On')
-      for (const owner of c.members.filter((m) => m.active && m.role === 'Administrator'))
-        alertOwner(c, db, owner.login)
-    if (db.vehicles.length !== c.size || before !== c.items.length) {
-      c.size = db.vehicles.length
-      data.rev++
-      const next = JSON.stringify(data)
-      saveDirectory(next, expected)
-      expected = next
+    // The business record is committed. Only retry derived metadata, never the transaction.
+    try {
+      updateDirectory(db)
+    } catch {
+      return 'Records saved. Company totals or alerts may be outdated. Retry the summary only.'
     }
   }
+  function updateDirectory(db: Db) {
+    const nextCompany = { ...c, items: [...c.items], size: db.vehicles.length }
+    if (c.profile.automation === 'On')
+      for (const owner of c.members.filter((m) => m.active && m.role === 'Administrator'))
+        alertOwner(nextCompany, db, owner.login)
+    if (nextCompany.size === c.size && nextCompany.items.length === c.items.length) return
+    const next = JSON.stringify({
+      ...data,
+      rev: data.rev + 1,
+      companies: data.companies.map((x) => (x === c ? nextCompany : x)),
+    })
+    saveDirectory(next, expected)
+    expected = next
+    data.rev++
+    c.size = nextCompany.size
+    c.items = nextCompany.items
+  }
   return {
+    async retrySummary() {
+      const saved = await snapshot(c.id, undefined, c.liveKey)
+      check(valid() && saved?.revision === revision, 'Workspace changed. Reopen before continuing.')
+      updateDirectory(saved!.db)
+    },
     initial: state.db,
     actor,
     start,

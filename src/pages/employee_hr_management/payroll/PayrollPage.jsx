@@ -11,6 +11,28 @@ columns={[{key:'companyId',label:'Company',render:r=>companyById[String(r.compan
 filterFields={[{key:'companyId',label:'Company',type:'autocomplete',options:companyOpts},{key:'employeeId',label:'Employee',type:'autocomplete',optionsByForm:f=>[{value:'',label:'All Employees'},...(empOptsByCompany[String(f?.companyId||'')]||[])]},{key:'payrollMonth',label:'Month'},{key:'payrollYear',label:'Year'},{key:'statusId',label:'Status',type:'autocomplete',options:statusOpts}]}
 formFields={[{key:'companyId',label:'Company',type:'autocomplete',options:companyFormOpts,readonlyOnEdit:true},{key:'companyCode',label:'Company Code',readOnly:true},{key:'employeeId',label:'Employee',type:'autocomplete',optionsByForm:f=>[{value:'',label:'Select Employee'},...(empOptsByCompany[String(f?.companyId||'')]||[])]},{key:'payrollMonth',label:'Payroll Month',type:'number'},{key:'payrollYear',label:'Payroll Year',type:'number'},{key:'basicSalary',label:'Basic Salary',type:'number'},{key:'overtimeHours',label:'Overtime Hours',type:'number'},{key:'overtimeAmount',label:'Overtime Amount',type:'number'},{key:'rationTotal',label:'Ration Total',type:'number'},{key:'allowancesTotal',label:'Allowances Total',type:'number'},{key:'advanceDeductions',label:'Advance Deductions',type:'number'},{key:'otherDeductions',label:'Other Deductions',type:'number'},{key:'netSalary',label:'Net Salary',type:'number'},{key:'paymentDate',label:'Payment Date',type:'date'},{key:'paymentMethodId',label:'Payment Method',type:'autocomplete',options:methodFormOpts},{key:'statusId',label:'Status',type:'autocomplete',options:statusFormOpts}]}
 defaultFilters={{companyId:'',employeeId:'',payrollMonth:'',payrollYear:'',statusId:'',sortBy:'payrollYear',sortDir:'desc'}} emptyForm={{companyId:'',companyCode:'',employeeId:'',payrollMonth:'',payrollYear:'',basicSalary:'',overtimeHours:'',overtimeAmount:'',rationTotal:'',allowancesTotal:'',advanceDeductions:'',otherDeductions:'',netSalary:'',paymentDate:'',paymentMethodId:'',statusId:''}}
-normalizePayload={f=>({companyId:opt(f.companyId),companyCode:req(f.companyCode),employeeId:opt(f.employeeId),payrollMonth:toInt(f.payrollMonth),payrollYear:toInt(f.payrollYear),basicSalary:toDecimal(f.basicSalary),overtimeHours:toDecimal(f.overtimeHours),overtimeAmount:toDecimal(f.overtimeAmount),rationTotal:toDecimal(f.rationTotal),allowancesTotal:toDecimal(f.allowancesTotal),advanceDeductions:toDecimal(f.advanceDeductions),otherDeductions:toDecimal(f.otherDeductions),netSalary:toDecimal(f.netSalary),paymentDate:opt(f.paymentDate),paymentMethodId:toInt(f.paymentMethodId),statusId:toInt(f.statusId)})}
+normalizePayload={(f) => {
+        if (!opt(f.companyId) || !opt(f.employeeId)) throw Error('Select a company and employee.');
+        if (!/^\d{1,2}$/.test(f.payrollMonth) || Number(f.payrollMonth) < 1 || Number(f.payrollMonth) > 12) throw Error('Enter a month from 1 to 12.');
+        if (!/^[1-9]\d{3}$/.test(f.payrollYear)) throw Error('Enter a four-digit payroll year.');
+        return {
+          companyId: opt(f.companyId),
+          companyCode: req(f.companyCode),
+          employeeId: opt(f.employeeId),
+          payrollMonth: toInt(f.payrollMonth),
+          payrollYear: toInt(f.payrollYear),
+          basicSalary: toDecimal(f.basicSalary),
+          overtimeHours: toDecimal(f.overtimeHours),
+          overtimeAmount: toDecimal(f.overtimeAmount),
+          rationTotal: toDecimal(f.rationTotal),
+          allowancesTotal: toDecimal(f.allowancesTotal),
+          advanceDeductions: toDecimal(f.advanceDeductions),
+          otherDeductions: toDecimal(f.otherDeductions),
+          netSalary: toDecimal(f.netSalary),
+          paymentDate: opt(f.paymentDate),
+          paymentMethodId: toInt(f.paymentMethodId),
+          statusId: toInt(f.statusId),
+        };
+      }}
 onFormFieldChange={(n,k,v)=>k==='companyId'?{...n,companyCode:companyById[String(v)]?.code||'',employeeId:''}:n}
 listFetcher={payrollService.list} getByIdFetcher={payrollService.getById} createFetcher={payrollService.create} updateFetcher={payrollService.update} deleteFetcher={payrollService.delete} autoSearch autoSearchDebounceMs={350} fitViewport viewportOffset={190}/>; }
