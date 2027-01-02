@@ -59,3 +59,49 @@ export function projectApi(base: string, identity: Identity, member: Membership)
     },
   }
 }
+
+const cases = z.object({
+  id: z.string().uuid(),
+  category: z.string(),
+  reference: z.string(),
+  reason: z.string(),
+  control: z.string(),
+  due: z.string(),
+  closed: z.string().nullable(),
+  evidence: z.string().nullable(),
+  outcome: z.string().nullable(),
+})
+const route = z.object({
+  reference: z.string(),
+  state: z.string(),
+  destination: z.string(),
+  position: z.number(),
+})
+export type CaseRow = z.infer<typeof cases>
+export type Route = z.infer<typeof route>
+
+export function assuranceApi(base: string, identity: Identity, projectId: string) {
+  const path = 'vehicles/insights/' + z.string().uuid().parse(projectId) + '/'
+  const config = { base, tokenHeader: 'X-Session-Token' as const, token: () => identity.sessionToken }
+
+  return {
+    async reports(month: string) {
+      const api = apiClient({ ...config, month })
+      const filter = z.object({ project: z.literal(projectId) })
+      const [a, b] = await Promise.all([
+        api.get(path + 'assurance', z.object({ filter, rows: z.array(cases) })),
+        api.get(path + 'routes', z.object({ filter, rows: z.array(route) })),
+      ])
+
+      return { cases: a.rows, routes: b.rows }
+    },
+    async submit(body: Record<string, unknown>, key: string) {
+      await apiClient({ ...config, requestId: key }).post(
+        path + 'entries',
+        z.record(z.string(), z.unknown()),
+        body,
+        z.object({ id: z.string().uuid() }),
+      )
+    },
+  }
+}

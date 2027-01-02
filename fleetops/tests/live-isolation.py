@@ -85,12 +85,48 @@ with sync_playwright() as pw:
     select.select_option(project)
     first.get_by_text("Project link").wait_for()
     assert first.url.endswith("#project/" + project)
+    drill = os.getenv("FLEET_SYNTHETIC_DRILL") == "1"
+    if drill:
+        from uuid import uuid4
+
+        def report(page):
+            page.get_by_text("Routes and assurance").click()
+            page.get_by_label("Reporting month").fill("2026-04")
+            page.get_by_text("Load project reports").click()
+            page.get_by_text("Cases opened this month", exact=False).wait_for(timeout=8000)
+
+        reference = "DR-" + uuid4().hex
+        report(first)
+        first.get_by_text("Register case").click()
+        first.get_by_label("Event date").fill("2026-04-02")
+        first.get_by_label("Category").select_option("RECOVERY")
+        first.get_by_label("Case reference").fill(reference)
+        first.get_by_label("Control or follow-up").fill("Check totals")
+        first.get_by_label("Review in days").fill("2")
+        first.get_by_label("Reason", exact=True).fill("Synthetic restore")
+        first.get_by_text("Record case").click()
+        first.get_by_text("Saved.", exact=False).wait_for(timeout=8000)
+        first.get_by_text("Load project reports").click()
+        first.get_by_text(reference, exact=False).wait_for(timeout=8000)
+
     link = live + "#project/" + project
     second, colleague = sign_in(browser, os.environ["FLEET_SECOND"], link)
     assert owner["userId"] != colleague["userId"] and owner["companyId"] == colleague["companyId"]
     second.get_by_text("Project link").wait_for()
     expect(second.get_by_role("combobox")).to_have_value(project)
 
+    if drill:
+        report(second)
+        case = second.locator("article").filter(has_text=reference).last
+        case.get_by_text("Independent review").click()
+        case.get_by_label("Event date").fill("2026-04-03")
+        case.get_by_label("Evidence reference").fill("DR-EVIDENCE")
+        case.get_by_label("Outcome").fill("Verified totals")
+        case.get_by_text("Close case").click()
+        second.get_by_text("Saved.", exact=False).wait_for(timeout=8000)
+        first.get_by_text("Load project reports").click()
+        first.get_by_text("Verified totals", exact=False).last.wait_for(timeout=8000)
+        print("PASS: independent recovery case review")
     other, outside = sign_in(browser, os.environ["FLEET_OTHER"], link)
     assert outside["companyId"] != owner["companyId"]
     other.get_by_text("This project is unavailable to your account.").wait_for()

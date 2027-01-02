@@ -13,6 +13,8 @@ type Config = {
   token?: () => string | undefined
   onExpired?: () => void
   transport?: typeof fetch
+  month?: string
+  requestId?: string
 }
 export function apiClient({
   base,
@@ -20,6 +22,8 @@ export function apiClient({
   token,
   onExpired,
   transport = fetch,
+  month,
+  requestId,
 }: Config) {
   let root: URL
   try {
@@ -47,12 +51,16 @@ export function apiClient({
   ): Promise<R> {
     if (!/^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(path)) throw new ApiError('config')
     const headers = new Headers({ Accept: 'application/json' })
+    if (requestId && method === 'POST')
+      headers.set('Idempotency-Key', z.string().uuid().parse(requestId))
+    const url = new URL(path, root)
+    if (month) url.searchParams.set('month', month)
     const bearer = token?.()
     if (bearer) headers.set(tokenHeader, tokenHeader === 'Authorization' ? 'Bearer ' + bearer : bearer)
     if (body !== undefined) headers.set('Content-Type', 'application/json')
     let res: Response
     try {
-      res = await transport(new URL(path, root), {
+      res = await transport(url, {
         method,
         signal,
         headers,

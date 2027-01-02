@@ -324,3 +324,54 @@ test('live vehicle returns are opt-in, project scoped and cleared when the date 
   fireEvent.click(screen.getByText('Load vehicle returns'))
   expect((await screen.findByRole('alert')).textContent).toContain('Could not load vehicle returns')
 })
+
+test('project assurance uses scoped reports and a stable retry key', async () => {
+  window.history.replaceState(null, '', window.location.pathname)
+  const request = vi.fn(async (url: URL, options: RequestInit) => {
+    if (url.pathname.endsWith('/dropdowns/me'))
+      return Response.json({
+        companyId: business.companyId,
+        projects: [{ id: sharedId, code: 'OPS', name: 'Shared site' }],
+      })
+    if (url.pathname.endsWith('/projects/' + sharedId)) return Response.json(shared)
+    if (url.pathname.endsWith('/entries')) {
+      expect(new Headers(options.headers).get('Idempotency-Key')).toBeTruthy()
+      return Response.json({ id: sharedId })
+    }
+    expect(url.searchParams.get('month')).toBe('2026-04')
+    expect(url.pathname).toContain('/vehicles/insights/' + sharedId + '/')
+    return Response.json({ filter: { project: sharedId }, rows: [] })
+  })
+  vi.stubGlobal('fetch', request)
+  render(
+    <ProjectPicker
+      base="https://example.invalid/api/v1"
+      identity={session}
+      member={{ ...business, companyAdmin: true }}
+    />,
+  )
+  fireEvent.click(screen.getByText('Open company projects'))
+  fireEvent.change(await screen.findByLabelText('Project'), { target: { value: sharedId } })
+  fireEvent.click(await screen.findByText('Routes and assurance'))
+  fireEvent.change(screen.getByLabelText('Reporting month'), { target: { value: '2026-04' } })
+  fireEvent.click(screen.getByText('Load project reports'))
+  expect(await screen.findByText('Cases opened this month (0)')).toBeTruthy()
+  fireEvent.click(screen.getByText('Register case'))
+  for (const [field, value] of Object.entries({
+    'Event date': '2026-04-01',
+    'Case reference': 'DR01',
+    'Control or follow-up': 'Verify',
+    'Review in days': '5',
+    Reason: 'Test',
+  }))
+    fireEvent.change(screen.getByLabelText(field), { target: { value } })
+  request.mockRejectedValueOnce(new Error('Response lost'))
+  fireEvent.click(screen.getByText('Record case'))
+  fireEvent.click(await screen.findByText('Retry submission'))
+  expect(await screen.findByText(/Saved. Load/)).toBeTruthy()
+  const keys = request.mock.calls
+    .slice(-2)
+    .map(([, options]) => new Headers(options.headers).get('Idempotency-Key'))
+  expect(keys[0]).toBeTruthy()
+  expect(keys[1]).toEqual(keys[0])
+})

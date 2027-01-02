@@ -1,3 +1,4 @@
+import { ProjectAssurance } from './ProjectAssurance'
 import { useEffect, useState } from 'react'
 import type { Identity, Membership } from './membership'
 import { projectApi, type Project, type ProjectOption } from './projects'
@@ -103,13 +104,22 @@ export function ProjectPicker({
             <a href={prefix + project.projectId}>Project link</a> · {project.projectId}
           </p>
           {member.companyAdmin && (
-            <ProjectReturns
-              key={project.projectId}
-              projectId={project.projectId}
-              base={base}
-              identity={identity}
-              member={member}
-            />
+            <>
+              {' '}
+              <ProjectAssurance
+                key={'cases' + project.projectId}
+                projectId={project.projectId}
+                base={base}
+                identity={identity}
+              />
+              <ProjectReturns
+                key={project.projectId}
+                projectId={project.projectId}
+                base={base}
+                identity={identity}
+                member={member}
+              />
+            </>
           )}
         </article>
       )}
